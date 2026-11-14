@@ -1,0 +1,30 @@
+# Agent Instructions
+
+## Scope
+
+This is the Game Dev Workspace app, not Lithweave or an Unreal plugin.
+Read `docs/feature-inventory.md` and `docs/roadmap.md` before proposing product changes.
+Electron is decided. Other proposed technical choices must not be represented as
+user-approved decisions until reviewed.
+
+## Working Style
+
+- Explain architecture questions in terms of what changes for the user.
+- Build one useful slice at a time. Future ideas are not approval to implement them.
+- Preserve the existing image-pipeline experiment and any user-authored boards.
+- Use tldraw extension APIs; do not fork or rewrite the editor without a clear need.
+- Preserve source image quality. Display sizing and stored image resolution are different concerns.
+- Keep native operations behind a small, typed Electron preload interface.
+- Do not expose unrestricted filesystem, shell, or IPC access to renderer content.
+- Surface import, save, and load failures; never silently replace unreadable user data with an empty board.
+- Test proportionally. No large stress-test or benchmark campaign without user approval.
+- Do not build a plugin framework, cloud backend, image cache framework, or generation engine speculatively.
+- Discuss storage formats and migrations before implementing them.
+- Never add `Co-Authored-By` trailers to commits.
+- Never commit credentials, user media, browser profiles, or local board data.
+
+## Delivery
+
+Use `codex/` for implementation branches. Keep approved work committed and pushed.
+Distinguish source/build verification from actual interaction, image-quality, and performance evidence.
+Do not publish releases or make licensing claims without reviewing the applicable SDK terms.
