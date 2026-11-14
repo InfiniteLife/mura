@@ -7,9 +7,26 @@ Repository: [InfiniteLife/mura](https://github.com/InfiniteLife/mura).
 
 ## Status
 
-Planning repository. Electron is selected; application implementation has not started.
-The initial implementation proposal uses React, TypeScript, and the tldraw SDK.
-No runnable app, production-readiness claim, or performance measurement is implied.
+M1 is in development: Electron, React, TypeScript, and the tldraw SDK.
+This is not a production release or a performance guarantee.
+
+## Development
+
+Use Node 24, then run:
+
+```powershell
+npm ci
+npm run setup:electron
+npm run dev
+```
+
+Electron 45's package installs its binary through the explicit setup command.
+The development renderer uses `http://127.0.0.1:3001`, separate from the old demo.
+Local board data lives in `%APPDATA%\Mura-Development`; it is app-managed storage,
+not a portable project or backup. Do not clear that folder to troubleshoot a board.
+
+Checks: `npm test`, `npm run typecheck`, and `npm run build`.
+Building does not grant a production SDK license; no installer is provided yet.
 
 ## Start Here
 

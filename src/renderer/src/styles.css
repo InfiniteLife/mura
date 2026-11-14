@@ -1,0 +1,13 @@
+:root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; color: #e7e7ec; background: #19191d; }
+* { box-sizing: border-box; }
+html, body, #root { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+.app { height: 100%; display: flex; flex-direction: column; }
+.app-header { min-height: 50px; padding: 10px 20px; display: flex; align-items: center; gap: 28px; border-bottom: 1px solid #38383e; background: #222227; }
+h1 { font-size: 18px; letter-spacing: -0.5px; margin: 0; font-weight: 650; }
+.version { margin-left: 10px; color: #9999a6; font-size: 11px; font-weight: 400; letter-spacing: 0; }
+.board-title { font-size: 13px; color: #c2c2ce; }
+.storage-note { margin-left: auto; font-size: 11px; color: #aaaab6; }
+.board { flex: 1; min-height: 0; position: relative; }
+.board-error { margin: 8vh auto; padding: 24px; max-width: 600px; line-height: 1.6; }
+.board-error pre { white-space: pre-wrap; overflow-wrap: anywhere; color: #f1b4ad; }
+@media (max-width: 900px) { .storage-note { max-width: 200px; } }

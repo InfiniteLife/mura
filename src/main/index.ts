@@ -1,0 +1,59 @@
+import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
+import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { isAllowedNavigation } from './windowPolicy'
+
+const here = fileURLToPath(new URL('.', import.meta.url))
+app.setName('Mura')
+app.setPath('userData', app.commandLine.getSwitchValue('user-data-dir') ||
+  join(app.getPath('appData'), 'Mura-Development'))
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  let window: BrowserWindow | null = null
+  app.on('second-instance', () => {
+    if (window?.isMinimized()) window.restore()
+    window?.focus()
+  })
+
+  app.whenReady().then(async () => {
+    const appUrl = process.env.ELECTRON_RENDERER_URL ??
+      pathToFileURL(join(here, '../renderer/index.html')).href
+    session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
+    session.defaultSession.setPermissionCheckHandler(() => false)
+
+    window = new BrowserWindow({
+      title: 'Mura', width: 1440, height: 950, minWidth: 720, minHeight: 480,
+      backgroundColor: '#19191d', show: false, autoHideMenuBar: true,
+      webPreferences: {
+        preload: join(here, '../preload/index.cjs'),
+        contextIsolation: true, sandbox: true, nodeIntegration: false,
+        webSecurity: true, spellcheck: false,
+      },
+    })
+    window.setMenu(null)
+    window.once('ready-to-show', () => window?.show())
+    window.on('closed', () => { window = null })
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    window.webContents.on('will-navigate', (event, url) => {
+      if (!isAllowedNavigation(url, appUrl)) event.preventDefault()
+    })
+    window.webContents.on('will-attach-webview', event => event.preventDefault())
+
+    ipcMain.handle('mura:get-version', event => {
+      if (!window || event.sender !== window.webContents ||
+          event.senderFrame !== window.webContents.mainFrame ||
+          !isAllowedNavigation(event.senderFrame.url, appUrl)) {
+        throw new Error('Untrusted desktop request')
+      }
+      return app.getVersion()
+    })
+    await window.loadURL(appUrl)
+  }).catch(error => {
+    console.error('Mura startup failed', error)
+    dialog.showErrorBox('Mura could not start', String(error))
+    app.quit()
+  })
+  app.on('window-all-closed', () => app.quit())
+}
