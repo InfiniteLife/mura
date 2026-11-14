@@ -1,0 +1,22 @@
+{
+  "name": "mura-excalidraw-trial",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "main": "main.cjs",
+  "scripts": {
+    "dev": "node launch.cjs",
+    "check": "node verify.cjs",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@excalidraw/excalidraw": "0.18.1",
+    "react": "19.2.1",
+    "react-dom": "19.2.1",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "6.0.1",
+    "vite": "8.3.8"
+  }
+}

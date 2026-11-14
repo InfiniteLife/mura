@@ -7,10 +7,10 @@ Only the first development slice is planned in detail. Revisit priorities as the
 
 - Track game-development progress in a visual workspace, not merely collect images.
 - Develop step by step; do not design all future features now.
-- Reuse a mature infinite-board editor rather than build one from scratch.
+- Initial preference: reuse a mature infinite-board editor. A custom board is now also under review after the tldraw licensing/branding concern.
 - **Decided:** Product name Mura; repository `InfiniteLife/mura`.
 - **Decided:** Electron desktop application.
-- **Proposed:** React + TypeScript + tldraw SDK, using supported extension APIs.
+- **Under review:** React + TypeScript with Excalidraw or a custom board. The initial tldraw implementation is on hold; no replacement has been selected.
 - Windows is the initial development target. Other desktop platforms are not yet commitments.
 - Separate application and repository from Lithweave/Unreal.
 
@@ -26,6 +26,7 @@ Only the first development slice is planned in detail. Revisit priorities as the
 - Inactive boards may remain unloaded. Hundreds of high-resolution images do not all have to be resident at once.
 - Dark appearance, with Kanvaz's style preferred over tldraw's default white appearance.
 - Grid snapping/alignment for images is a useful convenience, not a first-slice prerequisite.
+- Zoom-dependent snapping is requested for evaluation: finer steps when zoomed in, coarser when zoomed out, not merely hiding grid lines.
 
 ## Future Possibilities
 
@@ -53,6 +54,9 @@ Only the first development slice is planned in detail. Revisit priorities as the
 - No elaborate preliminary benchmark campaign. Use a small functional check and normal interaction; do not invent FPS or image-count guarantees.
 - Keep original files and user-authored work safe. Never assume a prototype may be overwritten.
 - Personal use, open-source publication, and commercial distribution have different licensing implications. The application license is undecided; tldraw's terms remain separate.
+- The user dislikes tldraw's production-license warning and required hobby-license branding. Prefer evaluating permissively licensed foundations; this is not approval to conceal required notices.
+- [Board-engine review](research/2026-11-14-board-engine-review.md) records the Excalidraw and custom-board tradeoffs, including stable-version import limits.
+- [Excalidraw feasibility trial](research/2026-11-14-excalidraw-trial.md) records actual interaction checks and remaining rendering limitations; it does not select the production engine.
 
 ## Still Open
 
