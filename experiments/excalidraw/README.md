@@ -68,6 +68,12 @@ too, so it cannot quietly build the unpatched production entrypoint. This is a
 disposable investigation mechanism, not the proposed way to maintain a release.
 Restart the dev server after editing the patch.
 
+On Windows, `node experiments/excalidraw/verify-launcher.cjs` checks that the real
+launcher exposes a visible native window. Run it while a trial dev server is
+already running. It opens and closes only its own temporary-profile test window;
+it does not stop the server or touch the open trial's data. Playwright's separate
+Electron launcher does not cover this Windows startup behavior.
+
 The comparison and regression checks pass for the recorded fixtures. No frame-time
 or many-image performance guarantee is established. Existing dependency-audit,
 font-fallback, packaging, and durable-storage limitations still apply.
