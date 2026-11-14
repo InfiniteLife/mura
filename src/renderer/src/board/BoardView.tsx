@@ -1,7 +1,10 @@
 import { getAssetUrlsByImport } from '@tldraw/assets/imports.vite'
-import { Tldraw, type TLComponents } from 'tldraw'
+import { ImageAssetUtil, Tldraw, type TLComponents } from 'tldraw'
+import { BoardImageShapeUtil } from './BoardImageShapeUtil'
 
 const assetUrls = getAssetUrlsByImport()
+const shapeUtils = [BoardImageShapeUtil]
+const assetUtils = [ImageAssetUtil.configure({ maxDimension: Infinity })]
 const components: TLComponents = {
   ErrorFallback: ({ error }) => <div className="board-error" role="alert">
     <h2>The board could not be opened safely</h2>
@@ -16,6 +19,8 @@ export function BoardView() {
     sessionId="main"
     assetUrls={assetUrls}
     components={components}
+    shapeUtils={shapeUtils}
+    assetUtils={assetUtils}
     options={{ maxPages: 1 }}
     onMount={editor => {
       editor.user.updateUserPreferences({ colorScheme: 'dark' })
