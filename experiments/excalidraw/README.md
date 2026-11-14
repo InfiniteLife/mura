@@ -3,7 +3,8 @@
 Disposable experiment, not Mura's selected editor or production storage format.
 Approved questions: original-preserving batch imports, comfortable image sizing,
 copy/paste, save/reopen, zoom-dependent grid snapping, and one interactive embed.
-No Excalidraw source patches. See [results and limitations](../../docs/research/2026-11-14-excalidraw-trial.md).
+The default mode leaves Excalidraw unpatched. See [baseline results](../../docs/research/2026-11-14-excalidraw-trial.md)
+and the subsequent [targeted renderer experiment](../../docs/research/2026-11-14-excalidraw-renderer-patch.md).
 
 Run from the repository root after its normal dependency/Electron setup:
 
@@ -41,3 +42,32 @@ durable media library or import untrusted documents. See the results for boundar
 - [x] Check fixed and zoom-adaptive grid snapping with pointer drags.
 - [x] Interact with a simple Three.js embed without editor source modifications.
 - [x] Record concrete limitations and whether a fork is justified.
+
+## Patched Renderer Experiment
+
+```powershell
+npm --prefix experiments/excalidraw run dev:patched
+npm --prefix experiments/excalidraw run check:patched
+npm --prefix experiments/excalidraw run build:patched
+```
+
+Stop the other trial before launching; both use port 3002. The patched launcher
+uses its own `Mura-Excalidraw-Renderer-Trial` profile, separate from baseline data.
+Its header says `Patched renderer trial`. Checks use temporary profiles instead.
+
+The patch draws raster images directly into the viewport canvas, bypassing the
+per-element image cache, and applies dark-mode filtering per drawing operation
+rather than to the final composited static canvas. It does not increase cache
+limits, add a tiling system, or change image files/document storage.
+
+`renderer-patch/plugin.mjs` parses the exact installed 0.18.1 readable JS chunk,
+inserts the bounded changes at syntax-tree locations, and rejects a changed SDK
+hash. It operates in Vite's prebundler and production bundler; it does not edit
+installed dependencies. `build:patched` intentionally uses the readable SDK module
+too, so it cannot quietly build the unpatched production entrypoint. This is a
+disposable investigation mechanism, not the proposed way to maintain a release.
+Restart the dev server after editing the patch.
+
+The comparison and regression checks pass for the recorded fixtures. No frame-time
+or many-image performance guarantee is established. Existing dependency-audit,
+font-fallback, packaging, and durable-storage limitations still apply.

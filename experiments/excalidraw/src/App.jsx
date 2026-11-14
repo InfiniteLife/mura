@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Excalidraw, CaptureUpdateAction, restoreElements } from '@excalidraw/excalidraw'
+import { Excalidraw, CaptureUpdateAction, restoreElements, exportToBlob } from '@excalidraw/excalidraw'
 import { importImages } from './importImages'
 import { snapshotStore } from './snapshot'
 import { Cube } from './Cube'
@@ -23,7 +23,7 @@ export function App() {
     return { elements: api.getSceneElements(), files: api.getFiles(), appState: { scrollX, scrollY, zoom, theme, viewBackgroundColor } }
   }
   // Exposes only renderer editor APIs for this experiment's inspection, never native APIs.
-  useEffect(() => { if (api) window.trial = { api, read }; return () => { delete window.trial } }, [api])
+  useEffect(() => { if (api) window.trial = { api, read, restoreElements, exportToBlob }; return () => { delete window.trial } }, [api])
   useEffect(() => {
     if (!api || stock) return
     const syncGrid = (_x, _y, zoom) => {
@@ -58,7 +58,7 @@ export function App() {
     setMessage('Original PNG copied at source resolution')
   }
   return <div className="trial">
-    <header><strong>Mura / Excalidraw trial</strong><span>{stock ? 'Stock 0.18.1' : 'Public-API adapter'}</span>
+    <header><strong>Mura / Excalidraw trial</strong><span>{globalThis.__MURA_RENDERER_PATCH__ ? 'Patched renderer trial' : stock ? 'Stock 0.18.1' : 'Public-API adapter'}</span>
       <button disabled={!api || stock} onClick={() => input.current.click()}>Import originals</button>
       <input ref={input} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" onChange={event => {
         const files = [...event.target.files]; event.target.value = ''; run(() => addImages(files))
@@ -85,7 +85,7 @@ export function App() {
       if (stock || !api || !event.clipboardData.files.length) return
       event.preventDefault(); event.stopPropagation(); run(() => addImages([...event.clipboardData.files]))
     }}>
-      {initial && <Excalidraw excalidrawAPI={setApi} initialData={initial} theme="dark" UIOptions={options} autoFocus
+      {initial && <Excalidraw excalidrawAPI={setApi} initialData={initial} UIOptions={options} autoFocus
         onChange={elements => setCount(elements.filter(e => !e.isDeleted).length)}
         validateEmbeddable={url => url === 'https://mura.invalid/cube'}
         renderEmbeddable={element => element.link === 'https://mura.invalid/cube' ? <Cube /> : null} />}

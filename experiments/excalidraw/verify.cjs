@@ -5,8 +5,10 @@ const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const { _electron } = require('playwright')
 const { serve } = require('./launch.cjs')
-const output = join(__dirname, '../../output/playwright/excalidraw')
-const report = { date: new Date().toISOString(), sdk: '0.18.1', checks: [], console: [] }
+const { verifyRenderer } = require('./verify-renderer.cjs')
+const patched = process.argv.includes('--renderer-patch')
+const output = join(__dirname, '../../output/playwright', patched ? 'excalidraw-patched' : 'excalidraw')
+const report = { date: new Date().toISOString(), sdk: '0.18.1', patched, checks: [], console: [] }
 let app, page, server
 
 async function launch(profile, stock = false) {
@@ -19,6 +21,7 @@ async function launch(profile, stock = false) {
   page.on('console', message => { if (message.type() === 'error') report.console.push(message.text()) })
   await page.waitForFunction(() => window.trial)
   await page.locator('canvas.interactive').waitFor()
+  assert.equal(await page.evaluate(() => globalThis.__MURA_RENDERER_PATCH__ || false), patched ? 'direct-image-v1' : false)
 }
 async function state() { return page.evaluate(() => window.trial.read()) }
 async function count(n) { await page.waitForFunction(n => window.trial.api.getSceneElements().length === n, n) }
@@ -65,7 +68,7 @@ async function drag(id, dx, dy, u = 0.5, v = 0.5) {
 
 async function run() {
   await mkdir(output, { recursive: true })
-  server = await serve()
+  server = await serve(patched)
   await launch(await mkdtemp(join(tmpdir(), 'mura-excalidraw-stock-')), true)
   const stockSource = await drop([[3840, 2160, '#446f8c'], [640, 480, '#7c5263']])
   await count(1)
@@ -235,8 +238,16 @@ async function run() {
   report.detail = detail
   console.log('DETAIL', detail)
   assert.ok(detail[0].adjacentContrastMean > 100)
-  assert.ok(detail[1].adjacentContrastMean < detail[0].adjacentContrastMean * 0.9)
-  passed('Detected high-resolution display detail loss despite original asset preservation', detail)
+  if (patched) {
+    assert.equal(detail[1].adjacentContrastMean, detail[0].adjacentContrastMean)
+    assert.equal(detail[1].distinctRedLevels, 2)
+    passed('Patched large image retains the same native-pixel stripe detail as the small image', detail)
+  } else {
+    assert.ok(detail[1].adjacentContrastMean < detail[0].adjacentContrastMean * 0.9)
+    passed('Detected high-resolution display detail loss despite original asset preservation', detail)
+  }
+  report.renderer = await verifyRenderer(app, page, output, patched)
+  passed(patched ? 'Patched pixel colors, transforms, compositing, clipping, export' : 'Measured stock dark-mode color error', report.renderer)
   report.console = [...new Set(report.console)]
   const isBlockedFontFallback = e => e.startsWith("Loading the font 'https://esm.sh/")
   report.knownFontFallbackWarnings = report.console.filter(isBlockedFontFallback).length

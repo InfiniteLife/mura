@@ -57,6 +57,7 @@ Only the first development slice is planned in detail. Revisit priorities as the
 - The user dislikes tldraw's production-license warning and required hobby-license branding. Prefer evaluating permissively licensed foundations; this is not approval to conceal required notices.
 - [Board-engine review](research/2026-11-14-board-engine-review.md) records the Excalidraw and custom-board tradeoffs, including stable-version import limits.
 - [Excalidraw feasibility trial](research/2026-11-14-excalidraw-trial.md) records actual interaction checks and remaining rendering limitations; it does not select the production engine.
+- [Targeted renderer trial](research/2026-11-14-excalidraw-renderer-patch.md) restores tested high-resolution detail and raster colors with a small SDK override; production adoption and performance remain unapproved/unproven.
 
 ## Still Open
 

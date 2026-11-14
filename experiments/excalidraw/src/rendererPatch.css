@@ -1,0 +1,2 @@
+/* Patched static rendering applies dark colors per draw, not after compositing. */
+.excalidraw.theme--dark canvas.static { filter: none; }

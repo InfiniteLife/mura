@@ -4,6 +4,10 @@ Date: 2026-11-14. Excalidraw 0.18.1, Electron 45.3.2, Windows, DPR 1.
 Status: disposable experiment completed, not an engine selection or production
 migration. Existing tldraw source/data and the separate browser demo are unchanged.
 
+Follow-up: the user approved a targeted renderer investigation. Its isolated
+[patch and comparison results](2026-11-14-excalidraw-renderer-patch.md) address the
+detail/color issues below without altering this default baseline mode.
+
 ## Bottom Line
 
 Public APIs handle more than expected: original-preserving image import,

@@ -6,7 +6,7 @@ const allowed = url => {
   catch { return false }
 }
 app.setName('Mura Excalidraw Trial')
-app.setPath('userData', app.commandLine.getSwitchValue('user-data-dir') || join(app.getPath('appData'), 'Mura-Excalidraw-Trial'))
+app.setPath('userData', app.commandLine.getSwitchValue('user-data-dir') || join(app.getPath('appData'), app.commandLine.hasSwitch('renderer-patch') ? 'Mura-Excalidraw-Renderer-Trial' : 'Mura-Excalidraw-Trial'))
 app.whenReady().then(async () => {
   const win = new BrowserWindow({
     width: 1440, height: 950, backgroundColor: '#19191d', autoHideMenuBar: true,
