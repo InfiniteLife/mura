@@ -1,11 +1,11 @@
-# First Desktop Board Design
+# Mura First Desktop Board Design
 
 Status: proposed for review. Electron is approved; this written design and its
 implementation details have not yet been approved. Repository setup is not app implementation.
 
 ## Intended Outcome
 
-A small development version of the user's visual game-development workspace:
+A small development version of Mura, the user's visual game-development workspace:
 launch a desktop window, drop reference images, write notes, navigate comfortably,
 and return to the same board after a normal restart. It is not yet the complete
 reference-management or progress-tracking product.
@@ -56,7 +56,7 @@ configuration proves byte preservation.
 
 ## State And Persistence
 
-M1 uses one named persistence key, `game-dev/main-v1`, in a dedicated Electron
+M1 uses one named persistence key, `mura/main-v1`, in a dedicated Electron
 userData profile. This is deliberately not the existing browser demo's storage.
 Do not import, clear, or modify that demo's browser data.
 

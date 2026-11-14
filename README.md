@@ -1,7 +1,9 @@
-# Game Dev Workspace
+# Mura
 
-A desktop workspace for collecting references and tracking game-development progress.
+Mura is a desktop workspace for collecting references and tracking game-development progress.
 Build it incrementally, starting with a comfortable image-and-notes board.
+
+Repository: [InfiniteLife/mura](https://github.com/InfiniteLife/mura).
 
 ## Status
 

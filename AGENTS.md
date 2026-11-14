@@ -1,8 +1,8 @@
-# Agent Instructions
+# Mura Agent Instructions
 
 ## Scope
 
-This is the Game Dev Workspace app, not Lithweave or an Unreal plugin.
+This is Mura, the game-development workspace app, not Lithweave or an Unreal plugin.
 Read `docs/feature-inventory.md` and `docs/roadmap.md` before proposing product changes.
 Electron is decided. Other proposed technical choices must not be represented as
 user-approved decisions until reviewed.

@@ -1,4 +1,4 @@
-# Feature Inventory
+# Mura Feature Inventory
 
 Updated 2026-11-14. This records ideas, not a commitment to implement everything.
 Only the first development slice is planned in detail. Revisit priorities as the app is used.
@@ -8,6 +8,7 @@ Only the first development slice is planned in detail. Revisit priorities as the
 - Track game-development progress in a visual workspace, not merely collect images.
 - Develop step by step; do not design all future features now.
 - Reuse a mature infinite-board editor rather than build one from scratch.
+- **Decided:** Product name Mura; repository `InfiniteLife/mura`.
 - **Decided:** Electron desktop application.
 - **Proposed:** React + TypeScript + tldraw SDK, using supported extension APIs.
 - Windows is the initial development target. Other desktop platforms are not yet commitments.
@@ -55,7 +56,7 @@ Only the first development slice is planned in detail. Revisit priorities as the
 
 ## Still Open
 
-- Final product name and visual identity.
+- Visual identity.
 - Portable storage format and whether external files are copied, linked, or both.
 - Cloud provider, account model, synchronization/conflict behavior, and collaboration scope.
 - Exact 3D formats, embedded prototyping tools, and image-generation providers.

@@ -1,8 +1,8 @@
-# First Desktop Board Implementation Plan
+# Mura First Desktop Board Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build the first development-only Electron image-and-notes board without changing the existing browser demo.
+**Goal:** Build Mura's first development-only Electron image-and-notes board without changing the existing browser demo.
 
 **Architecture:** Electron hosts a sandboxed React/tldraw renderer. The SDK owns one board's local document and assets; a small image-shape extension controls initial displayed size without changing source resolution. Portable files and native clipboard enhancements are subsequent milestones.
 
@@ -18,7 +18,7 @@
 - Use `contextIsolation: true`, `sandbox: true`, and `nodeIntegration: false`.
 - Initial image longest edge: at most 480 screen pixels; preserve aspect ratio and do not enlarge small images.
 - Preserve original imported raster file bytes and original pixel dimensions.
-- Persistence key: `game-dev/main-v1`, in a dedicated Electron profile.
+- Persistence key: `mura/main-v1`, in a dedicated Electron profile.
 - Surface failures; do not overwrite unreadable state with an empty board.
 - No production distribution, license bypass, cloud backend, plugin framework, or benchmark campaign.
 - Preserve the existing browser demo and its saved data.
