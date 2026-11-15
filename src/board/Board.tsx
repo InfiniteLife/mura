@@ -78,7 +78,7 @@ export function Board() {
     </header>
     {error && <div role="alert" className="error">{error}</div>}
     <div className="workbench-body">
-    <ProjectSidebar document={workspace.project} busy={workspace.busy} open={workspace.switchBoard} edit={workspace.editProject} saveAs={workspace.saveAs} />
+    <ProjectSidebar document={workspace.project} busy={workspace.busy} open={workspace.switchBoard} edit={workspace.editProject} saveAs={workspace.saveAs} error={workspace.error} />
     <section className="board-workspace" aria-label="Board workspace">
     <div className="board-tabs" role="tablist" aria-label="Boards">{workspace.project ? workspace.project.project.boards.map(board => <button key={board.id} role="tab" aria-selected={board.id === activeBoard?.id} disabled={workspace.busy} onClick={() => void workspace.switchBoard(board.id)}><Icon name="board" size={14} />{board.name}</button>) : <button role="tab" aria-selected="true">Untitled board</button>}</div>
     <div className="board-toolbar"><div className="board-title"><span className="eyebrow">REFERENCE BOARD</span><h2>{activeBoard?.name || 'Untitled board'}</h2></div>

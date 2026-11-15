@@ -9,6 +9,9 @@
     "node": "24.x"
   },
   "scripts": {
+    "setup:shortcuts": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install-shortcuts.ps1",
+    "start": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/launch-desktop.ps1",
+    "check:desktop": "node scripts/verify-desktop.cjs",
     "setup:electron": "install-electron",
     "setup:excalidraw": "node scripts/excalidraw.mjs prepare",
     "excalidraw:check-upstream": "node scripts/excalidraw.mjs check-upstream",

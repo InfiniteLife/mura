@@ -60,9 +60,9 @@ export function useProject(isImporting: () => boolean) {
     else if (previous.content !== content) { draftDirty.current = true; setMessage('Unsaved board; choose Save project as...') }
   }
   async function operation(action: () => Promise<void>) {
-    if (working.current || isImporting()) { setError('Wait for the current operation to finish.'); return }
+    if (working.current || isImporting()) { setError('Wait for the current operation to finish.'); return false }
     working.current = true; setBusy(true); setError('')
-    try { await action() } catch (e) { setError(String(e)) }
+    try { await action(); return true } catch (e) { setError(String(e)); return false }
     finally { working.current = false; setBusy(false) }
   }
   async function saveAs() {
@@ -106,7 +106,7 @@ export function useProject(isImporting: () => boolean) {
     })
   }
   async function editProject(change: ProjectChange) {
-    await operation(async () => {
+    return operation(async () => {
       if (!current.current) throw new Error('Save this board to a project folder first.')
       await queue.current!.flush()
       const document = await window.desktop.editProject(current.current.token, change)

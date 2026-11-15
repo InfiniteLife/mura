@@ -27,6 +27,8 @@ Only the first development slice is planned in detail. Revisit priorities as the
 - Large images should arrive at a sensible displayed size without reducing stored source quality.
 - Reliable copying and pasting into the app and out to other applications, including Ctrl+C for images.
 - Reliable saving, closing, reopening, and media persistence.
+- Desktop and Windows Start-menu launch, following the current local checkout as
+  it is updated. An open window is not restarted; close/relaunch applies changes.
 - Multiple saved boards and tabs within the application.
 - Inactive boards may remain unloaded. Hundreds of high-resolution images do not all have to be resident at once.
 - Dark appearance, with Kanvaz's style preferred over tldraw's default white appearance.
@@ -42,6 +44,8 @@ design requirements. The initial implementation is documented in [workbench](wor
   item-information panel. Exact colors, typography and dimensions remain open.
 - A left sidebar must organize boards within folders, rather than only show a
   flat board list. This does not yet specify a mapping to operating-system folders.
+- Rename boards/folders, drag them into folders or back to the root, and show
+  right-click action menus. These operate on the existing logical folder tree.
 - Notes should sit alongside reference images on the board. Rich notes/checklists
   remain a design detail, not a separate task-management subsystem.
 - A right-hand details panel shows information about the selected item, such as

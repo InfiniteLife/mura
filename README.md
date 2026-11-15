@@ -30,12 +30,31 @@ Source preparation downloads the exact upstream commit and builds it locally.
 Run it again after dependency or patch updates; stale/missing builds fail clearly.
 See [maintaining Excalidraw](vendor/excalidraw/README.md) for updating upstream.
 
+### Desktop And Start Menu
+
+Run `npm run setup:shortcuts` once on Windows. This adds **Mura** to the desktop
+and Start menu (search for Mura). Both shortcuts use this checkout, not a copied
+executable. The hidden launcher rebuilds the default Excalidraw app when source,
+patches or dependencies change, and reuses the last build only when its contents
+still match. First launch after an update takes longer; build failure shows an
+error rather than starting an old version. Details are in `.cache/desktop-launch.log`.
+
+An already open Mura window is brought forward without interrupting your work.
+Close it normally and click the icon again to apply updates. This does not pull
+Git changes or install dependencies automatically. After dependency updates, run
+`npm ci` and `npm run setup:electron`; after moving the checkout, rerun shortcut
+setup. Node 24 and the checkout must remain installed. This is a local development
+launcher, not a packaged release or installer.
+
 **Use "Save project as..." and choose an empty folder** to start a project from
 the current board. Originals are copied into `assets/`; board data is readable
 JSON. Autosave starts after choosing a folder, and Ctrl+S saves immediately.
 Use Open project to reopen a project folder; normal startup restores the last one.
-Use the left sidebar to create folders and boards. The row actions rename or move
-them; tabs switch boards after saving pending edits. Only the active editor is loaded.
+Use the left sidebar to create folders and boards. Right-click an entry or use its
+three-dot button to rename or move it; F2 also renames the focused entry. Drag a
+board or folder onto a folder to move it inside, or onto **BOARDS** / the empty
+sidebar area to move it to the project root. Right-click a folder to create entries
+inside it. Tabs switch boards after saving pending edits. Only the active editor is loaded.
 Add note creates an editable card. The bottom Details button shows selected-item
 information; the grid uses subtle dots with adaptive snapping by default.
 Once a project is open, Copy board as project... copies only the current board.
@@ -56,7 +75,7 @@ using its unchanged `%APPDATA%\Mura-Development` profile. The [Excalidraw trial]
 also remains separate on port 3002. Neither existing data set is migrated or replaced.
 
 Checks: `npm test`, `npm run build`, `npm run check:board`, `npm run check:project`,
-and `npm run check:workbench`.
+`npm run check:workbench`, and `npm run check:desktop` (Windows).
 The board check opens the built app with temporary profiles and generated images;
 it replaces clipboard contents. No installer is provided yet.
 

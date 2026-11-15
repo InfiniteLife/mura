@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import { join } from 'node:path'
+import { existsSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isAllowedNavigation } from './windowPolicy'
 import { registerProjectIpc } from './projectIpc'
@@ -7,6 +8,7 @@ import { registerProjectIpc } from './projectIpc'
 const here = fileURLToPath(new URL('.', import.meta.url))
 const legacy = process.env.MURA_LEGACY_BOARD === '1'
 app.setName('Mura')
+if (process.platform === 'win32') app.setAppUserModelId('InfiniteLife.Mura')
 app.setPath('userData', app.commandLine.getSwitchValue('user-data-dir') ||
   join(app.getPath('appData'), legacy ? 'Mura-Development' : 'Mura-Excalidraw-Development'))
 
@@ -35,6 +37,7 @@ if (!app.requestSingleInstanceLock()) {
 
     window = new BrowserWindow({
       title: 'Mura', width: 1440, height: 950, minWidth: 720, minHeight: 480,
+      icon: existsSync(join(app.getAppPath(), '.cache/mura.ico')) ? join(app.getAppPath(), '.cache/mura.ico') : undefined,
       backgroundColor: '#19191d', show: false, autoHideMenuBar: true,
       webPreferences: {
         preload: join(here, '../preload/index.cjs'),

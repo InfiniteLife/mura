@@ -8,8 +8,12 @@ version-1 project format remain intact. No user-data migration is performed.
 
 - Dark graphite surfaces with warm sand accents and restrained editor controls.
 - Left sidebar: logical folders, including nested folders, and named boards.
-  Add using the folder/plus buttons. Row actions rename or move either kind of
-  entry. These are manifest relationships, not operating-system directories.
+  Add using the folder/plus buttons. Right-click or three-dot menus rename or move
+  either kind of entry; folders also offer New board and New folder. F2 renames;
+  Shift+F10 opens the focused entry's menu, arrow keys navigate, Escape dismisses.
+  Drag boards/folders into folders or onto BOARDS / the empty sidebar to move them
+  to the project root. A warm outline marks the destination. Cycles and same-parent
+  drops are rejected. These are manifest relationships, not operating-system directories.
 - Every saved board has a tab. Switching saves first, then loads one editor with
   that board's original assets and local camera. Failed loads leave the current
   editor intact. The last active board reopens on startup.
@@ -34,8 +38,8 @@ Tabs list saved boards, not resident editor instances. Board undo history does
 not span switches. Native SDK drawing tools remain available rather than being
 replaced by an incomplete custom editing layer.
 
-Known minor rough edge: a failed rename/move displays an error but closes its form;
-reopen the form to retry. Existing saved content is unchanged.
+Failed organization edits display their error inside the form and retain the entered
+name/location for retry. Existing saved content is unchanged.
 
 Folder/board changes use typed identity-only IPC and the serialized native store.
 Manifest changes validate names, IDs, parent relationships and cycles, and reject
@@ -55,5 +59,7 @@ This is interaction/visual evidence, not a new frame-rate or large-board benchma
 
 Verified on 2026-11-15: 36 unit tests, 9 workbench, 10 board and 9 project checks
 passed; type checking/default build and a development-renderer smoke passed.
-Fresh-context review found no blocking content-loss defect; the unsaved-sidebar
-wording was corrected and tested. The form-retry rough edge above is deferred.
+The subsequent organization slice adds real right-click/keyboard menus, F2 renaming,
+board/folder drag/drop to folders/root, cycle prevention, and failed-form retention
+to the workbench check. Local Windows shortcuts rebuild changed source on launch;
+an already open window is focused rather than restarted. See the README for setup.
