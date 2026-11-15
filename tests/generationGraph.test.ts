@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest'
+import { resolveGeneration } from '../src/board/generationGraph'
+import { validateGenerationConfig, validateComfyWorkflow, validateGenerationSettings } from '../src/shared/generation'
+import type { SceneElement } from '../src/shared/project'
+
+const node: SceneElement = { id: 'generate', type: 'rectangle', customData: { muraGenerator: { version: 1, provider: 'codex', prompt: 'Keep the lighting' } } }
+const note: SceneElement = { id: 'note', type: 'rectangle', customData: { muraNote: true } }
+const text: SceneElement = { id: 'text', type: 'text', containerId: 'note', text: 'A stone archway' }
+const picture: SceneElement = { id: 'image', type: 'image', fileId: 'original', customData: { name: 'Reference.png' } }
+const link = (id: string, from: string, kind = 'generation'): SceneElement => ({ id, type: 'arrow', startBinding: { elementId: from }, endBinding: { elementId: 'generate' }, customData: { muraLink: kind } })
+const files = { original: { id: 'original', mimeType: 'image/png', dataURL: 'data:image/png;base64,AQID', created: 1 } }
+
+describe('generation graph', () => {
+  it('resolves connected note text and unchanged original image bytes', () => {
+    const result = resolveGeneration([node, note, text, picture, link('a', 'note'), link('b', 'image')], files, 'generate')
+    expect(result.prompt).toBe('Keep the lighting\n\nA stone archway')
+    expect(result.sourceIds).toEqual(['note', 'image'])
+    expect(result.references).toEqual([{ elementId: 'image', name: 'Reference.png', mimeType: 'image/png', dataURL: files.original.dataURL }])
+    result.config.prompt = 'Different'
+    expect((node.customData as any).muraGenerator.prompt).toBe('Keep the lighting')
+  })
+
+  it('ignores ordinary and dependency arrows and deduplicates explicit inputs', () => {
+    const ordinary = link('ordinary', 'missing'); delete ordinary.customData
+    const result = resolveGeneration([node, note, text, ordinary, link('dep', 'missing', 'dependency'), link('a', 'note'), link('b', 'note')], files, 'generate')
+    expect(result.sourceIds).toEqual(['note'])
+  })
+
+  it('reports broken references instead of silently changing the prompt', () => {
+    expect(() => resolveGeneration([node, link('a', 'gone')], files, 'generate')).toThrow(/missing/i)
+    expect(() => resolveGeneration([node, { ...picture, isDeleted: true }, link('a', 'image')], files, 'generate')).toThrow(/missing/i)
+    expect(() => resolveGeneration([node, picture, link('a', 'image')], {}, 'generate')).toThrow(/original/i)
+  })
+
+  it('does not treat another generator as an image or automatically run it', () => {
+    expect(() => resolveGeneration([node, { ...node, id: 'other' }, link('a', 'other')], files, 'generate')).toThrow(/text|image/i)
+  })
+})
+
+describe('generation validation', () => {
+  it('rejects malformed providers and frontend workflow exports', () => {
+    expect(() => validateGenerationConfig({ version: 1, provider: 'unknown', prompt: '' })).toThrow()
+    expect(() => validateComfyWorkflow({ nodes: [], links: [] })).toThrow(/API/i)
+    expect(() => validateComfyWorkflow({ a: { class_type: 'SaveImage', inputs: { images: ['missing', 0] } } })).toThrow(/missing/i)
+  })
+
+  it('accepts a complete API graph without altering its settings', () => {
+    const graph = { a: { class_type: 'EmptyLatentImage', inputs: { width: 768, height: 768, batch_size: 1 }, _meta: { title: 'Canvas' } } }
+    expect(validateComfyWorkflow(graph)).toEqual(graph)
+  })
+
+  it('allows only explicit loopback ComfyUI endpoints for the initial local connector', () => {
+    expect(validateGenerationSettings({ codexPath: '', comfyUrl: 'http://127.0.0.1:8190' }).comfyUrl).toBe('http://127.0.0.1:8190')
+    for (const url of ['https://example.com', 'http://user:secret@localhost:8188', 'file:///tmp/file', 'http://localhost:8188/private?key=x']) {
+      expect(() => validateGenerationSettings({ codexPath: '', comfyUrl: url })).toThrow(/local|loopback|URL/i)
+    }
+  })
+})

@@ -24,6 +24,16 @@ working-tree changes.
   select Codex or ComfyUI, and explicitly run it. Connected result images can be
   inputs to another card. Running one card does not automatically run a whole
   graph.
+- User refinement: the primary interaction is dragging a small connector from an
+  existing text/image item to a compact generator card. Keep settings in Details,
+  not a large form on the canvas. Output images can be connected into a later edit
+  node along with edit instructions. Show per-node progress, using real ComfyUI
+  step counts when available and indeterminate Codex activity otherwise. Do not
+  claim a percentage the provider did not report. Keep provider work off the UI
+  thread and avoid reserializing images on pointer movement.
+- Editable provider/workflow settings belong in the same Details panel. Expose
+  scalar and enum workflow controls (including seed, steps, dimensions, and models)
+  from the live catalog; keep the canvas card compact.
 - Connections used for generation are marked explicitly. Ordinary arrows and
   organizational dependency links never trigger work.
 - Status, cancellation, and actionable errors. Editing inputs never automatically

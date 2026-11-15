@@ -1,0 +1,34 @@
+import type { SceneElement, ImageFile } from '../shared/project'
+import { object, validateGenerationConfig, type GenerationRequest } from '../shared/generation'
+
+export function resolveGeneration(elements: readonly SceneElement[], files: Record<string, ImageFile>, generatorId: string): GenerationRequest {
+  const live = elements.filter(e => !e.isDeleted), byId = new Map(live.map(e => [e.id, e]))
+  const generator = byId.get(generatorId)
+  if (!generator || !object(generator.customData)) throw new Error('Generation node is missing.')
+  const config = validateGenerationConfig(generator.customData.muraGenerator)
+  const sourceIds: string[] = []
+  for (const element of live) {
+    if (element.type !== 'arrow' || !object(element.customData) || element.customData.muraLink !== 'generation') continue
+    if (!object(element.endBinding) || element.endBinding.elementId !== generatorId) continue
+    if (!object(element.startBinding) || typeof element.startBinding.elementId !== 'string') throw new Error('A connected input is missing. Reconnect or remove its arrow.')
+    if (!sourceIds.includes(element.startBinding.elementId)) sourceIds.push(element.startBinding.elementId)
+  }
+  const prompts = [config.prompt.trim()].filter(Boolean), references: GenerationRequest['references'] = []
+  for (const id of sourceIds) {
+    const source = byId.get(id)
+    if (!source) throw new Error('A connected input is missing. Reconnect or remove its arrow.')
+    if (source.type === 'image') {
+      const original = typeof source.fileId === 'string' && files[source.fileId]
+      if (!original) throw new Error('A connected image original is unavailable.')
+      references.push({ elementId: source.id, name: object(source.customData) && typeof source.customData.name === 'string' ? source.customData.name : 'Reference', mimeType: original.mimeType, dataURL: original.dataURL })
+    } else {
+      const text = source.type === 'text' ? source.text : object(source.customData) && !source.customData.muraGenerator
+        ? live.filter(e => e.type === 'text' && e.containerId === source.id).map(e => e.text).join('\n') : undefined
+      if (typeof text !== 'string' || !text.trim()) throw new Error('Connect a text item, note, or image. Connect a generator\'s result image, not the generator itself.')
+      prompts.push(text.trim())
+    }
+  }
+  const prompt = prompts.join('\n\n')
+  if (config.provider === 'codex' && !prompt) throw new Error('Connect text or enter a prompt before generating.')
+  return { generatorId, config, prompt, sourceIds, references }
+}
