@@ -15,7 +15,7 @@ Only the first development slice is planned in detail. Revisit priorities as the
 - **Required:** Integrate future upstream Excalidraw changes. Keep the source pin and Mura patches separate; review conflicts and recheck behavior before accepting updates.
 - **Decided 2026-11-15:** Project folders with Git-readable JSON, separate copied
   originals, stable identities, local-only view settings, autosave/Ctrl+S and recovery.
-  See [project saving](project-saving.md); the first implementation edits one board.
+  See [project saving](project-saving.md); the workbench now manages multiple boards.
 - Separate application and repository from Lithweave/Unreal.
 
 ## Core Experience
@@ -36,7 +36,7 @@ Only the first development slice is planned in detail. Revisit priorities as the
 ## Interface Direction
 
 Preferences confirmed after the three visual concepts (2026-11-15); these are
-design requirements, not implemented features or approval of a storage format.
+design requirements. The initial implementation is documented in [workbench](workbench.md).
 
 - Combine the second concept's project organization with the third concept's
   item-information panel. Exact colors, typography and dimensions remain open.

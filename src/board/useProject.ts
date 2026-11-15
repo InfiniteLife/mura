@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ExcalidrawProps } from '@excalidraw/excalidraw/types'
-import type { BoardSnapshot, ProjectDocument } from '../shared/project'
+import type { BoardSnapshot, ProjectChange, ProjectDocument } from '../shared/project'
 import { snapshotStore, type Snapshot } from './snapshot'
 import { SaveCoordinator } from './saveCoordinator'
 
@@ -96,6 +96,24 @@ export function useProject(isImporting: () => boolean) {
       adopt(null, snapshot, 'Development snapshot loaded; save as a project to enable autosave')
     })
   }
+  async function switchBoard(id: string) {
+    if (id === current.current?.boardId) return
+    await operation(async () => {
+      if (!current.current) return
+      await queue.current!.flush()
+      const document = await window.desktop.switchBoard(current.current.token, id)
+      adopt(document, document.snapshot as unknown as Snapshot, 'Board opened')
+    })
+  }
+  async function editProject(change: ProjectChange) {
+    await operation(async () => {
+      if (!current.current) throw new Error('Save this board to a project folder first.')
+      await queue.current!.flush()
+      const document = await window.desktop.editProject(current.current.token, change)
+      if (document.boardId !== current.current.boardId) adopt(document, document.snapshot as unknown as Snapshot, 'Board created')
+      else { current.current = document; setProject(document); setMessage('Saved') }
+    })
+  }
   async function close() {
     if (working.current || isImporting()) {
       setError('Wait for the current operation to finish before closing.'); await window.desktop.finishClose(false); return
@@ -120,6 +138,6 @@ export function useProject(isImporting: () => boolean) {
     window.addEventListener('keydown', shortcut, true)
     return () => window.removeEventListener('keydown', shortcut, true)
   })
-  return { initial, mount, project, busy, message, error, setMessage, setError, changed, read, save, saveAs, open, openOld,
+  return { initial, mount, project, busy, message, error, setMessage, setError, changed, read, save, saveAs, open, openOld, switchBoard, editProject,
     startBlank: () => adopt(null, empty, 'Choose a project folder to enable autosave') }
 }

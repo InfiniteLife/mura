@@ -34,8 +34,11 @@ See [maintaining Excalidraw](vendor/excalidraw/README.md) for updating upstream.
 the current board. Originals are copied into `assets/`; board data is readable
 JSON. Autosave starts after choosing a folder, and Ctrl+S saves immediately.
 Use Open project to reopen a project folder; normal startup restores the last one.
-This first saving slice edits one board per project. The folder-tree UI and
-multi-board management are next, not implemented yet.
+Use the left sidebar to create folders and boards. The row actions rename or move
+them; tabs switch boards after saving pending edits. Only the active editor is loaded.
+Add note creates an editable card. The bottom Details button shows selected-item
+information; the grid uses subtle dots with adaptive snapping by default.
+Once a project is open, Copy board as project... copies only the current board.
 
 Normal close saves pending edits. Failed saves keep the window open unless you
 explicitly discard changes. Recovery retains the previous saved board version,
@@ -52,7 +55,8 @@ The old tldraw app remains available with `npm run dev:legacy` / `npm run build:
 using its unchanged `%APPDATA%\Mura-Development` profile. The [Excalidraw trial](experiments/excalidraw/README.md)
 also remains separate on port 3002. Neither existing data set is migrated or replaced.
 
-Checks: `npm test`, `npm run build`, `npm run check:board`, and `npm run check:project`.
+Checks: `npm test`, `npm run build`, `npm run check:board`, `npm run check:project`,
+and `npm run check:workbench`.
 The board check opens the built app with temporary profiles and generated images;
 it replaces clipboard contents. No installer is provided yet.
 

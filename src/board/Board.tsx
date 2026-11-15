@@ -5,19 +5,31 @@ import { importImages } from './importImages'
 import { attachWheelZoom } from './wheelZoom'
 import type { Snapshot } from './snapshot'
 import { useProject } from './useProject'
+import { Icon } from './Icon'
+import { ProjectSidebar } from './ProjectSidebar'
+import { ItemDetails } from './ItemDetails'
+import { addNote } from './notes'
+import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 
 declare const __MURA_EXCALIDRAW_REVISION__: string
 declare global {
   interface Window { trial?: { api: ExcalidrawImperativeAPI; read: () => Snapshot; restoreElements: typeof restoreElements; exportToBlob: typeof exportToBlob; revision: string } }
 }
-const options: ExcalidrawProps['UIOptions'] = { tools: { image: false }, canvasActions: { loadScene: false, saveToActiveFile: false, export: false } }
+const options: ExcalidrawProps['UIOptions'] = { tools: { image: false }, canvasActions: { loadScene: false, saveToActiveFile: false, export: false, toggleTheme: false } }
 
 export function Board() {
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null)
-  const [count, setCount] = useState(0), [gridMode, setGridMode] = useState('off'), [gridSize, setGridSize] = useState(20)
+  const [count, setCount] = useState(0), [gridMode, setGridMode] = useState(() => {
+    const saved = localStorage.getItem('mura-grid-mode'); return saved && ['off', 'fixed', 'adaptive'].includes(saved) ? saved : 'adaptive'
+  }), [gridSize, setGridSize] = useState(20)
+  const [details, setDetails] = useState(() => localStorage.getItem('mura-details') === 'true'), [selected, setSelected] = useState<readonly ExcalidrawElement[]>([])
+  const selectionKey = useRef(''), [zoom, setZoom] = useState(1)
   const input = useRef<HTMLInputElement>(null), container = useRef<HTMLElement>(null), importing = useRef(false)
   const workspace = useProject(() => importing.current)
   const { initial, message, error, setMessage, setError } = workspace
+  const activeBoard = workspace.project?.project.boards.find(b => b.id === workspace.project?.boardId)
+  function toggleDetails(value = !details) { setDetails(value); localStorage.setItem('mura-details', String(value)) }
+  useEffect(() => { localStorage.setItem('mura-grid-mode', gridMode) }, [gridMode])
   const read = (): Snapshot => {
     const { scrollX, scrollY, zoom, theme, viewBackgroundColor } = api!.getAppState()
     return { elements: api!.getSceneElements(), files: api!.getFiles(), appState: { scrollX, scrollY, zoom, theme, viewBackgroundColor } }
@@ -57,26 +69,28 @@ export function Board() {
     setMessage('Original PNG copied at source resolution')
   }
   return <div className="workspace" data-engine="excalidraw">
-    <header><h1>Mura</h1><span className="subtitle" title={workspace.project?.root}>{workspace.project?.project.name || 'Unsaved board'}</span>
-      <button disabled={workspace.busy} onClick={() => void workspace.open()}>Open project</button>
-      <button disabled={workspace.busy} onClick={() => void workspace.openOld()}>Open old snapshot</button>
-      <button disabled={!api || workspace.busy} onClick={() => void workspace.saveAs()}>Save project as...</button>
-      <button disabled={!api || workspace.busy} onClick={() => void workspace.save()}>Save</button>
-      <button disabled={!api || workspace.busy} onClick={() => input.current!.click()}>Import originals</button>
-      <input ref={input} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" onChange={event => {
-        const files = Array.from(event.target.files || []); event.target.value = ''; void run(() => addImages(files))
-      }} />
-      <button disabled={!api || workspace.busy} onClick={() => void run(copyOriginal)}>Copy original PNG</button>
+    <header className="app-header"><div className="brand"><span className="brand-mark">m</span><h1>mura<span> / </span></h1><span className="brand-caption">a workspace for making</span></div>
+      <div className="project-controls"><button disabled={workspace.busy} onClick={() => void workspace.open()}>Open project</button>
+        <button aria-label="Save project as..." title="Copy the current board into a new project folder" disabled={!api || workspace.busy} onClick={() => void workspace.saveAs()}>{workspace.project ? 'Copy board as project...' : 'Save project as...'}</button>
+        <button className="primary save-button" disabled={!api || workspace.busy} onClick={() => void workspace.save()}><Icon name="save" size={15} />Save</button>
+        <details className="project-menu"><summary aria-label="More project options"><Icon name="more" /></summary><div><button disabled={workspace.busy} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); void workspace.openOld() }}>Open old snapshot</button><p>Read the previous development snapshot without changing it.</p></div></details>
+      </div>
     </header>
-    <div className="notice"><span role="status">{message}</span> | {count} elements
-      <label> | Grid <select aria-label="Grid mode" value={gridMode} onChange={event => setGridMode(event.target.value)}>
-        <option value="off">Off</option><option value="fixed">Fixed 20 units</option><option value="adaptive">Adaptive</option>
-      </select> <span data-testid="grid-size">{gridSize} units</span></label>
-      <span className="storage">{workspace.project ? 'Autosave enabled | Ctrl+S to save now' : 'No project folder selected | Autosave off'}</span>
-    </div>
     {error && <div role="alert" className="error">{error}</div>}
-    {!initial && !workspace.busy && <button onClick={workspace.startBlank}>Start a blank unsaved board</button>}
-    <main ref={container} onDragOver={event => event.preventDefault()} onDropCapture={event => {
+    <div className="workbench-body">
+    <ProjectSidebar document={workspace.project} busy={workspace.busy} open={workspace.switchBoard} edit={workspace.editProject} saveAs={workspace.saveAs} />
+    <section className="board-workspace" aria-label="Board workspace">
+    <div className="board-tabs" role="tablist" aria-label="Boards">{workspace.project ? workspace.project.project.boards.map(board => <button key={board.id} role="tab" aria-selected={board.id === activeBoard?.id} disabled={workspace.busy} onClick={() => void workspace.switchBoard(board.id)}><Icon name="board" size={14} />{board.name}</button>) : <button role="tab" aria-selected="true">Untitled board</button>}</div>
+    <div className="board-toolbar"><div className="board-title"><span className="eyebrow">REFERENCE BOARD</span><h2>{activeBoard?.name || 'Untitled board'}</h2></div>
+      <div className="board-tools"><button disabled={!api || workspace.busy} onClick={() => void run(async () => addNote(api!))}><Icon name="note" size={17} />Add note</button>
+      <button className="import-button" disabled={!api || workspace.busy} onClick={() => input.current!.click()}><Icon name="image" size={17} />Import originals</button>
+      <button className="icon-button" aria-label="Fit board" title="Fit board" disabled={!api || workspace.busy} onClick={() => api?.scrollToContent(undefined, { fitToViewport: true, viewportZoomFactor: 0.75 })}><Icon name="fit" /></button></div>
+    </div>
+    <input ref={input} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" onChange={event => {
+      const files = Array.from(event.target.files || []); event.target.value = ''; void run(() => addImages(files))
+    }} />
+    <div className="canvas-and-details">
+    <main className="board-canvas" ref={container} onDragOver={event => event.preventDefault()} onDropCapture={event => {
       if (!api || !event.dataTransfer.files.length) return
       event.preventDefault(); event.stopPropagation()
       if (workspace.busy) return
@@ -86,7 +100,9 @@ export function Board() {
       event.preventDefault(); event.stopPropagation()
       if (!workspace.busy) void run(() => addImages(Array.from(event.clipboardData.files)))
     }}>
-      {initial && <Excalidraw key={workspace.mount} excalidrawAPI={setApi} initialData={initial} UIOptions={options} autoFocus
+      {!initial && !workspace.busy && <div className="canvas-empty"><h2>Your saved files are unchanged.</h2><p>Open a project above, or start a separate unsaved board.</p><button onClick={workspace.startBlank}>Start a blank unsaved board</button></div>}
+      {initial && count === 0 && <div className="canvas-welcome"><span className="eyebrow">SPACE TO EXPLORE</span><h2>Every game starts<br />with an idea.</h2><p>Drop your references here, or add a note.<br />Arrange freely. Keep the originals.</p></div>}
+      {initial && <Excalidraw key={workspace.mount} excalidrawAPI={setApi} initialData={{ ...initial, appState: { ...initial.appState, gridModeEnabled: gridMode !== 'off', gridSize: gridMode === 'adaptive' ? 20 * 2 ** Math.round(Math.log2(1 / (initial.appState.zoom?.value || 1))) : 20 } }} UIOptions={options} autoFocus theme="dark"
         viewModeEnabled={workspace.busy}
         onPaste={async (_data, event) => {
           // Context-menu paste calls the SDK directly, without a DOM paste event.
@@ -95,7 +111,20 @@ export function Board() {
           if (workspace.busy) return false
           await run(() => addImages(files)); return false
         }}
-        onChange={(elements, state, files) => { setCount(elements.filter(e => !e.isDeleted).length); workspace.changed(elements, state, files) }} validateEmbeddable={() => false} />}
+        onChange={(elements, state, files) => {
+          setCount(elements.filter(e => !e.isDeleted).length); setZoom(state.zoom.value)
+          const chosen = elements.filter(e => !e.isDeleted && state.selectedElementIds[e.id])
+          const key = JSON.stringify(chosen.map(e => [e.id, e.version, e.versionNonce]))
+          if (key !== selectionKey.current) { selectionKey.current = key; setSelected(chosen) }
+          workspace.changed(elements, state, files)
+        }} validateEmbeddable={() => false} />}
     </main>
+    {details && <ItemDetails elements={selected} files={api?.getFiles() || {}} close={() => toggleDetails(false)} copy={() => void run(copyOriginal)} />}
+    </div>
+    <footer className="bottom-bar"><div className="save-status"><span className={`status-dot ${error ? 'failed' : ''}`} /><span role="status">{message}</span></div>
+      <span className="item-count">{count} items</span><div className="view-controls"><label>Grid <select aria-label="Grid mode" value={gridMode} onChange={event => setGridMode(event.target.value)}><option value="off">Off</option><option value="fixed">Fixed dots</option><option value="adaptive">Adaptive dots</option></select></label><span className="grid-step" data-testid="grid-size">{gridSize} units</span><span className="zoom-value">{Math.round(zoom * 100)}%</span><button className={`details-toggle ${details ? 'active' : ''}`} aria-pressed={details} onClick={() => toggleDetails()}><Icon name="details" size={16} />Details</button></div>
+    </footer>
+    </section>
+    </div>
   </div>
 }

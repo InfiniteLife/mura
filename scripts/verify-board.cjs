@@ -75,7 +75,9 @@ async function run() {
     const api = window.trial.api, e = api.getSceneElements()[0]
     api.updateScene({ appState: { selectedElementIds: { [e.id]: true } } })
   })
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
   await page.getByRole('button', { name: 'Copy original PNG', exact: true }).click()
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
   await page.getByRole('status').filter({ hasText: 'Original PNG copied' }).waitFor()
   const clipboardSize = await app.evaluate(async ({ clipboard, nativeImage }) => {
     const items = await clipboard.read(), item = items.find(item => item.types.includes('image/png'))

@@ -128,3 +128,56 @@ test('same-byte asset with changed MIME materializes its newly referenced extens
   expect((await openProject(root, local)).document().snapshot.files.original.dataURL).toBe(input.files.original.dataURL)
   expect(await readFile(join(root, 'assets', `${hash}.jpg`))).toEqual(png)
 })
+
+test('folders and boards keep identities, independent content and camera across reopening', async () => {
+  const { root, local } = await fixture(), first = await createProject(root, local, snapshot())
+  const firstId = first.document().boardId
+  await first.edit({ type: 'create-folder', name: 'Characters', parentId: null })
+  const folder = first.project.folders[0].id
+  await first.edit({ type: 'create-folder', name: 'References', parentId: folder })
+  const nested = first.project.folders[1].id
+  const secondId = await first.edit({ type: 'create-board', name: 'Exploration', folderId: nested })
+  const second = await openProject(root, local, secondId)
+  expect(second.document().snapshot.elements).toEqual([])
+  const input = snapshot(); input.elements[0].x = 99; input.appState.scrollX = 300
+  await second.save(input)
+  await second.edit({ type: 'rename-board', id: secondId, name: 'Hero' })
+  await second.edit({ type: 'move-board', id: secondId, folderId: folder })
+  await second.edit({ type: 'rename-folder', id: folder, name: 'Cast' })
+  const reopened = await openProject(root, local, firstId)
+  expect(reopened.document().snapshot.elements[0].x).toBe(10)
+  expect(reopened.document().snapshot.appState.scrollX).toBe(10)
+  expect(reopened.project.boards.find(b => b.id === secondId)).toMatchObject({ name: 'Hero', folderId: folder })
+  expect(reopened.project.folders[0].name).toBe('Cast')
+  expect((await openProject(root, local, secondId)).document().snapshot.appState.scrollX).toBe(300)
+})
+
+test('invalid hierarchy changes and external manifest edits do not overwrite the project', async () => {
+  const { root, local } = await fixture(), session = await createProject(root, local, snapshot())
+  await session.edit({ type: 'create-folder', name: 'Parent', parentId: null })
+  const parent = session.project.folders[0].id
+  await session.edit({ type: 'create-folder', name: 'Child', parentId: parent })
+  const child = session.project.folders[1].id, path = join(root, 'project.json'), before = await readFile(path, 'utf8')
+  await expect(session.edit({ type: 'move-folder', id: parent, parentId: child })).rejects.toThrow(/tree/)
+  await expect(session.edit({ type: 'create-board', name: '  ', folderId: null })).rejects.toThrow(/name/)
+  await expect(openProject(root, local, '../../outside')).rejects.toThrow(/board/i)
+  expect(await readFile(path, 'utf8')).toBe(before)
+  await writeFile(path, before + ' ')
+  await expect(session.edit({ type: 'rename-folder', id: parent, name: 'Changed' })).rejects.toThrow(/outside/)
+  expect(await readFile(path, 'utf8')).toBe(before + ' ')
+})
+
+test('recovery targets the selected board without changing another board', async () => {
+  const { root, local } = await fixture(), first = await createProject(root, local, snapshot())
+  const firstPath = join(root, 'boards', `${first.boardId}.json`), before = await readFile(firstPath, 'utf8')
+  const secondId = await first.edit({ type: 'create-board', name: 'Second', folderId: null })
+  const second = await openProject(root, local, secondId)
+  await second.save(snapshot())
+  const input = snapshot(); input.elements[0].x = 77; await second.save(input)
+  await writeFile(join(root, 'boards', `${secondId}.json`), '{broken')
+  expect(await hasRecovery(root, secondId)).toBe(true)
+  const recovered = await recoverProject(root, local, secondId)
+  expect(recovered.boardId).toBe(secondId)
+  expect(recovered.document().snapshot.elements[0].x).toBe(10)
+  expect(await readFile(firstPath, 'utf8')).toBe(before)
+})

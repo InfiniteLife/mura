@@ -22,3 +22,10 @@ export interface ProjectDocument {
   snapshot: BoardSnapshot
   warning?: string
 }
+export type ProjectChange =
+  | { type: 'create-board'; name: string; folderId: string | null }
+  | { type: 'create-folder'; name: string; parentId: string | null }
+  | { type: 'rename-board'; id: string; name: string }
+  | { type: 'rename-folder'; id: string; name: string }
+  | { type: 'move-board'; id: string; folderId: string | null }
+  | { type: 'move-folder'; id: string; parentId: string | null }

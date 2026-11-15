@@ -1,0 +1,100 @@
+diff --git a/packages/excalidraw/renderer/staticScene.ts b/packages/excalidraw/renderer/staticScene.ts
+index 8be0981cbf29fe8aab27061ebac9df9d89c865e5..5759f440743f1ebb3b6cf57c9e573ca61d5ec988 100644
+--- a/packages/excalidraw/renderer/staticScene.ts
++++ b/packages/excalidraw/renderer/staticScene.ts
+@@ -32,81 +32,35 @@ import { bootstrapCanvas, getNormalizedCanvasDimensions } from "./helpers";
+ import { throttleRAF } from "../utils";
+ import { getBoundTextElement } from "../element/textElement";
+ import { isElementLink } from "../element/elementLink";
+ 
+-const GridLineColor = {
+-  Bold: "#dddddd",
+-  Regular: "#e5e5e5",
+-} as const;
+-
+ const strokeGrid = (
+   context: CanvasRenderingContext2D,
+   /** grid cell pixel size */
+   gridSize: number,
+-  /** setting to 1 will disble bold lines */
+-  gridStep: number,
++  /** Retained for upstream call compatibility. */
++  _gridStep: number,
+   scrollX: number,
+   scrollY: number,
+   zoom: Zoom,
+   width: number,
+   height: number,
+ ) => {
+-  const offsetX = (scrollX % gridSize) - gridSize;
+-  const offsetY = (scrollY % gridSize) - gridSize;
+-
+-  const actualGridSize = gridSize * zoom.value;
+-
+-  const spaceWidth = 1 / zoom.value;
+-
++  // Keep dots on snap intersections, with bounded screen density at low zoom.
++  const step = gridSize * 2 ** Math.max(0, Math.ceil(Math.log2(14 / (gridSize * zoom.value))));
++  const offsetX = (scrollX % step) - step;
++  const offsetY = (scrollY % step) - step;
++  const radius = 0.8 / zoom.value;
+   context.save();
+-
+-  // Offset rendering by 0.5 to ensure that 1px wide lines are crisp.
+-  // We only do this when zoomed to 100% because otherwise the offset is
+-  // fractional, and also visibly offsets the elements.
+-  // We also do this per-axis, as each axis may already be offset by 0.5.
+-  if (zoom.value === 1) {
+-    context.translate(offsetX % 1 ? 0 : 0.5, offsetY % 1 ? 0 : 0.5);
+-  }
+-
+-  // vertical lines
+-  for (let x = offsetX; x < offsetX + width + gridSize * 2; x += gridSize) {
+-    const isBold =
+-      gridStep > 1 && Math.round(x - scrollX) % (gridStep * gridSize) === 0;
+-    // don't render regular lines when zoomed out and they're barely visible
+-    if (!isBold && actualGridSize < 10) {
+-      continue;
+-    }
+-
+-    const lineWidth = Math.min(1 / zoom.value, isBold ? 4 : 1);
+-    context.lineWidth = lineWidth;
+-    const lineDash = [lineWidth * 3, spaceWidth + (lineWidth + spaceWidth)];
+-
+-    context.beginPath();
+-    context.setLineDash(isBold ? [] : lineDash);
+-    context.strokeStyle = isBold ? GridLineColor.Bold : GridLineColor.Regular;
+-    context.moveTo(x, offsetY - gridSize);
+-    context.lineTo(x, Math.ceil(offsetY + height + gridSize * 2));
+-    context.stroke();
+-  }
+-
+-  for (let y = offsetY; y < offsetY + height + gridSize * 2; y += gridSize) {
+-    const isBold =
+-      gridStep > 1 && Math.round(y - scrollY) % (gridStep * gridSize) === 0;
+-    if (!isBold && actualGridSize < 10) {
+-      continue;
++  context.fillStyle = "#dcdcdc";
++  context.beginPath();
++  for (let x = offsetX; x < width + step; x += step) {
++    for (let y = offsetY; y < height + step; y += step) {
++      context.moveTo(x + radius, y);
++      context.arc(x, y, radius, 0, Math.PI * 2);
+     }
+-
+-    const lineWidth = Math.min(1 / zoom.value, isBold ? 4 : 1);
+-    context.lineWidth = lineWidth;
+-    const lineDash = [lineWidth * 3, spaceWidth + (lineWidth + spaceWidth)];
+-
+-    context.beginPath();
+-    context.setLineDash(isBold ? [] : lineDash);
+-    context.strokeStyle = isBold ? GridLineColor.Bold : GridLineColor.Regular;
+-    context.moveTo(offsetX - gridSize, y);
+-    context.lineTo(Math.ceil(offsetX + width + gridSize * 2), y);
+-    context.stroke();
+   }
++  context.fill();
+   context.restore();
+ };
+ 
+ const frameClip = (

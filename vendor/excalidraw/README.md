@@ -52,6 +52,10 @@ permanently needed or universally compatible.
   importer as keyboard paste; the native downscaling importer stays disabled.
   The callback signature is unchanged. Its earlier timing is part of our patch
   contract and must be rechecked when updating upstream.
+- `0004-dotted-grid.patch`: paint subtle dots at grid intersections instead of
+  lines. Dot spacing remains tied to the public grid size; very dense fixed grids
+  hide intermediate dots below 14 screen pixels without changing snapping.
+  Adaptive snapping itself remains a host feature using public APIs.
 
 Image fitting, import ownership, wheel zoom and adaptive grid live in `src/board/`
 and use public SDK APIs. Prefer this separation for new work. Patch files are

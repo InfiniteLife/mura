@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { lstat, mkdir, open, readFile, readdir, realpath, rename, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import type { BoardSnapshot, ImageFile, ProjectDocument, ProjectManifest } from '../shared/project'
+import type { BoardSnapshot, ImageFile, ProjectChange, ProjectDocument, ProjectManifest } from '../shared/project'
 import { extensions, localView, record, stableJSON, validateBoard, validateManifest, validateSnapshot, type AssetReference, type BoardFile } from './projectFormat'
 
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT'
@@ -58,18 +58,64 @@ export class ProjectSession {
   readonly token = randomUUID()
   private queue: Promise<unknown> = Promise.resolve()
   private warning?: string
-  constructor(readonly root: string, private localRoot: string, readonly project: ProjectManifest,
+  constructor(readonly root: string, private localRoot: string, public project: ProjectManifest,
     private manifestText: string, private board: BoardFile, private boardText: string,
     private snapshot: BoardSnapshot, warning?: string) { this.warning = warning }
   document(): ProjectDocument {
     return structuredClone({ token: this.token, root: this.root, project: this.project, boardId: this.board.id, snapshot: this.snapshot, warning: this.warning })
   }
+  get boardId() { return this.board.id }
   save(snapshot: BoardSnapshot): Promise<void> {
     const owned = structuredClone(snapshot)
     const task = this.queue.then(() => this.write(owned))
     this.queue = task.catch(() => {}); return task
   }
   async settle(): Promise<void> { await this.queue }
+  edit(change: ProjectChange): Promise<string> {
+    const owned = structuredClone(change)
+    const task = this.queue.then(async () => {
+      if (!record(owned)) throw new Error('Invalid project change')
+      const next = structuredClone(this.project)
+      let boardId = this.board.id, created = false
+      const name = 'name' in owned ? owned.name : undefined
+      if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 100)) throw new Error('Use a name between 1 and 100 characters')
+      switch (owned.type) {
+        case 'create-board':
+          boardId = randomUUID(); created = true
+          next.boards.push({ id: boardId, name: owned.name.trim(), folderId: owned.folderId }); break
+        case 'create-folder':
+          next.folders.push({ id: randomUUID(), name: owned.name.trim(), parentId: owned.parentId }); break
+        case 'rename-board': case 'move-board': {
+          const board = next.boards.find(b => b.id === owned.id)
+          if (!board) throw new Error('Unknown board')
+          if (owned.type === 'rename-board') board.name = owned.name.trim()
+          else board.folderId = owned.folderId
+          break
+        }
+        case 'rename-folder': case 'move-folder': {
+          const folder = next.folders.find(f => f.id === owned.id)
+          if (!folder) throw new Error('Unknown folder')
+          if (owned.type === 'rename-folder') folder.name = owned.name.trim()
+          else folder.parentId = owned.parentId
+          break
+        }
+        default: throw new Error('Unsupported project change')
+      }
+      validateManifest(next)
+      if (await optionalText(join(this.root, 'project.json')) !== this.manifestText) throw new Error('Project changed outside Mura; reopen it before organizing boards')
+      if (created) {
+        await directory(join(this.root, 'boards'))
+        await atomicWrite(join(this.root, 'boards', `${boardId}.json`), stableJSON({
+          format: 'mura-board', version: 1, id: boardId, elements: [], assets: {}, viewBackgroundColor: '#ffffff',
+        }))
+      }
+      const text = stableJSON(next)
+      await atomicWrite(join(this.root, 'project.json'), text)
+      this.project = next; this.manifestText = text
+      return boardId
+    })
+    this.queue = task.catch(() => {}); return task
+  }
   private async write(input: BoardSnapshot) {
     validateSnapshot(input)
     const path = join(this.root, 'boards', `${this.board.id}.json`)
@@ -138,9 +184,14 @@ export async function createProject(root: string, localRoot: string, snapshot: B
   await session.save(snapshot)
   return session
 }
-export async function openProject(root: string, localRoot: string): Promise<ProjectSession> {
+function selectedBoard(project: ProjectManifest, requested?: string) {
+  const id = requested ?? project.boards[0].id
+  if (!project.boards.some(b => b.id === id)) throw new Error('Unknown board; open the project folder to select an existing board')
+  return id
+}
+export async function openProject(root: string, localRoot: string, boardId?: string): Promise<ProjectSession> {
   root = await realpath(root)
-  const { project, text } = await metadata(root), id = project.boards[0].id
+  const { project, text } = await metadata(root), id = selectedBoard(project, boardId)
   const boardText = await optionalText(join(root, 'boards', `${id}.json`))
   if (boardText === null) throw new Error('Board file is missing')
   const board = parseBoard(boardText, id), files = await loadAssets(root, board)
@@ -151,21 +202,21 @@ export async function openProject(root: string, localRoot: string): Promise<Proj
   } catch (e) { warning = `Board opened, but local view settings could not be restored: ${String(e)}` }
   return new ProjectSession(root, localRoot, project, text, board, boardText, { elements: board.elements, files, appState: { ...view, viewBackgroundColor: board.viewBackgroundColor } }, warning)
 }
-export async function recoverProject(root: string, localRoot: string): Promise<ProjectSession> {
+export async function recoverProject(root: string, localRoot: string, boardId?: string): Promise<ProjectSession> {
   root = await realpath(root)
-  const { project } = await metadata(root), id = project.boards[0].id
+  const { project } = await metadata(root), id = selectedBoard(project, boardId)
   await directory(join(root, '.mura-local'))
   const previous = (await readSafe(join(root, '.mura-local', `${id}.previous.json`))).toString('utf8')
   const board = parseBoard(previous, id); await loadAssets(root, board)
   const path = join(root, 'boards', `${id}.json`), damaged = await optionalText(path)
   if (damaged !== null) await atomicWrite(join(root, '.mura-local', `${id}.damaged-${randomUUID()}.json`), damaged)
   await atomicWrite(path, previous)
-  return openProject(root, localRoot)
+  return openProject(root, localRoot, id)
 }
 
-export async function hasRecovery(root: string): Promise<boolean> {
+export async function hasRecovery(root: string, boardId?: string): Promise<boolean> {
   try {
-    const { project } = await metadata(root), id = project.boards[0].id
+    const { project } = await metadata(root), id = selectedBoard(project, boardId)
     await directory(join(root, '.mura-local'))
     parseBoard((await readSafe(join(root, '.mura-local', `${id}.previous.json`))).toString('utf8'), id)
     return true

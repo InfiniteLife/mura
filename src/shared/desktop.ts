@@ -1,10 +1,12 @@
-import type { BoardSnapshot, ProjectDocument } from './project'
+import type { BoardSnapshot, ProjectChange, ProjectDocument } from './project'
 
 export interface DesktopApi {
   getVersion(): Promise<string>
   restoreProject(): Promise<ProjectDocument | null>
   createProject(snapshot: BoardSnapshot): Promise<ProjectDocument | null>
   openProject(): Promise<ProjectDocument | null>
+  switchBoard(token: string, id: string): Promise<ProjectDocument>
+  editProject(token: string, change: ProjectChange): Promise<ProjectDocument>
   saveProject(token: string, snapshot: BoardSnapshot): Promise<void>
   confirmDiscard(reason: 'unsaved' | 'save-failed'): Promise<boolean>
   onCloseRequested(callback: () => void): () => void

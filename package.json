@@ -19,7 +19,8 @@
     "build": "npm run typecheck && electron-vite build",
     "build:legacy": "npm run typecheck && electron-vite build --mode legacy",
     "check:board": "node scripts/verify-board.cjs",
-    "check:project": "node scripts/verify-project.cjs"
+    "check:project": "node scripts/verify-project.cjs",
+    "check:workbench": "node scripts/verify-workbench.cjs"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",

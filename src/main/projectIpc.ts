@@ -1,6 +1,6 @@
 import { dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
-import type { BoardSnapshot } from '../shared/project'
+import type { BoardSnapshot, ProjectChange } from '../shared/project'
 import { atomicWrite, createProject, hasRecovery, openProject, optionalText, recoverProject, type ProjectSession } from './projectStore'
 
 export function registerProjectIpc(window: BrowserWindow, userData: string, assertTrusted: (event: IpcMainInvokeEvent) => void) {
@@ -11,17 +11,17 @@ export function registerProjectIpc(window: BrowserWindow, userData: string, asse
     assertTrusted(event); return action(...args)
   })
   const activate = async (next: ProjectSession) => {
-    await atomicWrite(recent, JSON.stringify({ root: next.root }, null, 2) + '\n')
+    await atomicWrite(recent, JSON.stringify({ root: next.root, boardId: next.boardId }, null, 2) + '\n')
     session = next; return next.document()
   }
-  const load = async (root: string) => {
-    try { return await openProject(root, local) } catch (error) {
-      if (!await hasRecovery(root)) throw error
+  const load = async (root: string, boardId?: string) => {
+    try { return await openProject(root, local, boardId) } catch (error) {
+      if (!await hasRecovery(root, boardId)) throw error
       const choice = await dialog.showMessageBox(window, { type: 'warning', title: 'Project could not be opened',
         message: 'Restore the previous saved board?', detail: `${String(error)}\n\n${root}\n\nThe damaged file will be kept. The previous saved version may not contain your latest edits.`,
         buttons: ['Cancel', 'Restore previous version'], defaultId: 0, cancelId: 0 })
       if (choice.response !== 1) throw error
-      return recoverProject(root, local)
+      return recoverProject(root, local, boardId)
     }
   }
   const choose = async (create: boolean, snapshot?: BoardSnapshot) => {
@@ -40,10 +40,22 @@ export function registerProjectIpc(window: BrowserWindow, userData: string, asse
     if (text === null) return null
     const saved = JSON.parse(text)
     if (typeof saved.root !== 'string') throw new Error('Last-project settings are unreadable. Open a project folder explicitly.')
-    return activate(await load(saved.root))
+    return activate(await load(saved.root, saved.boardId))
   })
   handle('create-project', (snapshot: BoardSnapshot) => choose(true, snapshot))
   handle('open-project', () => choose(false))
+  const active = (token: string) => {
+    if (!session || session.token !== token) throw new Error('This board is no longer the active project')
+    return session
+  }
+  handle('switch-board', async (token: string, id: string) => {
+    const current = active(token); await current.settle()
+    return activate(await load(current.root, id))
+  })
+  handle('edit-project', async (token: string, change: ProjectChange) => {
+    const current = active(token), id = await current.edit(change)
+    return id === current.boardId ? current.document() : activate(await load(current.root, id))
+  })
   handle('save-project', (token: string, snapshot: BoardSnapshot) => {
     if (!session || session.token !== token) throw new Error('This board is no longer the active project')
     return session.save(snapshot)

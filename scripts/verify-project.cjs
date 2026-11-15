@@ -124,6 +124,7 @@ async function run() {
     })
     return snapshot
   })
+  await page.getByLabel('More project options').click()
   await page.getByRole('button', { name: 'Open old snapshot', exact: true }).click()
   await page.waitForFunction(() => window.trial.api.getSceneElements()[0]?.x === 123)
   const imported = join(temp, 'Imported snapshot'); await mkdir(imported); await choose(imported)

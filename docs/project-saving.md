@@ -2,8 +2,8 @@
 
 The user approved project folders, readable JSON, copied original assets,
 local-only view settings, autosave/Ctrl+S and recovery on 2026-11-15.
-This slice implements saving/opening the current board. Folder management,
-multi-board editing, dependency graphs and the visual redesign are separate slices.
+The saving foundation is now used by the [multi-board workbench](workbench.md).
+Dependency graphs remain a separate future slice.
 
 ## Use
 
@@ -38,8 +38,9 @@ Project/
 ```
 
 - `project.json`: format/version, stable project ID, display name, board entries
-  with stable IDs/names/folder IDs, and folder entries. The current UI creates one
-  Main board and opens the first listed board. It does not provide folder CRUD yet.
+  with stable IDs/names/folder IDs, and folder entries. The UI creates, renames and
+  moves boards/folders without changing identities. Startup restores the last
+  selected board; opening a project folder explicitly opens its first board.
 - Board JSON: format/version/board ID, ordered Excalidraw elements, asset references
   keyed by editor file ID, and canvas background color. Element IDs survive save/load.
 - Asset references: SHA-256, MIME type and original creation value. Files contain
@@ -50,6 +51,7 @@ Project/
 - App-profile `project-views/<project-id>-<board-id>.json` contains camera and theme.
   Selection, temporary editor controls and undo history are not project content.
   Copying a project does not copy camera preferences to another machine.
+  Details-panel visibility and grid mode are also local application preferences.
 
 Serialization uses stable key order and indented LF JSON. Unchanged board files
 are not rewritten; camera-only changes write local preferences, not project JSON.
@@ -61,6 +63,12 @@ No Git commands run automatically. Track the manifest, boards, assets and suppli
 `.gitignore`; recovery and temporary files are ignored. Large binary assets may
 need a separately configured Git LFS workflow. Git merges of graphical edits are
 not conflict-free, and resolving JSON syntax alone does not prove a valid scene.
+
+Switching boards flushes pending edits before loading the selected board and its
+assets. Other editors are unmounted. Recovery is scoped to the requested board.
+Copy board as project... intentionally copies only the current live board, useful
+even when its original save destination is broken; copy the project folder to
+duplicate the entire project. There is no automatic board/folder deletion.
 
 ## Safety And Recovery
 

@@ -14,7 +14,8 @@ exports.verifyRenderer = async function (app, page, output, patched) {
     ctx.clearRect(20, 40, 20, 20); ctx.fillStyle = 'rgba(0,255,0,0.5)'; ctx.fillRect(20, 40, 20, 20)
     const reference = document.createElement('canvas'); reference.width = 160; reference.height = 80
     reference.getContext('2d').drawImage(canvas, 0, 0)
-    reference.style.cssText = `position:fixed;left:1000px;top:${window.trial.api.getAppState().offsetTop + 30}px;z-index:10000;pointer-events:none`
+    const offset = window.trial.api.getAppState()
+    reference.style.cssText = `position:fixed;left:${offset.offsetLeft + 1000}px;top:${offset.offsetTop + 30}px;z-index:10000;pointer-events:none`
     document.body.append(reference)
     return { file: { id: 'renderer-palette', dataURL: canvas.toDataURL(), mimeType: 'image/png', created: 1 },
       colors: colors.map(color => [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16))) }

@@ -62,6 +62,11 @@ No silent data loss on an unreadable project or failed write.
 
 ## M3: Multiple Boards And Tabs
 
+Initial workbench implemented: folder hierarchy, board creation/rename/move,
+safe board switching, editable note cards, dotted grid and bottom-toggle details.
+See [workbench](workbench.md) for verification and boundaries. Dependencies and
+other tool tabs remain future work, not empty placeholder screens.
+
 Create, name, reopen, and switch between boards through application tabs.
 Organize boards in folders using the chosen left sidebar. Add the agreed notes,
 dotted-grid presentation and bottom-toggle details panel without replacing the
