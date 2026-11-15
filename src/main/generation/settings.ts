@@ -1,6 +1,10 @@
 import { join } from 'node:path'
 import { atomicWrite, optionalText } from '../projectStore'
 import { defaultGenerationSettings, validateGenerationSettings, type GenerationSettings } from '../../shared/generation'
+export function authorizeCodexPath(requested: string, current: string, chosen?: string): string {
+  if (requested !== '' && requested !== current && requested !== chosen) throw new Error('Choose the Codex executable using the native file chooser.')
+  return requested
+}
 
 export async function readGenerationSettings(root: string): Promise<{ settings: GenerationSettings; warning?: string }> {
   try {

@@ -4,6 +4,7 @@ import type { GenerationJob } from '../shared/generation'
 import { addGenerationResults } from './generationElements'
 import type { useProject } from './useProject'
 import type { Snapshot } from './snapshot'
+import { submitGeneration } from './generationGraph'
 
 export function useGeneration(api: ExcalidrawImperativeAPI | null, workspace: ReturnType<typeof useProject>, importing: MutableRefObject<boolean>) {
   const [jobs, setJobs] = useState<GenerationJob[]>([]), [pending, setPending] = useState(false)
@@ -33,8 +34,8 @@ export function useGeneration(api: ExcalidrawImperativeAPI | null, workspace: Re
   }
   async function run(generatorId: string) {
     await locked(async () => {
-      await workspace.flush(revision, snapshot())
-      await window.desktop.startGeneration(project!.token, generatorId)
+      await submitGeneration(api!.getSceneElements(), api!.getFiles(), generatorId,
+        () => workspace.flush(revision, snapshot()), request => window.desktop.startGeneration(project!.token, request))
       setJobs(await window.desktop.listGenerations(project!.token))
     })
   }

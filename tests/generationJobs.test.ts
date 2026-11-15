@@ -1,10 +1,11 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { GenerationJobs, type JobOrigin } from '../src/main/generation/jobs'
 import { defaultGenerationSettings, type GenerationRequest } from '../src/shared/generation'
 import type { GenerationProviderRun, ProviderResult } from '../src/main/generation/types'
+import * as projectStore from '../src/main/projectStore'
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZ1sAAAAASUVORK5CYII=', 'base64')
 const origin: JobOrigin = { root: 'D:/projects/test', projectId: 'project-one', boardId: 'board-one' }
@@ -12,7 +13,7 @@ const request = (): GenerationRequest => ({ generatorId: 'generator-one', config
   prompt: 'Paint amber light', sourceIds: ['image-one'], references: [{ elementId: 'image-one', name: 'original.png', mimeType: 'image/png', dataURL: `data:image/png;base64,${png.toString('base64')}` }] })
 const result: ProviderResult = { images: [{ name: 'result.png', mimeType: 'image/png', data: png }] }
 const cleanup: (() => Promise<unknown>)[] = []
-afterEach(async () => { for (const fn of cleanup.splice(0).reverse()) await fn() })
+afterEach(async () => { vi.restoreAllMocks(); for (const fn of cleanup.splice(0).reverse()) await fn() })
 async function setup(run: GenerationProviderRun) {
   const root = await mkdtemp(join(tmpdir(), 'mura-jobs-'))
   cleanup.push(() => rm(root, { recursive: true, force: true }))
@@ -77,4 +78,20 @@ it('cancels only its owned provider run and records provider failures', async ()
   const failed = await setup(async () => { throw new Error('Missing model') })
   await failed.jobs.start(origin, request(), defaultGenerationSettings); await failed.jobs.settle()
   expect((await failed.jobs.list(origin))[0]).toMatchObject({ status: 'failed', error: 'Missing model' })
+})
+
+it('recovers fully staged output after the final job-status write fails', async () => {
+  const originalWrite = projectStore.atomicWrite
+  vi.spyOn(projectStore, 'atomicWrite').mockImplementation(async (path, data) => {
+    if (path.endsWith('job.json') && typeof data === 'string' && JSON.parse(data).job.status === 'completed') throw new Error('Status write blocked')
+    return originalWrite(path, data)
+  })
+  const { jobs, root } = await setup(async () => result)
+  const started = await jobs.start(origin, request(), defaultGenerationSettings); await jobs.settle()
+  vi.restoreAllMocks()
+  const reopened = new GenerationJobs(root, { codex: async () => { throw new Error('Must not rerun') }, comfyui: async () => result })
+  cleanup.push(() => reopened.shutdown())
+  const recovered = (await reopened.list(origin))[0]
+  expect(recovered.status).toBe('completed'); expect(recovered.outputs).toHaveLength(1)
+  expect((await reopened.readOutput(origin, started.id, recovered.outputs[0].id)).dataURL).toBe(`data:image/png;base64,${png.toString('base64')}`)
 })

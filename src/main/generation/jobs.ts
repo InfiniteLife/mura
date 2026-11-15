@@ -8,7 +8,7 @@ import { atomicWrite, optionalText } from '../projectStore'
 import { imageMime } from './images'
 
 export interface JobOrigin { root: string; projectId: string; boardId: string }
-interface StoredJob { version: 1; root: string; job: GenerationJob }
+interface StoredJob { version: 1; root: string; job: GenerationJob; staging?: true }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const suffix = (mime: string) => ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' })[mime]
 
@@ -36,13 +36,23 @@ export class GenerationJobs {
         !(['projectId', 'boardId', 'generatorId', 'prompt', 'message'] as const).every(key => typeof job[key] === 'string') ||
         !['codex', 'comfyui'].includes(job.provider) || !Number.isFinite(job.createdAt) ||
         !Array.isArray(job.sourceIds) || job.sourceIds.some(id => typeof id !== 'string') ||
-        !Array.isArray(job.outputs) || job.outputs.some(o => !object(o) || !uuid.test(o.id) || !suffix(o.mimeType) || typeof o.name !== 'string' || !Number.isSafeInteger(o.bytes) || o.bytes <= 0)) {
+        !Array.isArray(job.outputs) || job.outputs.length > 8 || job.outputs.some(o => !object(o) || !uuid.test(o.id) || !suffix(o.mimeType) || typeof o.name !== 'string' || !Number.isSafeInteger(o.bytes) || o.bytes <= 0 || o.bytes > 128 * 1024 * 1024)) {
         throw new Error(`Generation history is unreadable: ${path}. Existing output files were kept.`)
       }
       this.records.set(job.id, stored)
       if (job.status === 'running') {
         job.status = 'interrupted'; job.progress = undefined
         job.message = 'Mura closed during generation. Review the provider before running again; no automatic retry was made.'
+        if (stored.staging && job.outputs.length) {
+          try {
+            for (const output of job.outputs) {
+              const bytes = await readFile(join(this.directory, job.id, `${output.id}.${suffix(output.mimeType)}`))
+              if (bytes.length !== output.bytes || imageMime(bytes) !== output.mimeType) throw new Error('An output file is incomplete.')
+            }
+            job.status = 'completed'; job.message = 'Recovered finished images; ready to add to the originating board'; job.progress = 1
+            delete stored.staging
+          } catch (error) { job.error = `Output staging was interrupted: ${String(error)}. Retained files: ${join(this.directory, job.id)}` }
+        }
         await this.persist(stored)
       }
     }
@@ -61,7 +71,9 @@ export class GenerationJobs {
     origin = { ...origin }; request = structuredClone(request); settings = validateGenerationSettings(settings)
     request.config = validateGenerationConfig(request.config)
     if (typeof request.generatorId !== 'string' || !request.generatorId || typeof request.prompt !== 'string' || request.prompt.length > 100000 ||
-      !Array.isArray(request.sourceIds) || request.sourceIds.some(id => typeof id !== 'string') || !Array.isArray(request.references) || request.references.length > 16) throw new Error('Invalid generation inputs (maximum 16 images).')
+      !Array.isArray(request.sourceIds) || request.sourceIds.length > 256 || request.sourceIds.some(id => typeof id !== 'string' || id.length > 1000) ||
+      !Array.isArray(request.references) || request.references.length > 16 || request.references.some(ref => !object(ref) || typeof ref.elementId !== 'string' || typeof ref.name !== 'string' || ref.name.length > 1000 || !suffix(ref.mimeType)) ||
+      request.config.provider === 'codex' && !request.prompt.trim()) throw new Error('Invalid generation inputs (maximum 16 images; Codex requires a prompt).')
     await this.ready
     if (this.closed) throw new Error('Generation is shutting down.')
     if (this.running) throw new Error('A generation is already running. Wait for it or cancel it first.')
@@ -100,14 +112,19 @@ export class GenerationJobs {
         controller.signal.throwIfAborted()
         if (!result.images.length || result.images.length > 8) throw new Error('Expected between one and eight generated images.')
         let total = 0
-        for (const image of result.images) {
-          const mimeType = imageMime(image.data), outputId = randomUUID(); total += image.data.length
+        stored.job.outputs = result.images.map(image => {
+          const mimeType = imageMime(image.data); total += image.data.length
           if (total > 512 * 1024 * 1024) throw new Error('Generated output exceeds 512 MiB.')
-          await atomicWrite(join(directory, `${outputId}.${suffix(mimeType)}`), image.data)
-          stored.job.outputs.push({ id: outputId, name: image.name, mimeType, bytes: image.data.length })
-        }
-        stored.job.status = 'completed'; stored.job.message = 'Ready to add to the originating board'; stored.job.progress = 1
+          return { id: randomUUID(), name: image.name, mimeType, bytes: image.data.length }
+        })
         stored.job.revisedPrompt = result.revisedPrompt
+        // Persist the output plan before bytes: a failed final status write stays recoverable.
+        stored.staging = true; await this.persist(stored)
+        for (const [index, output] of stored.job.outputs.entries()) {
+          await atomicWrite(join(directory, `${output.id}.${suffix(output.mimeType)}`), result.images[index].data)
+        }
+        delete stored.staging
+        stored.job.status = 'completed'; stored.job.message = 'Ready to add to the originating board'; stored.job.progress = 1
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         // A provider can report that cancellation failed; do not label that a clean cancel.
@@ -118,7 +135,8 @@ export class GenerationJobs {
       }
       try { await this.persist(stored) }
       catch (error) {
-        stored.job.status = 'failed'; stored.job.error = `Could not save generation history: ${String(error)}. Output files were kept in ${directory}.`
+        if (stored.job.status !== 'completed') stored.job.status = 'failed'
+        stored.job.error = `Could not save generation history: ${String(error)}. Output files were kept in ${directory}.`
         console.error(stored.job.error)
       } finally { this.running = undefined; this.changed() }
     })()

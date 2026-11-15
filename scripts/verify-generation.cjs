@@ -38,7 +38,13 @@ async function launch(profile) {
   page.on('pageerror', error => console.error('Renderer error:', error.message))
   await page.waitForFunction(() => window.trial)
 }
-async function close() { const closed = app.waitForEvent('close'); await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close()); await closed; app = null }
+async function close() {
+  const closed = page.waitForEvent('close')
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
+  await closed
+  // The native close/save handshake finished; release Playwright's debugger transport.
+  await app.close(); app = null
+}
 async function select(id) { await page.evaluate(id => window.trial.api.updateScene({ appState: { selectedElementIds: { [id]: true } } }), id) }
 async function connect(id) {
   await select(id)
@@ -131,6 +137,7 @@ async function run() {
     await page.getByLabel(live ? 'KSampler / seed' : 'Text / seed', { exact: true }).fill('43')
     console.log('PASS Workflow bindings and editable parameters use the existing Details panel')
   }
+  await assert.rejects(page.evaluate(() => window.desktop.setGenerationSettings({ codexPath: 'C:/Windows/System32/calc.exe', comfyUrl: 'http://127.0.0.1:8190' })), /native file chooser/)
   await page.getByRole('button', { name: 'Generate image', exact: true }).click()
   await page.getByRole('button', { name: 'Cancel generation', exact: true }).waitFor()
   await page.screenshot({ path: join(output, `${provider}-running.png`) })
@@ -166,6 +173,17 @@ async function run() {
   await waitForPaintedResult(jobId)
   await page.screenshot({ path: join(output, `${provider}-completed.png`) })
   await writeFile(join(output, `${live ? 'live-' : 'fixture-'}${provider}-result.json`), JSON.stringify({ root, profile, project, job, hash: asset.hash }, null, 2))
+  if (!live) {
+    await select(generatorId)
+    await page.getByRole('button', { name: 'Generate image', exact: true }).click()
+    await page.waitForFunction(() => window.trial.api.getSceneElements().filter(e => e.customData?.muraGenerationResult).length === 2)
+    assert.equal(await page.evaluate(() => {
+      const [a, b] = window.trial.api.getSceneElements().filter(e => e.customData?.muraGenerationResult)
+      return a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y
+    }), true, 'Repeated generation must not cover previous output')
+    await page.waitForFunction(() => document.querySelector('[role=status]')?.textContent === 'Generated images added and saved')
+    console.log('PASS Reruns keep earlier results visible; renderer cannot substitute a native executable')
+  }
   await close(); await launch(profile)
   assert.equal(await page.evaluate(id => window.trial.api.getSceneElements().filter(e => e.customData?.muraGenerationResult?.runId === id).length, jobId), 1)
   assert.equal(JSON.parse(await readFile(join(jobRoot, jobId, 'job.json'), 'utf8')).job.status, 'imported')

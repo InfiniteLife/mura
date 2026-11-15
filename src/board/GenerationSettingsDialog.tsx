@@ -26,7 +26,12 @@ export function GenerationSettingsDialog({ close }: { close: () => void }) {
       }}>Start prepared local ComfyUI</button>
       {status && <p role="status">{status}</p>}
       <p>Start your local ComfyUI server first. API-format workflows and their required models must already be installed. Remote servers and paid partner nodes are not enabled.</p>
-      <label>Codex executable (optional)<input disabled={pending} placeholder="Automatically find installed Codex" value={value.codexPath} onChange={event => setValue({ ...value, codexPath: event.target.value })} /></label>
+      <label>Codex executable (optional)<input readOnly disabled={pending} placeholder="Automatically find installed Codex" value={value.codexPath} /></label>
+      <div className="dialog-actions"><button type="button" disabled={pending} onClick={async () => {
+        setPending(true); setError('')
+        try { const path = await window.desktop.chooseCodexExecutable(); if (path) setValue({ ...value, codexPath: path }) }
+        catch (error) { setError(String(error)) } finally { setPending(false) }
+      }}>Choose Codex executable...</button><button type="button" disabled={pending} onClick={() => setValue({ ...value, codexPath: '' })}>Use automatic location</button></div>
       <p>Uses a separate Codex session with your existing ChatGPT login and Codex usage limits, not this chat. No separate paid API is used. Sign in through Codex before generating.</p>
       <div className="dialog-actions"><button type="button" disabled={pending} onClick={close}>Cancel</button><button className="primary" disabled={pending}>Apply</button></div>
     </form>

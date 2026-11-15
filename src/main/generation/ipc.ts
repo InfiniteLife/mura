@@ -2,12 +2,11 @@ import { app, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } fro
 import { basename } from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import type { ProjectSession } from '../projectStore'
-import { resolveGeneration } from '../../board/generationGraph'
-import { validateComfyWorkflow, type ComfyWorkflow } from '../../shared/generation'
+import { validateComfyWorkflow, validateGenerationSettings, type ComfyWorkflow, type GenerationRequest } from '../../shared/generation'
 import { GenerationJobs } from './jobs'
 import { runCodex } from './codex'
 import { inspectWorkflow, runComfy } from './comfyui'
-import { readGenerationSettings, writeGenerationSettings } from './settings'
+import { authorizeCodexPath, readGenerationSettings, writeGenerationSettings } from './settings'
 import { startPreparedComfy } from './localComfy'
 
 export function registerGenerationIpc(window: BrowserWindow, userData: string, active: (token: string) => ProjectSession, assertTrusted: (event: IpcMainInvokeEvent) => void) {
@@ -22,19 +21,27 @@ export function registerGenerationIpc(window: BrowserWindow, userData: string, a
     return result.settings
   }
   handle('get-generation-settings', () => readGenerationSettings(userData))
-  handle('set-generation-settings', (value: unknown) => writeGenerationSettings(userData, value))
+  let chosenExecutable: string | undefined
+  handle('choose-codex-executable', async () => {
+    const result = await dialog.showOpenDialog(window, { title: 'Choose your installed Codex executable', properties: ['openFile'], filters: [{ name: 'Codex executable', extensions: ['exe'] }] })
+    if (result.canceled || !result.filePaths[0]) return null
+    chosenExecutable = result.filePaths[0]; return chosenExecutable
+  })
+  handle('set-generation-settings', async (value: unknown) => {
+    const next = validateGenerationSettings(value), current = await readGenerationSettings(userData)
+    authorizeCodexPath(next.codexPath, current.settings.codexPath, chosenExecutable)
+    const saved = await writeGenerationSettings(userData, next); chosenExecutable = undefined; return saved
+  })
   let startingComfy: ReturnType<typeof startPreparedComfy> | undefined
   handle('start-local-comfy', () => {
     startingComfy ??= startPreparedComfy(app.getAppPath()).finally(() => { startingComfy = undefined })
     return startingComfy
   })
-  handle('start-generation', async (token: string, generatorId: string) => {
+  handle('start-generation', async (token: string, request: GenerationRequest) => {
     const session = active(token)
-    if (typeof generatorId !== 'string') throw new Error('Select a generation node first.')
     await session.settle(); active(token)
-    const { elements, files } = session.document().snapshot
-    // Resolve the saved scene, not renderer-supplied paths, prompts, or original files.
-    const request = resolveGeneration(elements, files, generatorId)
+    // The click snapshot contains only selected input bytes, never native file paths.
+    // Jobs validate it independently; origin always comes from the active native session.
     return jobs.start(origin(session), request, await preferences())
   })
   handle('list-generations', (token: string) => jobs.list(origin(active(token))))

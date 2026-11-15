@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { validateGenerationConfig, type GenerationConfig, type GenerationJob, type WorkflowImport } from '../shared/generation'
 import { configureGenerator, disconnectGeneration } from './generationElements'
 import { GenerationSettingsDialog } from './GenerationSettingsDialog'
+import { mergeChosenWorkflow } from './generationGraph'
 
 interface PanelProps {
   api: ExcalidrawImperativeAPI; item: ExcalidrawElement; job?: GenerationJob; busy: boolean
@@ -18,6 +19,8 @@ export function GenerationPanel(props: PanelProps) {
 function GenerationPanelBody({ api, item, job, busy, run, cancel, importResult, config }: PanelProps & { config: GenerationConfig }) {
   const [connectionSettings, setConnectionSettings] = useState(false), [inspection, setInspection] = useState<WorkflowImport | null>(null)
   const [error, setError] = useState(''), [loading, setLoading] = useState(false), [inputsVersion, setInputsVersion] = useState(0)
+  const active = useRef(true)
+  useEffect(() => { active.current = true; return () => { active.current = false } }, [])
   const workflow = config.workflow
   useEffect(() => {
     let alive = true
@@ -58,9 +61,11 @@ function GenerationPanelBody({ api, item, job, busy, run, cancel, importResult, 
       setLoading(true); setError('')
       try {
         const chosen = await window.desktop.chooseGenerationWorkflow()
-        if (chosen) {
+        if (chosen && active.current) {
+          const current = mergeChosenWorkflow(api.getSceneElements(), item.id, chosen)
+          if (!current) return
           setInspection(chosen)
-          update({ ...config, workflow: { name: chosen.name, graph: chosen.graph, promptInput: chosen.inputs.find(f => f.kind === 'text'), imageInputs: chosen.inputs.filter(f => f.kind === 'image').map(({ nodeId, input }) => ({ nodeId, input })) } })
+          update(current)
         }
       } catch (error) { setError(String(error)) } finally { setLoading(false) }
     }}>{loading ? 'Checking workflow...' : workflow?.name || 'Choose API workflow...'}</button>

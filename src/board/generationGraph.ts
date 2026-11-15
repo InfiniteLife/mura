@@ -1,5 +1,17 @@
 import type { SceneElement, ImageFile } from '../shared/project'
-import { object, validateGenerationConfig, type GenerationRequest } from '../shared/generation'
+import { object, validateGenerationConfig, type GenerationRequest, type GenerationConfig, type WorkflowImport } from '../shared/generation'
+
+export async function submitGeneration<T>(elements: readonly SceneElement[], files: Record<string, ImageFile>, generatorId: string, save: () => Promise<void>, start: (request: GenerationRequest) => Promise<T>): Promise<T> {
+  const request = resolveGeneration(elements, files, generatorId)
+  await save()
+  return start(request)
+}
+export function mergeChosenWorkflow(elements: readonly SceneElement[], id: string, chosen: WorkflowImport): GenerationConfig | null {
+  const live = elements.find(e => e.id === id && !e.isDeleted)
+  if (!live || !object(live.customData) || !live.customData.muraGenerator) return null
+  return { ...validateGenerationConfig(live.customData.muraGenerator), workflow: { name: chosen.name, graph: chosen.graph,
+    promptInput: chosen.inputs.find(f => f.kind === 'text'), imageInputs: chosen.inputs.filter(f => f.kind === 'image').map(({ nodeId, input }) => ({ nodeId, input })) } }
+}
 
 export function resolveGeneration(elements: readonly SceneElement[], files: Record<string, ImageFile>, generatorId: string): GenerationRequest {
   const live = elements.filter(e => !e.isDeleted), byId = new Map(live.map(e => [e.id, e]))

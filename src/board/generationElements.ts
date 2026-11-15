@@ -3,6 +3,7 @@ import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { BinaryFileData, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { GenerationConfig, GenerationJob } from '../shared/generation'
 import type { ImageFile } from '../shared/project'
+import { placeGenerationOutput } from './generationLayout'
 
 export const isGenerator = (element: ExcalidrawElement) => !!element.customData?.muraGenerator
 export const isGenerationSource = (element: ExcalidrawElement) => !isGenerator(element) && (element.type === 'image' || element.type === 'text' && !element.containerId || !!element.customData?.muraNote)
@@ -49,7 +50,8 @@ export async function addGenerationResults(api: ExcalidrawImperativeAPI, job: Ge
     const bitmap = await createImageBitmap(await (await fetch(file.dataURL)).blob())
     try {
       const ratio = Math.min(1, 360 / Math.max(bitmap.width, bitmap.height))
-      shapes.push({ type: 'image', x, y, width: bitmap.width * ratio, height: bitmap.height * ratio,
+      const position = placeGenerationOutput(api.getSceneElements().filter(e => e.customData?.muraGenerationResult?.generatorId === job.generatorId), { x, y, width: bitmap.width * ratio, height: bitmap.height * ratio })
+      shapes.push({ type: 'image', ...position, width: bitmap.width * ratio, height: bitmap.height * ratio,
         fileId: file.id as BinaryFileData['id'], status: 'saved', scale: [1, 1], customData: { name: output.name, sourceWidth: bitmap.width, sourceHeight: bitmap.height,
           muraGenerationResult: { version: 1, runId: job.id, outputId: output.id, generatorId: job.generatorId, provider: job.provider, prompt: job.prompt, sourceIds: job.sourceIds } } })
       assets.push(file as BinaryFileData); x += bitmap.width * ratio + 24
