@@ -51,3 +51,15 @@ test('counts newly imported files and does not advertise modified resident conte
   expect(cache.prepare(b, resident).reuseEditor).toBe(false)
   expect(cache.knownAssets({ ...resident.files, ...b.snapshot.files })).toEqual({ b: 'b-v1' })
 })
+
+test('applies new board and image budgets at the next switch without dropping current files', () => {
+  const cache = new SceneCache(), a = document('a'), b = document('b')
+  cache.prepare(a, a.snapshot)
+  cache.configure({ boardCount: 1, imageMemoryMiB: 256, fileMemoryMiB: 192, fileCount: 512 })
+  expect(cache.knownAssets(a.snapshot.files)).toEqual({ a: 'a-v1' })
+  expect(cache.prepare(b, a.snapshot).reuseEditor).toBe(false)
+  cache.configure({ boardCount: 10, imageMemoryMiB: 256, fileMemoryMiB: 192, fileCount: 512 })
+  expect(cache.prepare(a, b.snapshot).reuseEditor).toBe(true)
+  cache.configure({ boardCount: 10, imageMemoryMiB: 0, fileMemoryMiB: 192, fileCount: 512 })
+  expect(cache.prepare(b, a.snapshot).reuseEditor).toBe(false)
+})

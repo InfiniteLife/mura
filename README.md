@@ -46,6 +46,11 @@ Git changes or install dependencies automatically. After dependency updates, run
 setup. Node 24 and the checkout must remain installed. This is a local development
 launcher, not a packaged release or installer.
 
+The running window and shortcuts share Mura's Windows identity, icon, and relaunch
+command. Taskbar pins launch the same updating launcher, not bare Electron. After
+updating from an older build, unpin the old Electron entry, close/reopen Mura through
+its desktop or Start-menu shortcut, and pin the running Mura window again.
+
 **Use "Save project as..." and choose an empty folder** to start a project from
 the current board. Originals are copied into `assets/`; board data is readable
 JSON. Autosave starts after choosing a folder, and Ctrl+S saves immediately.
@@ -60,6 +65,11 @@ Tab close buttons and right-click menus support Close, Close others, Close all,
 and Rename. Closing saves pending edits and keeps boards in the sidebar. Closed
 tabs stay closed after restart. Project autosave is always on; closing a changed
 unsaved draft asks where to save it rather than discarding it.
+**Settings** in the header configures cached boards, ready-to-display image memory,
+cached file memory and file count. Apply saves preferences on this computer; Restore
+defaults fills in the original limits. Image limits take effect on the next board
+switch without clearing the current board or undo history. These are cache budgets,
+not limits on saved content or total app RAM.
 Add note creates an editable card. The bottom Details button shows selected-item
 information; the grid uses subtle dots with adaptive snapping by default.
 Once a project is open, Copy board as project... copies only the current board.
@@ -80,7 +90,8 @@ using its unchanged `%APPDATA%\Mura-Development` profile. The [Excalidraw trial]
 also remains separate on port 3002. Neither existing data set is migrated or replaced.
 
 Checks: `npm test`, `npm run build`, `npm run check:board`, `npm run check:project`,
-`npm run check:workbench`, `npm run check:tabs`, and `npm run check:desktop` (Windows).
+`npm run check:workbench`, `npm run check:tabs`, `npm run check:settings`, and
+`npm run check:desktop` (Windows).
 The board check opens the built app with temporary profiles and generated images;
 it replaces clipboard contents. No installer is provided yet.
 

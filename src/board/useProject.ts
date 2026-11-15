@@ -4,12 +4,14 @@ import type { BoardSnapshot, ProjectChange, ProjectDocument } from '../shared/pr
 import { snapshotStore, type Snapshot } from './snapshot'
 import { SaveCoordinator } from './saveCoordinator'
 import { SceneCache } from './sceneCache'
+import { defaultCacheSettings, type CacheSettings } from '../shared/cacheSettings'
 
 const empty: Snapshot = { elements: [], files: {}, appState: { theme: 'dark', viewBackgroundColor: '#ffffff' } }
 export function useProject(isImporting: () => boolean) {
   const [initial, setInitial] = useState<Snapshot | null>(null), [mount, setMount] = useState(0)
   const [revision, setRevision] = useState(0), activeRevision = useRef(0)
   const cache = useRef(new SceneCache())
+  const [cacheSettings, setCacheSettings] = useState(defaultCacheSettings), [cacheWarning, setCacheWarning] = useState('')
   const [project, setProject] = useState<ProjectDocument | null>(null), [busy, setBusy] = useState(true)
   const [message, setMessage] = useState('Opening workspace...'), [error, setError] = useState('')
   const latest = useRef(empty), current = useRef<ProjectDocument | null>(null)
@@ -70,6 +72,9 @@ export function useProject(isImporting: () => boolean) {
     let alive = true
     void (async () => {
       try {
+        const preferences = await window.desktop.getCacheSettings()
+        if (!alive) return
+        cache.current.configure(preferences.settings); setCacheSettings(preferences.settings); setCacheWarning(preferences.warning || '')
         const document = await window.desktop.restoreProject()
         if (!alive) return
         if (document) adopt(document, document.snapshot as unknown as Snapshot, 'Project opened', true)
@@ -112,6 +117,12 @@ export function useProject(isImporting: () => boolean) {
         const document = await window.desktop.createProject(read() as unknown as BoardSnapshot)
         if (document) adopt(document, document.snapshot as unknown as Snapshot, 'Saved')
       } finally { if (old && old === queue.current && old.dirty) old.changed() }
+    })
+  }
+  async function saveCacheSettings(value: CacheSettings) {
+    return operation(async () => {
+      const saved = await window.desktop.setCacheSettings(value)
+      cache.current.configure(saved); setCacheSettings(saved); setCacheWarning('')
     })
   }
   async function save() {
@@ -206,6 +217,6 @@ export function useProject(isImporting: () => boolean) {
     window.addEventListener('keydown', shortcut, true)
     return () => window.removeEventListener('keydown', shortcut, true)
   })
-  return { initial, mount, revision, isCurrent, project, busy, closed, openBoards, closeBoards, message, error, setMessage, setError, changed, read, save, saveAs, open, openOld, switchBoard, editProject,
+  return { initial, mount, revision, isCurrent, project, busy, closed, openBoards, closeBoards, message, error, setMessage, setError, changed, read, save, saveAs, open, openOld, switchBoard, editProject, cacheSettings, cacheWarning, saveCacheSettings,
     startBlank: () => adopt(null, empty, 'Choose a project folder to enable autosave') }
 }

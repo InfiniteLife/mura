@@ -4,11 +4,12 @@ import { existsSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isAllowedNavigation } from './windowPolicy'
 import { registerProjectIpc } from './projectIpc'
+import { muraAppId, windowsLaunch } from '../../scripts/windows-launch.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const legacy = process.env.MURA_LEGACY_BOARD === '1'
 app.setName('Mura')
-if (process.platform === 'win32') app.setAppUserModelId('InfiniteLife.Mura')
+if (process.platform === 'win32') app.setAppUserModelId(muraAppId)
 app.setPath('userData', app.commandLine.getSwitchValue('user-data-dir') ||
   join(app.getPath('appData'), legacy ? 'Mura-Development' : 'Mura-Excalidraw-Development'))
 
@@ -45,6 +46,9 @@ if (!app.requestSingleInstanceLock()) {
         webSecurity: true, spellcheck: false,
       },
     })
+    if (process.platform === 'win32' && !legacy) {
+      window.setAppDetails(windowsLaunch(app.getAppPath(), process.env.SystemRoot!, app.commandLine.getSwitchValue('user-data-dir')).appDetails)
+    }
     window.setMenu(null)
     window.once('ready-to-show', () => window?.show())
     window.on('closed', () => { window = null })

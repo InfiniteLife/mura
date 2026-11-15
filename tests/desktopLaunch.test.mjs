@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'nod
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { ensureDesktopBuild } from '../scripts/desktop-build.mjs'
+import { windowsLaunch } from '../scripts/windows-launch.mjs'
 
 const roots = []
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }) })
@@ -18,6 +19,17 @@ function fixture() {
   }
   return { root, build, builds: () => builds }
 }
+test('taskbar and shortcut identities relaunch Mura through its current-source launcher', () => {
+  const { shortcut, appDetails } = windowsLaunch('D:\\Dev Work\\Mura', 'C:\\Windows', 'D:\\Test profile')
+  expect(shortcut.appUserModelId).toBe('InfiniteLife.Mura')
+  expect(shortcut.target).toBe('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')
+  expect(shortcut.args).toContain('-File "D:\\Dev Work\\Mura\\scripts\\launch-desktop.ps1"')
+  expect(shortcut.args).toContain('-UserDataDir "D:\\Test profile"')
+  expect(shortcut.args).toContain('-WindowStyle Hidden')
+  expect(appDetails).toEqual({ appId: shortcut.appUserModelId, appIconPath: shortcut.icon, appIconIndex: 0,
+    relaunchCommand: `"${shortcut.target}" ${shortcut.args}`, relaunchDisplayName: 'Mura' })
+  expect(windowsLaunch('D:\\Mura', 'C:\\Windows').shortcut.args).not.toContain('-UserDataDir')
+})
 test('rebuilds changed source and tampered/legacy output, but reuses an intact current build', () => {
   const f = fixture()
   expect(ensureDesktopBuild(f.root, f.build)).toBe(true)

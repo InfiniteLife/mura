@@ -9,6 +9,7 @@ import { Icon } from './Icon'
 import { ProjectSidebar } from './ProjectSidebar'
 import { ItemDetails } from './ItemDetails'
 import { BoardTabs } from './BoardTabs'
+import { CacheSettingsDialog } from './CacheSettingsDialog'
 import { addNote } from './notes'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 
@@ -27,6 +28,7 @@ export function Board() {
   const selectionKey = useRef(''), [zoom, setZoom] = useState(1)
   const input = useRef<HTMLInputElement>(null), container = useRef<HTMLElement>(null), importing = useRef(false)
   const workspace = useProject(() => importing.current)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const applied = useRef({ mount: 0, revision: 0 })
   const { initial, message, error, setMessage, setError } = workspace
   const activeBoard = initial ? workspace.project?.project.boards.find(b => b.id === workspace.project?.boardId) : undefined
@@ -102,12 +104,15 @@ export function Board() {
   return <div className="workspace" data-engine="excalidraw">
     <header className="app-header"><div className="brand"><span className="brand-mark">m</span><h1>mura<span> / </span></h1><span className="brand-caption">a workspace for making</span></div>
       <div className="project-controls"><button disabled={workspace.busy} onClick={() => void workspace.open()}>Open project</button>
+        <button disabled={workspace.busy} onClick={() => setSettingsOpen(true)}>Settings</button>
         <button aria-label="Save project as..." title="Copy the current board into a new project folder" disabled={!api || workspace.busy} onClick={() => void workspace.saveAs()}>{workspace.project ? 'Copy board as project...' : 'Save project as...'}</button>
         <button className="primary save-button" disabled={!api || workspace.busy} onClick={() => void workspace.save()}><Icon name="save" size={15} />Save</button>
         <details className="project-menu"><summary aria-label="More project options"><Icon name="more" /></summary><div><button disabled={workspace.busy} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); void workspace.openOld() }}>Open old snapshot</button><p>Read the previous development snapshot without changing it.</p></div></details>
       </div>
     </header>
     {error && <div role="alert" className="error">{error}</div>}
+    {workspace.cacheWarning && <div role="alert" className="error">{workspace.cacheWarning}</div>}
+    {settingsOpen && <CacheSettingsDialog settings={workspace.cacheSettings} warning={workspace.cacheWarning} error={error} close={() => setSettingsOpen(false)} submit={workspace.saveCacheSettings} />}
     <div className="workbench-body">
     <ProjectSidebar document={workspace.project} busy={workspace.busy} open={workspace.switchBoard} edit={workspace.editProject} saveAs={workspace.saveAs} error={workspace.error} activeId={activeBoard?.id ?? null} />
     <section className="board-workspace" aria-label="Board workspace">

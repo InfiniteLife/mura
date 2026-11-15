@@ -1,4 +1,5 @@
 import type { BoardSnapshot, ImageFile, ProjectDocument } from '../shared/project'
+import { defaultCacheSettings, type CacheSettings } from '../shared/cacheSettings'
 
 type Entry = { file: ImageFile; version?: string; bytes: number }
 const same = (a: ImageFile | undefined, b: ImageFile) => a?.dataURL === b.dataURL && a.mimeType === b.mimeType && a.created === b.created
@@ -18,7 +19,8 @@ export class SceneCache {
   private project = ''
   private boards = new Set<string>()
   private entries = new Map<string, Entry>()
-  constructor(private maxBytes = 256 * 1024 * 1024, private maxBoards = 3) {}
+  constructor(private maxBytes = defaultCacheSettings.imageMemoryMiB * 1024 * 1024, private maxBoards = defaultCacheSettings.boardCount) {}
+  configure(settings: CacheSettings) { this.maxBytes = settings.imageMemoryMiB * 1024 * 1024; this.maxBoards = settings.boardCount }
   get stats() { return { estimatedBytes: [...this.entries.values()].reduce((sum, entry) => sum + entry.bytes, 0) } }
   clear() { this.project = ''; this.boards.clear(); this.entries.clear() }
   knownAssets(files: Record<string, ImageFile>): Record<string, string> {

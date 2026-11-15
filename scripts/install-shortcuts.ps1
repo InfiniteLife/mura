@@ -26,16 +26,15 @@ try {
         $Writer.Write($Png)
     } finally { $Writer.Dispose() }
 } finally { $Memory.Dispose(); $Brush.Dispose(); $Font.Dispose(); $Graphics.Dispose(); $Bitmap.Dispose() }
+$Electron = Join-Path $Repo 'node_modules\electron\dist\electron.exe'
+if (-not (Test-Path -LiteralPath $Electron)) { throw 'Run npm ci and npm run setup:electron first.' }
+Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
+$Links = @([Environment]::GetFolderPath('DesktopDirectory'), [Environment]::GetFolderPath('Programs')) | ForEach-Object { Join-Path $_ 'Mura.lnk' }
+$Arguments = @('"' + (Join-Path $PSScriptRoot 'write-shortcuts.cjs') + '"') + @($Links | ForEach-Object { '"' + $_ + '"' })
+$Setup = Start-Process -FilePath $Electron -ArgumentList $Arguments -WorkingDirectory $Repo -WindowStyle Hidden -Wait -PassThru
+if ($Setup.ExitCode -ne 0) { throw "Could not install Mura shortcuts (exit $($Setup.ExitCode))." }
 $Shell = New-Object -ComObject WScript.Shell
-foreach ($Directory in @([Environment]::GetFolderPath('DesktopDirectory'), [Environment]::GetFolderPath('Programs'))) {
-    $Link = Join-Path $Directory 'Mura.lnk'
-    $Shortcut = $Shell.CreateShortcut($Link)
-    $Shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $Shortcut.Arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $PSScriptRoot 'launch-desktop.ps1') + '"'
-    $Shortcut.WorkingDirectory = $Repo
-    $Shortcut.IconLocation = "$Icon,0"
-    $Shortcut.Description = 'Mura - your current local game-development workspace'
-    $Shortcut.WindowStyle = 7
-    $Shortcut.Save()
+foreach ($Link in $Links) {
+    $Shortcut = $Shell.CreateShortcut($Link); $Shortcut.WindowStyle = 7; $Shortcut.Save()
     Write-Output "Created $Link"
 }

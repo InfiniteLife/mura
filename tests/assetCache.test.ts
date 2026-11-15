@@ -41,3 +41,17 @@ test('bounds retained data and evicts least-recently-used entries instead of gro
   expect(cache.stats.bytes).toBeLessThanOrEqual(url.length * 2 * 2)
   cache.clear(); expect(cache.stats.bytes).toBe(0)
 })
+
+test('lowering file limits immediately evicts cached entries and zero disables retention', async () => {
+  const { root, path, bytes } = await fixture(), cache = new AssetCache(), second = join(root, 'second.png')
+  await writeFile(second, bytes)
+  await cache.read(path, hash(bytes), 'image/png'); await cache.read(second, hash(bytes), 'image/png')
+  cache.configure({ boardCount: 3, imageMemoryMiB: 256, fileMemoryMiB: 192, fileCount: 1 })
+  await cache.read(second, hash(bytes), 'image/png'); expect(cache.stats.hits).toBe(1)
+  await cache.read(path, hash(bytes), 'image/png'); expect(cache.stats.reads).toBe(3)
+  cache.configure({ boardCount: 3, imageMemoryMiB: 256, fileMemoryMiB: 0, fileCount: 1 })
+  expect(cache.stats.bytes).toBe(0)
+  await cache.read(path, hash(bytes), 'image/png'); expect(cache.stats.bytes).toBe(0)
+  cache.configure({ boardCount: 3, imageMemoryMiB: 256, fileMemoryMiB: 192, fileCount: 0 })
+  await cache.read(path, hash(bytes), 'image/png'); expect(cache.stats.bytes).toBe(0)
+})

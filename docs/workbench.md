@@ -71,6 +71,16 @@ missing or damaged originals fail normally. Exact known image versions are omitt
 from the IPC response and supplied from the renderer cache. There are no hidden
 editors, disk-format changes, background file watchers, or deferred pending saves.
 
+These numbers are defaults, configurable through **Settings** in the header. The
+dialog exposes all four limits, validates whole numbers, and offers Apply, Cancel,
+and Restore defaults. Preferences live in the app profile's `cache-settings.json`,
+not in projects or Git. Applying limits leaves the active scene and undo history
+alone: image limits apply on the next switch; file-cache reductions evict immediately.
+A board limit of 1 disables retention across different boards; zero memory or
+file-count budgets disable the corresponding image retention. Raising limits does
+not preallocate memory. Unreadable preferences visibly warn and use defaults until
+the user explicitly applies valid settings; a failed save keeps the previous limits.
+
 Failed organization edits display their error inside the form and retain the entered
 name/location for retry. Existing saved content is unchanged.
 
@@ -119,3 +129,10 @@ On this workstation (2026-11-15), five return switches fell from 108-116 ms
 on those cached returns. First visits were 446 ms before and 484 ms after.
 The boundary is tab click through matching scene, loaded HTML image elements,
 and two animation frames, not measured GPU presentation, FPS, or a large-board guarantee.
+
+`check:settings` uses an isolated profile to exercise validation, Apply/Cancel,
+defaults, save-failure retention, restart, compact layout, and changed board-limit
+behavior without clearing live content. `check:desktop` reads the actual native
+window's taskbar AppID, name, icon and relaunch command, checks matching shortcut
+metadata, and tests fresh/focused launcher startup. It does not operate the user's
+taskbar or rewrite previously pinned Electron shortcuts.

@@ -3,6 +3,8 @@ import type { DesktopApi } from '../shared/desktop'
 
 const desktop: DesktopApi = {
   getVersion: () => ipcRenderer.invoke('mura:get-version'),
+  getCacheSettings: () => ipcRenderer.invoke('mura:get-cache-settings'),
+  setCacheSettings: settings => ipcRenderer.invoke('mura:set-cache-settings', settings),
   restoreProject: () => ipcRenderer.invoke('mura:restore-project'),
   createProject: snapshot => ipcRenderer.invoke('mura:create-project', snapshot),
   openProject: () => ipcRenderer.invoke('mura:open-project'),

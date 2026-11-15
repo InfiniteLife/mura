@@ -4,20 +4,30 @@ import type { BoardSnapshot, ProjectChange } from '../shared/project'
 import { atomicWrite, createProject, hasRecovery, openProject, optionalText, recoverProject, type ProjectSession } from './projectStore'
 import { AssetCache } from './assetCache'
 import { record } from './projectFormat'
+import { readCacheSettings, writeCacheSettings } from './cacheSettings'
 
 export function registerProjectIpc(window: BrowserWindow, userData: string, assertTrusted: (event: IpcMainInvokeEvent) => void) {
   let session: ProjectSession | null = null, closing = false, mayClose = false, choosing = false
   let closeHandlerReady = false, responsive = true, nativeClosing = false
   const local = join(userData, 'project-views'), recent = join(userData, 'last-project.json')
   const assetCache = new AssetCache()
+  let cachePreferences: Awaited<ReturnType<typeof readCacheSettings>>
+  const settingsReady = readCacheSettings(userData).then(value => { cachePreferences = value; assetCache.configure(value.settings) })
   const handle = (name: string, action: (...args: any[]) => unknown) => ipcMain.handle(`mura:${name}`, (event, ...args) => {
     assertTrusted(event); return action(...args)
+  })
+  handle('get-cache-settings', async () => { await settingsReady; return cachePreferences })
+  handle('set-cache-settings', async (value: unknown) => {
+    await settingsReady
+    const settings = await writeCacheSettings(userData, value)
+    assetCache.configure(settings); cachePreferences = { settings }; return settings
   })
   const activate = async (next: ProjectSession, knownAssets?: Record<string, string>) => {
     await atomicWrite(recent, JSON.stringify({ root: next.root, boardId: next.boardId }, null, 2) + '\n')
     session = next; return next.document(knownAssets)
   }
   const load = async (root: string, boardId?: string) => {
+    await settingsReady
     try { return await openProject(root, local, boardId, assetCache) } catch (error) {
       if (!await hasRecovery(root, boardId)) throw error
       const choice = await dialog.showMessageBox(window, { type: 'warning', title: 'Project could not be opened',
