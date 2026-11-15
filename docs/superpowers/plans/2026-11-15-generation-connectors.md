@@ -17,6 +17,12 @@ Codex app-server over stdio; ComfyUI HTTP API on an explicitly configured endpoi
 
 **Spec:** ../specs/2026-11-15-generation-connectors-design.md
 
+**Execution:** Implemented and verified 2026-11-15/16. The checklists below are
+the original task briefs; completion evidence and final review decisions are in
+`../../research/2026-11-15-generation-connectors.md`. Provider setup and user-facing
+instructions are in `../../generation.md`. No project format migration or
+Excalidraw patch changes were needed.
+
 ## Global Constraints
 
 - Never silently substitute a paid API or generated code for actual image output.

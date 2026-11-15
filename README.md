@@ -74,6 +74,13 @@ Add note creates an editable card. The bottom Details button shows selected-item
 information; the grid uses subtle dots with adaptive snapping by default.
 Once a project is open, Copy board as project... copies only the current board.
 
+**Image generation** adds a compact Codex or ComfyUI node. Select a note, text,
+or image and drag its **+** handle onto the node; editable settings are in the
+existing Details panel. Generation is explicit, and results return to the board
+that started the run even if you switch tabs. See [image generation](docs/generation.md)
+for sign-in, local ComfyUI setup, example workflows, and recovery. No separate
+API-key fallback is used for Codex.
+
 Normal close saves pending edits. Failed saves keep the window open unless you
 explicitly discard changes. Recovery retains the previous saved board version,
 not a full backup history. See [project saving](docs/project-saving.md) for the
@@ -91,7 +98,7 @@ also remains separate on port 3002. Neither existing data set is migrated or rep
 
 Checks: `npm test`, `npm run build`, `npm run check:board`, `npm run check:project`,
 `npm run check:workbench`, `npm run check:tabs`, `npm run check:settings`, and
-`npm run check:desktop` (Windows).
+`npm run check:generation`, and `npm run check:desktop` (Windows).
 The board check opens the built app with temporary profiles and generated images;
 it replaces clipboard contents. No installer is provided yet.
 

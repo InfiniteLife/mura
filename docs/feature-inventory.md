@@ -71,10 +71,26 @@ design requirements. The initial implementation is documented in [workbench](wor
 - Preview 3D meshes and characters, animations, and video.
 - Tabs for small playable prototypes or mini-games, then move successful ideas into Unreal.
 - Tabs for other development tools. Embedding arbitrary native applications is not promised.
-- Generate-image action, potentially through a Codex connector, displaying results on the board.
-- ComfyUI-style node workflows with local or remote models. The current image-pipeline demo is a reference, not a selected backend.
+- Full ComfyUI graph editing and remote models. The existing image-pipeline demo remains a separate reference.
 - Cloud synchronization. Backup, own-device sync, and realtime collaboration are distinct and not yet chosen.
 - More progress-tracking tools as needs become clear; no task-management schema has been requested yet.
+
+## Generation: First Slice
+
+- **Implemented:** Compact generation nodes accept ordinary board text, notes,
+  and images through explicit drag-to-connect handles; results are normal images
+  that can feed another node. Ordinary dependency arrows do not execute work.
+- Node/provider/workflow settings use the existing Details panel. The canvas
+  shows only identity, connections, Generate/Cancel, and progress.
+- Separate Codex sessions are acceptable and now verified with ChatGPT login;
+  local ComfyUI API-format workflows are also verified with real text/image inputs.
+- Generation stays outside the renderer. ComfyUI sampling progress is real;
+  other stages are indeterminate. No FPS or stutter-free guarantee is claimed.
+- Results stay tied to their original project/board, survive switching tabs,
+  and are acknowledged only after autosave. Existing board format is unchanged.
+- Full workflow editing, automatic graph execution, remote endpoints, and
+  user-configurable general MCP connectors remain deferred; MCP is lower priority.
+- See [generation](generation.md) for setup, local models, limits, and recovery.
 
 ## Dependencies: Future Capability
 
@@ -120,5 +136,5 @@ design requirements. The initial implementation is documented in [workbench](wor
 - Future storage migrations, external-file linking, and richer project management;
   the initial save format copies originals into a project folder.
 - Cloud provider, account model, synchronization/conflict behavior, and collaboration scope.
-- Exact 3D formats, embedded prototyping tools, and image-generation providers.
+- Exact 3D formats, embedded prototyping tools, and additional generation providers.
 - The license for our own application code and dependency/license review before distribution.

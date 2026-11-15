@@ -81,9 +81,23 @@ or every saved board being mounted at once.
 
 - 3D mesh/animation previews and video.
 - Playable prototyping/tool tabs.
-- Image-generation actions and node workflows.
+- Full ComfyUI graph editing, remote generation, and multi-step execution.
 - Cloud synchronization after local storage semantics are dependable.
 - PureRef integration or overlays only if copying to PureRef proves insufficient.
 
 Keep these in the inventory. Do not install their dependencies or create empty
 frameworks for them in M1.
+
+## Generation Slice: Implemented
+
+The user subsequently authorized a bounded generation slice and delegated review
+while away. Compact board nodes now connect ordinary notes/text/images to a
+separate Codex session or local ComfyUI API workflow. Editable settings stay in
+Details; results return as original images to the initiating board through its
+existing autosave path. A separate optional ComfyUI installation and two example
+workflows were prepared without altering 3DGenStudio.
+
+Actual Codex reference-image editing and ComfyUI image-to-image runs passed from
+Mura, including switching tabs during execution, exact saved image hashes, and
+restart without duplicates. This does not establish a frame-rate guarantee or
+complete ComfyUI widget/editor compatibility. See [usage and boundaries](generation.md).
