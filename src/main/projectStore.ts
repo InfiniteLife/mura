@@ -73,6 +73,7 @@ export class ProjectSession {
       snapshot: { ...this.snapshot, files }, assetVersions, warning: this.warning })
   }
   get boardId() { return this.board.id }
+  get savedElements() { return this.board.elements }
   save(snapshot: BoardSnapshot): Promise<void> {
     const owned = structuredClone(snapshot)
     const task = this.queue.then(() => this.write(owned))

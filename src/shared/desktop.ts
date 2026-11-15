@@ -1,10 +1,21 @@
-import type { BoardSnapshot, ProjectChange, ProjectDocument } from './project'
+import type { BoardSnapshot, ImageFile, ProjectChange, ProjectDocument } from './project'
 import type { CacheSettings } from './cacheSettings'
+import type { ComfyWorkflow, GenerationJob, GenerationSettings, WorkflowImport } from './generation'
 
 export interface DesktopApi {
   getVersion(): Promise<string>
   getCacheSettings(): Promise<{ settings: CacheSettings; warning?: string }>
   setCacheSettings(settings: CacheSettings): Promise<CacheSettings>
+  getGenerationSettings(): Promise<{ settings: GenerationSettings; warning?: string }>
+  setGenerationSettings(settings: GenerationSettings): Promise<GenerationSettings>
+  startGeneration(token: string, generatorId: string): Promise<GenerationJob>
+  listGenerations(token: string): Promise<GenerationJob[]>
+  cancelGeneration(token: string, jobId: string): Promise<void>
+  readGenerationOutput(token: string, jobId: string, outputId: string): Promise<ImageFile>
+  acknowledgeGeneration(token: string, jobId: string): Promise<void>
+  chooseGenerationWorkflow(): Promise<WorkflowImport | null>
+  inspectGenerationWorkflow(graph: ComfyWorkflow, name: string): Promise<WorkflowImport>
+  onGenerationChanged(callback: () => void): () => void
   restoreProject(): Promise<ProjectDocument | null>
   createProject(snapshot: BoardSnapshot): Promise<ProjectDocument | null>
   openProject(): Promise<ProjectDocument | null>

@@ -5,6 +5,7 @@ import { atomicWrite, createProject, hasRecovery, openProject, optionalText, rec
 import { AssetCache } from './assetCache'
 import { record } from './projectFormat'
 import { readCacheSettings, writeCacheSettings } from './cacheSettings'
+import { registerGenerationIpc } from './generation/ipc'
 
 export function registerProjectIpc(window: BrowserWindow, userData: string, assertTrusted: (event: IpcMainInvokeEvent) => void) {
   let session: ProjectSession | null = null, closing = false, mayClose = false, choosing = false
@@ -64,6 +65,7 @@ export function registerProjectIpc(window: BrowserWindow, userData: string, asse
     if (!session || session.token !== token) throw new Error('This board is no longer the active project')
     return session
   }
+  const generation = registerGenerationIpc(window, userData, active, assertTrusted)
   handle('switch-board', async (token: string, id: string, knownAssets: Record<string, string> = {}) => {
     const current = active(token); await current.settle()
     if (!record(knownAssets) || Object.values(knownAssets).some(value => typeof value !== 'string')) throw new Error('Invalid image cache identifiers')
@@ -94,6 +96,7 @@ export function registerProjectIpc(window: BrowserWindow, userData: string, asse
         buttons: ['Keep open', 'Close anyway'], defaultId: 0, cancelId: 0 })
       if (choice.response === 1) {
         await session?.settle()
+        await generation.shutdown()
         mayClose = true; window.close()
       }
     } catch (error) { console.error('Could not confirm closing Mura; window kept open:', error) }
@@ -118,10 +121,10 @@ export function registerProjectIpc(window: BrowserWindow, userData: string, asse
   window.on('unresponsive', () => { responsive = false; if (closing) { closing = false; requestClose() } })
   window.on('responsive', () => { responsive = true })
   window.on('close', event => { if (!mayClose) { event.preventDefault(); requestClose() } })
-  handle('finish-close', (close: boolean) => {
+  handle('finish-close', async (close: boolean) => {
     if (typeof close !== 'boolean') throw new Error('Invalid close response')
     if (!closing || nativeClosing) return
     closing = false
-    if (close) { mayClose = true; window.close() }
+    if (close) { await generation.shutdown(); mayClose = true; window.close() }
   })
 }

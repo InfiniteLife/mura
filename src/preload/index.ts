@@ -5,6 +5,20 @@ const desktop: DesktopApi = {
   getVersion: () => ipcRenderer.invoke('mura:get-version'),
   getCacheSettings: () => ipcRenderer.invoke('mura:get-cache-settings'),
   setCacheSettings: settings => ipcRenderer.invoke('mura:set-cache-settings', settings),
+  getGenerationSettings: () => ipcRenderer.invoke('mura:get-generation-settings'),
+  setGenerationSettings: settings => ipcRenderer.invoke('mura:set-generation-settings', settings),
+  startGeneration: (token, generatorId) => ipcRenderer.invoke('mura:start-generation', token, generatorId),
+  listGenerations: token => ipcRenderer.invoke('mura:list-generations', token),
+  cancelGeneration: (token, jobId) => ipcRenderer.invoke('mura:cancel-generation', token, jobId),
+  readGenerationOutput: (token, jobId, outputId) => ipcRenderer.invoke('mura:read-generation-output', token, jobId, outputId),
+  acknowledgeGeneration: (token, jobId) => ipcRenderer.invoke('mura:acknowledge-generation', token, jobId),
+  chooseGenerationWorkflow: () => ipcRenderer.invoke('mura:choose-generation-workflow'),
+  inspectGenerationWorkflow: (graph, name) => ipcRenderer.invoke('mura:inspect-generation-workflow', graph, name),
+  onGenerationChanged: callback => {
+    const listener = () => callback()
+    ipcRenderer.on('mura:generation-changed', listener)
+    return () => ipcRenderer.removeListener('mura:generation-changed', listener)
+  },
   restoreProject: () => ipcRenderer.invoke('mura:restore-project'),
   createProject: snapshot => ipcRenderer.invoke('mura:create-project', snapshot),
   openProject: () => ipcRenderer.invoke('mura:open-project'),
