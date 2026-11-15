@@ -8,6 +8,7 @@ import { useProject } from './useProject'
 import { Icon } from './Icon'
 import { ProjectSidebar } from './ProjectSidebar'
 import { ItemDetails } from './ItemDetails'
+import { BoardTabs } from './BoardTabs'
 import { addNote } from './notes'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 
@@ -27,7 +28,8 @@ export function Board() {
   const input = useRef<HTMLInputElement>(null), container = useRef<HTMLElement>(null), importing = useRef(false)
   const workspace = useProject(() => importing.current)
   const { initial, message, error, setMessage, setError } = workspace
-  const activeBoard = workspace.project?.project.boards.find(b => b.id === workspace.project?.boardId)
+  const activeBoard = initial ? workspace.project?.project.boards.find(b => b.id === workspace.project?.boardId) : undefined
+  useEffect(() => { if (!initial) { setApi(null); setSelected([]); selectionKey.current = ''; setCount(0) } }, [initial])
   function toggleDetails(value = !details) { setDetails(value); localStorage.setItem('mura-details', String(value)) }
   useEffect(() => { localStorage.setItem('mura-grid-mode', gridMode) }, [gridMode])
   const read = (): Snapshot => {
@@ -91,14 +93,15 @@ export function Board() {
     </header>
     {error && <div role="alert" className="error">{error}</div>}
     <div className="workbench-body">
-    <ProjectSidebar document={workspace.project} busy={workspace.busy} open={workspace.switchBoard} edit={workspace.editProject} saveAs={workspace.saveAs} error={workspace.error} />
+    <ProjectSidebar document={workspace.project} busy={workspace.busy} open={workspace.switchBoard} edit={workspace.editProject} saveAs={workspace.saveAs} error={workspace.error} activeId={activeBoard?.id ?? null} />
     <section className="board-workspace" aria-label="Board workspace">
-    <div className="board-tabs" role="tablist" aria-label="Boards">{workspace.project ? workspace.project.project.boards.map(board => <button key={board.id} role="tab" aria-selected={board.id === activeBoard?.id} disabled={workspace.busy} onClick={() => void workspace.switchBoard(board.id)}><Icon name="board" size={14} />{board.name}</button>) : <button role="tab" aria-selected="true">Untitled board</button>}</div>
-    <div className="board-toolbar"><div className="board-title"><span className="eyebrow">REFERENCE BOARD</span><h2>{activeBoard?.name || 'Untitled board'}</h2></div>
+    <BoardTabs key={workspace.project?.root ?? 'draft'} document={workspace.project} ids={workspace.openBoards} activeId={activeBoard?.id ?? null} draft={!workspace.project && !!initial}
+      busy={workspace.busy} error={error} open={workspace.switchBoard} close={workspace.closeBoards} edit={workspace.editProject} />
+    {initial && <div className="board-toolbar"><div className="board-title"><span className="eyebrow">REFERENCE BOARD</span><h2>{activeBoard?.name || 'Untitled board'}</h2></div>
       <div className="board-tools"><button disabled={!api || workspace.busy} onClick={() => void run(async () => addNote(api!))}><Icon name="note" size={17} />Add note</button>
       <button className="import-button" disabled={!api || workspace.busy} onClick={() => input.current!.click()}><Icon name="image" size={17} />Import originals</button>
       <button className="icon-button" aria-label="Fit board" title="Fit board" disabled={!api || workspace.busy} onClick={() => api?.scrollToContent(undefined, { fitToViewport: true, viewportZoomFactor: 0.75 })}><Icon name="fit" /></button></div>
-    </div>
+    </div>}
     <input ref={input} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" onChange={event => {
       const files = Array.from(event.target.files || []); event.target.value = ''; void run(() => addImages(files))
     }} />
@@ -113,7 +116,9 @@ export function Board() {
       event.preventDefault(); event.stopPropagation()
       if (!workspace.busy) void run(() => addImages(Array.from(event.clipboardData.files)))
     }}>
-      {!initial && !workspace.busy && <div className="canvas-empty"><h2>Your saved files are unchanged.</h2><p>Open a project above, or start a separate unsaved board.</p><button onClick={workspace.startBlank}>Start a blank unsaved board</button></div>}
+      {!initial && !workspace.busy && <div className="canvas-empty"><h2>{workspace.closed ? 'No board open' : 'Your saved files are unchanged.'}</h2>
+        <p>{workspace.project ? 'Choose a board from the sidebar, or create a new one. Your boards are saved.' : 'Open a project above, or start a separate unsaved board.'}</p>
+        {!workspace.project && <button onClick={workspace.startBlank}>Start a blank unsaved board</button>}</div>}
       {initial && count === 0 && <div className="canvas-welcome"><span className="eyebrow">SPACE TO EXPLORE</span><h2>Every game starts<br />with an idea.</h2><p>Drop your references here, or add a note.<br />Arrange freely. Keep the originals.</p></div>}
       {initial && <Excalidraw key={workspace.mount} excalidrawAPI={setApi} initialData={{ ...initial, appState: { ...initial.appState, gridModeEnabled: gridMode !== 'off', gridSize: gridMode === 'adaptive' ? 20 * 2 ** Math.round(Math.log2(1 / (initial.appState.zoom?.value || 1))) : 20 } }} UIOptions={options} autoFocus theme="dark"
         viewModeEnabled={workspace.busy}

@@ -30,6 +30,9 @@ Only the first development slice is planned in detail. Revisit priorities as the
 - Desktop and Windows Start-menu launch, following the current local checkout as
   it is updated. An open window is not restarted; close/relaunch applies changes.
 - Multiple saved boards and tabs within the application.
+- Close board tabs without deleting their saved boards; reopen from the sidebar.
+  Tabs support right-click actions and remember which boards are open locally.
+  Project autosave is on by default, and pending edits save before a tab closes.
 - Inactive boards may remain unloaded. Hundreds of high-resolution images do not all have to be resident at once.
 - Dark appearance, with Kanvaz's style preferred over tldraw's default white appearance.
 - Grid snapping/alignment for images is a useful convenience, not a first-slice prerequisite.

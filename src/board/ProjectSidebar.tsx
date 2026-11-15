@@ -4,10 +4,10 @@ import { Icon } from './Icon'
 import { TreeMenu } from './TreeMenu'
 
 type Entry = { id: string; name: string; kind: 'board' | 'folder'; parent: string | null }
-type Editor = { type: 'board' | 'folder'; mode: 'create' | 'rename' | 'move'; entry?: Entry; parent: string | null }
-export function ProjectSidebar({ document, busy, open, edit, saveAs, error }: {
+export type Editor = { type: 'board' | 'folder'; mode: 'create' | 'rename' | 'move'; entry?: Entry; parent: string | null }
+export function ProjectSidebar({ document, busy, open, edit, saveAs, error, activeId }: {
   document: ProjectDocument | null; busy: boolean; open: (id: string) => Promise<void>
-  edit: (change: ProjectChange) => Promise<boolean>; saveAs: () => Promise<void>; error: string
+  edit: (change: ProjectChange) => Promise<boolean>; saveAs: () => Promise<void>; error: string; activeId: string | null
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set()), [folder, setFolder] = useState<string | null>(null)
   const [actions, setActions] = useState<{ entry: Entry | null; x: number; y: number; anchor: HTMLElement } | null>(null)
@@ -48,7 +48,7 @@ export function ProjectSidebar({ document, busy, open, edit, saveAs, error }: {
     }
   }
   function row(entry: Entry, level: number) {
-    const isFolder = entry.kind === 'folder', selected = isFolder ? folder === entry.id : document?.boardId === entry.id
+    const isFolder = entry.kind === 'folder', selected = isFolder ? folder === entry.id : activeId === entry.id
     return <li key={entry.id}>
       <div className={`tree-row ${selected ? 'selected' : ''} ${dropTarget === entry.id ? 'drop-target' : ''}`} style={{ paddingLeft: 14 + level * 16 }}
         onContextMenu={event => { event.preventDefault(); event.stopPropagation(); showMenu(entry, event.currentTarget.querySelector('button')!, event.clientX, event.clientY) }}
@@ -115,7 +115,7 @@ export function ProjectSidebar({ document, busy, open, edit, saveAs, error }: {
   </>
 }
 
-function EntryDialog({ editor, folders, close, submit, error }: { editor: Editor; folders: ProjectDocument['project']['folders']; close: () => void; submit: (change: ProjectChange) => Promise<boolean>; error: string }) {
+export function EntryDialog({ editor, folders, close, submit, error }: { editor: Editor; folders: ProjectDocument['project']['folders']; close: () => void; submit: (change: ProjectChange) => Promise<boolean>; error: string }) {
   const dialog = useRef<HTMLDialogElement>(null), [name, setName] = useState(editor.entry?.name || ''), [parent, setParent] = useState(editor.parent || ''), [pending, setPending] = useState(false)
   const [failed, setFailed] = useState(false)
   useEffect(() => { dialog.current?.showModal() }, [])

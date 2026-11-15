@@ -1,0 +1,45 @@
+import { useCallback, useState } from 'react'
+import type { ProjectChange, ProjectDocument } from '../shared/project'
+import { Icon } from './Icon'
+import { TreeMenu } from './TreeMenu'
+import { EntryDialog, type Editor } from './ProjectSidebar'
+
+export function BoardTabs({ document, ids, activeId, draft, busy, error, open, close, edit }: {
+  document: ProjectDocument | null; ids: string[]; activeId: string | null; draft: boolean; busy: boolean; error: string
+  open: (id: string) => Promise<void>; close: (ids: string[]) => Promise<void>; edit: (change: ProjectChange) => Promise<boolean>
+}) {
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number; anchor: HTMLElement } | null>(null)
+  const [editor, setEditor] = useState<Editor | null>(null)
+  const dismiss = useCallback(() => setMenu(null), [])
+  const byId = new Map(document?.project.boards.map(board => [board.id, board]))
+  const boards = document ? ids.flatMap(id => { const board = byId.get(id); return board ? [board] : [] }) : draft ? [{ id: 'draft', name: 'Untitled board', folderId: null }] : []
+  const target = boards.find(board => board.id === menu?.id)
+  function showMenu(id: string, anchor: HTMLElement, x?: number, y?: number) {
+    if (busy) return
+    const rect = anchor.getBoundingClientRect()
+    setMenu({ id, anchor, x: x ?? rect.left, y: y ?? rect.bottom })
+  }
+  return <>
+    <div className="board-tabs" role="tablist" aria-label="Boards" onScroll={dismiss}>
+      {boards.map(board => <div key={board.id} className={`board-tab ${board.id === activeId || draft ? 'active' : ''}`} role="presentation"
+        onContextMenu={event => { event.preventDefault(); showMenu(board.id, event.currentTarget.querySelector('button')!, event.clientX, event.clientY) }}>
+        <button role="tab" aria-selected={board.id === activeId || draft} disabled={busy} onClick={() => { if (document) void open(board.id) }}
+          onKeyDown={event => {
+            if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); showMenu(board.id, event.currentTarget) }
+          }}><Icon name="board" size={14} /><span>{board.name}</span></button>
+        <button className="tab-close icon-button" aria-label={`Close board: ${board.name}`} title="Close board" disabled={busy} onClick={() => void close([board.id])}><Icon name="close" size={13} /></button>
+      </div>)}
+    </div>
+    {menu && target && !busy && <TreeMenu {...menu} label={target.name} close={dismiss} actions={[
+      ...(document ? [{ label: 'Rename', run: () => setEditor({ type: 'board', mode: 'rename', parent: target.folderId, entry: { ...target, kind: 'board', parent: target.folderId } }) }] : []),
+      { label: 'Close', run: () => { void close([target.id]) } },
+      ...(boards.length > 1 ? [
+        { label: 'Close others', run: () => { void close(boards.filter(board => board.id !== target.id).map(board => board.id)) } },
+      ] : []),
+      { label: 'Close all', run: () => { void close(boards.map(board => board.id)) } },
+    ]} />}
+    {editor && document && <EntryDialog editor={editor} folders={document.project.folders} error={error} close={() => setEditor(null)} submit={async change => {
+      const success = await edit(change); if (success) setEditor(null); return success
+    }} />}
+  </>
+}

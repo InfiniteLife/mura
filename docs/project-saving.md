@@ -52,6 +52,9 @@ Project/
   Selection, temporary editor controls and undo history are not project content.
   Copying a project does not copy camera preferences to another machine.
   Details-panel visibility and grid mode are also local application preferences.
+  The open-tab list is a local renderer preference per project folder, not project
+  content. Closing a tab flushes autosave before removing it; it never deletes a
+  board or its assets. Closing all tabs is remembered across app restarts.
 
 Serialization uses stable key order and indented LF JSON. Unchanged board files
 are not rewritten; camera-only changes write local preferences, not project JSON.

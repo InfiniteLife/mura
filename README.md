@@ -55,6 +55,10 @@ three-dot button to rename or move it; F2 also renames the focused entry. Drag a
 board or folder onto a folder to move it inside, or onto **BOARDS** / the empty
 sidebar area to move it to the project root. Right-click a folder to create entries
 inside it. Tabs switch boards after saving pending edits. Only the active editor is loaded.
+Tab close buttons and right-click menus support Close, Close others, Close all,
+and Rename. Closing saves pending edits and keeps boards in the sidebar. Closed
+tabs stay closed after restart. Project autosave is always on; closing a changed
+unsaved draft asks where to save it rather than discarding it.
 Add note creates an editable card. The bottom Details button shows selected-item
 information; the grid uses subtle dots with adaptive snapping by default.
 Once a project is open, Copy board as project... copies only the current board.
@@ -75,7 +79,7 @@ using its unchanged `%APPDATA%\Mura-Development` profile. The [Excalidraw trial]
 also remains separate on port 3002. Neither existing data set is migrated or replaced.
 
 Checks: `npm test`, `npm run build`, `npm run check:board`, `npm run check:project`,
-`npm run check:workbench`, and `npm run check:desktop` (Windows).
+`npm run check:workbench`, `npm run check:tabs`, and `npm run check:desktop` (Windows).
 The board check opens the built app with temporary profiles and generated images;
 it replaces clipboard contents. No installer is provided yet.
 

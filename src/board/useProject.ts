@@ -13,6 +13,26 @@ export function useProject(isImporting: () => boolean) {
   const queue = useRef<SaveCoordinator<Snapshot> | null>(null), draftDirty = useRef(false)
   const keys = useRef<{ content: string; view: string } | null>(null), working = useRef(true)
   const knownFiles = useRef<Snapshot['files']>({})
+  const tabs = useRef<string[]>([]), visible = useRef(false)
+  const [openBoards, setOpenBoards] = useState<string[]>([]), [closed, setClosed] = useState(false)
+
+  function rememberTabs(document: ProjectDocument | null, ids: string[]) {
+    tabs.current = ids; setOpenBoards(ids)
+    if (document) {
+      try { localStorage.setItem(`mura-open-boards:${document.root}`, JSON.stringify(ids)) }
+      catch { setError('Your boards are saved, but Mura could not remember the open tabs on this computer.') }
+    }
+  }
+  function restoredTabs(document: ProjectDocument) {
+    const all = document.project.boards.map(board => board.id)
+    try {
+      const saved = localStorage.getItem(`mura-open-boards:${document.root}`)
+      if (saved === null) return { ids: all, warning: '' }
+      const value: unknown = JSON.parse(saved)
+      if (!Array.isArray(value) || value.some(id => typeof id !== 'string')) throw new Error('Invalid tab list')
+      return { ids: [...new Set(value as string[])].filter(id => all.includes(id)), warning: '' }
+    } catch { return { ids: all, warning: 'Open-tab preferences could not be read; the project boards were reopened. Saved content is unchanged.' } }
+  }
 
   function read(): Snapshot {
     const value = latest.current
@@ -20,7 +40,10 @@ export function useProject(isImporting: () => boolean) {
     return { elements: structuredClone(value.elements), appState: structuredClone(value.appState),
       files: Object.fromEntries(Object.entries(value.files).filter(([id]) => ids.has(id as never))) }
   }
-  function adopt(document: ProjectDocument | null, snapshot: Snapshot, status: string) {
+  function adopt(document: ProjectDocument | null, snapshot: Snapshot, status: string, restoreTabs = false) {
+    const remembered = document && current.current?.root !== document.root ? restoredTabs(document) : { ids: tabs.current, warning: '' }
+    const ids = document ? restoreTabs && remembered.ids.length === 0 ? [] : [...new Set([...remembered.ids, document.boardId])] : []
+    visible.current = !document || ids.length > 0
     queue.current?.dispose(); current.current = document; knownFiles.current = snapshot.files
     latest.current = snapshot; keys.current = null; draftDirty.current = false
     queue.current = document ? new SaveCoordinator(read, async value => {
@@ -28,7 +51,9 @@ export function useProject(isImporting: () => boolean) {
       await window.desktop.saveProject(document.token, { ...value, files } as unknown as BoardSnapshot)
       knownFiles.current = value.files
     }, (status, failure) => { setMessage(status); setError(failure || '') }) : null
-    setProject(document); setInitial(snapshot); setMount(n => n + 1); setMessage(status); setError(document?.warning || '')
+    setProject(document); setInitial(visible.current ? snapshot : null); setClosed(!visible.current); setMount(n => n + 1)
+    setMessage(visible.current ? status : 'All boards saved'); setError(document?.warning || remembered.warning)
+    rememberTabs(document, ids)
   }
   useEffect(() => {
     let alive = true
@@ -36,7 +61,7 @@ export function useProject(isImporting: () => boolean) {
       try {
         const document = await window.desktop.restoreProject()
         if (!alive) return
-        if (document) adopt(document, document.snapshot as unknown as Snapshot, 'Project opened')
+        if (document) adopt(document, document.snapshot as unknown as Snapshot, 'Project opened', true)
         else {
           const snapshot = await snapshotStore()
           if (alive) adopt(null, snapshot || empty, snapshot ? 'Development snapshot loaded; save as a project to enable autosave' : 'Choose a project folder to enable autosave')
@@ -48,6 +73,7 @@ export function useProject(isImporting: () => boolean) {
     return () => { alive = false; unsubscribe(); queue.current?.dispose() }
   }, [])
   const changed: NonNullable<ExcalidrawProps['onChange']> = (elements, state, files) => {
+    if (!visible.current) return
     const live = elements.filter(e => !e.isDeleted)
     latest.current = { elements: live, files, appState: { scrollX: state.scrollX, scrollY: state.scrollY, zoom: state.zoom,
       theme: state.theme, viewBackgroundColor: state.viewBackgroundColor } }
@@ -66,6 +92,7 @@ export function useProject(isImporting: () => boolean) {
     finally { working.current = false; setBusy(false) }
   }
   async function saveAs() {
+    if (!visible.current) return
     await operation(async () => {
       // Save-as must remain available when the original destination cannot be saved.
       const old = queue.current; old?.dispose(); await old?.settle()
@@ -76,6 +103,7 @@ export function useProject(isImporting: () => boolean) {
     })
   }
   async function save() {
+    if (!visible.current) return
     if (!current.current) return saveAs()
     await operation(async () => { queue.current!.changed(); await queue.current!.flush() })
   }
@@ -97,7 +125,7 @@ export function useProject(isImporting: () => boolean) {
     })
   }
   async function switchBoard(id: string) {
-    if (id === current.current?.boardId) return
+    if (visible.current && id === current.current?.boardId) return
     await operation(async () => {
       if (!current.current) return
       await queue.current!.flush()
@@ -112,6 +140,33 @@ export function useProject(isImporting: () => boolean) {
       const document = await window.desktop.editProject(current.current.token, change)
       if (document.boardId !== current.current.boardId) adopt(document, document.snapshot as unknown as Snapshot, 'Board created')
       else { current.current = document; setProject(document); setMessage('Saved') }
+    })
+  }
+  async function closeBoards(ids: string[]) {
+    await operation(async () => {
+      let document = current.current
+      if (!document) {
+        if (!visible.current || !ids.includes('draft')) return
+        // Closing an unsaved draft must never discard it implicitly.
+        if (draftDirty.current) {
+          document = await window.desktop.createProject(read() as unknown as BoardSnapshot)
+          if (!document) return
+          adopt(document, document.snapshot as unknown as Snapshot, 'Saved')
+        }
+      } else {
+        await queue.current!.flush()
+        const remaining = tabs.current.filter(id => !ids.includes(id))
+        if (visible.current && ids.includes(document.boardId) && remaining.length) {
+          const index = Math.min(tabs.current.indexOf(document.boardId), remaining.length - 1)
+          const next = await window.desktop.switchBoard(document.token, remaining[index])
+          adopt(next, next.snapshot as unknown as Snapshot, 'Board opened')
+          rememberTabs(next, remaining); return
+        }
+        if (!ids.includes(document.boardId)) { rememberTabs(document, remaining); return }
+      }
+      visible.current = false; setInitial(null); setClosed(true)
+      setMessage(document ? 'All boards saved' : 'No board open')
+      rememberTabs(document, [])
     })
   }
   async function close() {
@@ -138,6 +193,6 @@ export function useProject(isImporting: () => boolean) {
     window.addEventListener('keydown', shortcut, true)
     return () => window.removeEventListener('keydown', shortcut, true)
   })
-  return { initial, mount, project, busy, message, error, setMessage, setError, changed, read, save, saveAs, open, openOld, switchBoard, editProject,
+  return { initial, mount, project, busy, closed, openBoards, closeBoards, message, error, setMessage, setError, changed, read, save, saveAs, open, openOld, switchBoard, editProject,
     startBlank: () => adopt(null, empty, 'Choose a project folder to enable autosave') }
 }
