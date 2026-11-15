@@ -4,9 +4,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isAllowedNavigation } from './windowPolicy'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
+const legacy = process.env.MURA_LEGACY_BOARD === '1'
 app.setName('Mura')
 app.setPath('userData', app.commandLine.getSwitchValue('user-data-dir') ||
-  join(app.getPath('appData'), 'Mura-Development'))
+  join(app.getPath('appData'), legacy ? 'Mura-Development' : 'Mura-Excalidraw-Development'))
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
@@ -18,10 +19,18 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.whenReady().then(async () => {
-    const appUrl = process.env.ELECTRON_RENDERER_URL ??
+    let appUrl = process.env.ELECTRON_RENDERER_URL ??
       pathToFileURL(join(here, '../renderer/index.html')).href
-    session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
-    session.defaultSession.setPermissionCheckHandler(() => false)
+    if (!legacy && app.commandLine.hasSwitch('verify-board')) {
+      const url = new URL(appUrl); url.searchParams.set('verify', '1'); appUrl = url.href
+    }
+    const allowClipboard = (contents: Electron.WebContents | null, permission: string,
+      details: { isMainFrame: boolean; requestingUrl?: string }) => !legacy &&
+      contents === window?.webContents && details.isMainFrame &&
+      !!details.requestingUrl && isAllowedNavigation(details.requestingUrl, appUrl) &&
+      ['clipboard-read', 'clipboard-sanitized-write'].includes(permission)
+    session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => callback(allowClipboard(contents, permission, details)))
+    session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) => allowClipboard(contents, permission, details))
 
     window = new BrowserWindow({
       title: 'Mura', width: 1440, height: 950, minWidth: 720, minHeight: 480,

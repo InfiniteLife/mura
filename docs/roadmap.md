@@ -17,7 +17,7 @@ Deliver a development app with a dark Excalidraw board, ordinary text/image
 editing, comfortable initial image sizing, and local persistence across normal
 restarts. No cloud backend or generation demo.
 
-Next integration slice:
+Source integration slice implemented (2026-11-15):
 
 - Replace the experiment's bundle rewriting with a narrow source patch and a
   pinned, reproducible SDK build. Preserve the tested image-detail and color fixes.
@@ -29,6 +29,13 @@ Next integration slice:
   treating the new build as ready for ordinary use.
 - Keep the reported choppiness open; no further broad performance campaign is
   required for this integration slice.
+
+The main entry now uses the source-built editor. Upstream updates have a separate
+three-way patch check and documented acceptance workflow; conflicts stop visibly.
+Image, clipboard, navigation, local-font and explicit snapshot restart checks
+pass in the built app. See [verification](research/2026-11-15-excalidraw-source-integration.md).
+This completes the integration slice, not M1: the next decision is dependable
+save/close/reopen behavior and media ownership, not another engine rewrite.
 
 Saving is a separate design decision: do not promote the experiment's explicit
 IndexedDB snapshot to production autosave or carry over tldraw persistence

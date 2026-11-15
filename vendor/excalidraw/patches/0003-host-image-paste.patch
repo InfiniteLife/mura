@@ -1,0 +1,39 @@
+diff --git a/packages/excalidraw/components/App.tsx b/packages/excalidraw/components/App.tsx
+index cf2ef3ca633e8153af7c450d4a7a9bc2ed1016d9..a4a106eff1d07c7d2026d1c43bc2d8dfdc13fd4b 100644
+--- a/packages/excalidraw/components/App.tsx
++++ b/packages/excalidraw/components/App.tsx
+@@ -3050,6 +3050,17 @@ class App extends React.Component<AppProps, AppState> {
+         }
+       }
+ 
++      // Let host importers handle original files for both native and menu paste.
++      if (this.props.onPaste) {
++        try {
++          if ((await this.props.onPaste(data, event)) === false) {
++            return;
++          }
++        } catch (error: any) {
++          console.error(error);
++        }
++      }
++
+       // prefer spreadsheet data over image file (MS Office/Libre Office)
+       if (isSupportedImageFile(file) && !data.spreadsheet) {
+         if (!this.isToolSupported("image")) {
+@@ -3072,16 +3083,6 @@ class App extends React.Component<AppProps, AppState> {
+         return;
+       }
+ 
+-      if (this.props.onPaste) {
+-        try {
+-          if ((await this.props.onPaste(data, event)) === false) {
+-            return;
+-          }
+-        } catch (error: any) {
+-          console.error(error);
+-        }
+-      }
+-
+       if (data.errorMessage) {
+         this.setState({ errorMessage: data.errorMessage });
+       } else if (data.spreadsheet && !isPlainPaste) {

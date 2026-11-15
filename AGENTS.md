@@ -14,6 +14,7 @@ is historical; preserve its existing code and user data during the transition.
 - Build one useful slice at a time. Future ideas are not approval to implement them.
 - Preserve the existing image-pipeline experiment and any user-authored boards.
 - Prefer Excalidraw public APIs. Keep source changes narrow: the demonstrated image-detail and dark-mode color fixes justify a maintained renderer patch, not a broad editor rewrite.
+- Keep upstream Excalidraw integratable: pin the exact revision in `vendor/excalidraw/upstream.json`, maintain reviewable source patches, and use the documented candidate/update checks. Do not edit compiled bundles or silently drop a conflicting patch.
 - Preserve source image quality. Display sizing and stored image resolution are different concerns.
 - Keep native operations behind a small, typed Electron preload interface.
 - Do not expose unrestricted filesystem, shell, or IPC access to renderer content.

@@ -1,0 +1,13 @@
+:root { color-scheme: dark; font: 13px system-ui, sans-serif; color: #e7e7ec; background: #19191d; }
+* { box-sizing: border-box; }
+html, body, #root, .workspace { margin: 0; width: 100%; height: 100%; }
+.workspace { display: flex; flex-direction: column; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 18px; background: #25252c; border-bottom: 1px solid #38383e; }
+h1 { margin: 0 10px 0 0; font-size: 19px; font-weight: 650; }
+.subtitle { color: #b7b7c2; margin-right: auto; }
+header button { padding: 7px 10px; cursor: pointer; }
+.notice { padding: 7px 18px; color: #b7b7c2; display: flex; flex-wrap: wrap; gap: 5px; }
+.storage { margin-left: auto; color: #aaaab6; font-size: 11px; }
+main { flex: 1; min-height: 0; }
+.error { padding: 12px 18px; background: #542d32; color: #ffe2df; }
+.error pre { white-space: pre-wrap; overflow-wrap: anywhere; }

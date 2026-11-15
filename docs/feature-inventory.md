@@ -12,6 +12,7 @@ Only the first development slice is planned in detail. Revisit priorities as the
 - **Decided:** Electron desktop application.
 - **Decided 2026-11-15:** Continue with Excalidraw as Mura's board foundation, retaining the Electron/React application and a narrow maintained renderer patch for image quality. The user accepted this direction after the trial and scaling check. The initial tldraw implementation is on hold; production integration is not complete.
 - Windows is the initial development target. Other desktop platforms are not yet commitments.
+- **Required:** Integrate future upstream Excalidraw changes. Keep the source pin and Mura patches separate; review conflicts and recheck behavior before accepting updates.
 - Separate application and repository from Lithweave/Unreal.
 
 ## Core Experience
