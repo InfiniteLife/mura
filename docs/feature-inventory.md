@@ -30,6 +30,25 @@ Only the first development slice is planned in detail. Revisit priorities as the
 - Grid snapping/alignment for images is a useful convenience, not a first-slice prerequisite.
 - Zoom-dependent snapping is requested for evaluation: finer steps when zoomed in, coarser when zoomed out, not merely hiding grid lines.
 
+## Interface Direction
+
+Preferences confirmed after the three visual concepts (2026-11-15); these are
+design requirements, not implemented features or approval of a storage format.
+
+- Combine the second concept's project organization with the third concept's
+  item-information panel. Exact colors, typography and dimensions remain open.
+- A left sidebar must organize boards within folders, rather than only show a
+  flat board list. This does not yet specify a mapping to operating-system folders.
+- Notes should sit alongside reference images on the board. Rich notes/checklists
+  remain a design detail, not a separate task-management subsystem.
+- A right-hand details panel shows information about the selected item, such as
+  source image dimensions versus its displayed size. Exact fields remain open.
+- A visible Details toggle in the bottom bar shows or hides that panel, allowing
+  more canvas space when details are not needed.
+- Prefer the second concept's subtle dotted grid over the third concept's solid
+  grid lines. Grid appearance and the existing zoom-dependent snapping requirement
+  are separate concerns; the exact controls remain a design detail.
+
 ## Future Possibilities
 
 - Preview 3D meshes and characters, animations, and video.
