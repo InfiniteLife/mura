@@ -59,6 +59,21 @@ design requirements, not implemented features or approval of a storage format.
 - Cloud synchronization. Backup, own-device sync, and realtime collaboration are distinct and not yet chosen.
 - More progress-tracking tools as needs become clear; no task-management schema has been requested yet.
 
+## Dependencies: Future Capability
+
+- Connect nodes to represent dependencies. A dedicated Dependencies tab is the
+  user's proposed view, not yet a finalized interface or implementation choice.
+- Show or hide dependency connections on the board itself without removing them.
+- When a dependency points to another board, clicking its arrow should open that
+  board. Focusing the destination item is a proposed navigation refinement.
+- Define what may be a node (individual board items, whole boards, or both) before
+  implementing this feature. Dependency meaning and execution behavior remain open;
+  do not silently equate these links with the earlier ComfyUI-style workflow idea.
+- Design recommendation for the storage discussion: use stable board/item identities
+  so future links survive renaming and moving boards between folders. The board
+  overlay and graph tab should be views of the same connections, not independent
+  copies. No graph framework or persistence schema is approved by this note.
+
 ## PureRef: Lower Priority
 
 - Original idea: drop a `.pur` file, show a preview linked to the source, open in PureRef, and refresh after edits.
