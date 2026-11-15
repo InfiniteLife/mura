@@ -1,0 +1,53 @@
+import { expect, test } from 'vitest'
+import type { ProjectDocument } from '../src/shared/project'
+import { SceneCache } from '../src/board/sceneCache'
+
+function document(boardId: string, fileId = boardId): ProjectDocument {
+  return { root: 'Project', token: boardId, boardId, project: { id: 'project', format: 'mura-project', version: 1, name: 'Project', boards: [], folders: [] },
+    assetVersions: { [fileId]: `${fileId}-v1` }, snapshot: {
+      elements: [{ id: `${boardId}-image`, type: 'image', fileId, customData: { sourceWidth: 16, sourceHeight: 16 } }], appState: {},
+      files: { [fileId]: { id: fileId, mimeType: 'image/png', created: 1, dataURL: `data:image/png;base64,${fileId}` } },
+    } }
+}
+test('hydrates omitted known images and reuses the editor only for matching contents', () => {
+  const cache = new SceneCache(), first = document('a'), second = document('b')
+  expect(cache.prepare(first, first.snapshot).reuseEditor).toBe(false)
+  expect(cache.knownAssets(first.snapshot.files)).toEqual({ a: 'a-v1' })
+  expect(cache.prepare(second, first.snapshot).reuseEditor).toBe(true)
+  const resident = { ...second.snapshot, files: { ...first.snapshot.files, ...second.snapshot.files } }
+  const warm = cache.prepare({ ...first, snapshot: { ...first.snapshot, files: {} } }, resident)
+  expect(warm.document.snapshot.files.a).toEqual(first.snapshot.files.a)
+  expect(warm.reuseEditor).toBe(true)
+  const changed = document('a'); changed.snapshot.files.a.dataURL += 'changed'; changed.assetVersions!.a = 'a-v2'
+  expect(cache.prepare(changed, resident).reuseEditor).toBe(false)
+})
+test('resets retained images at the byte/board limits, on project changes, and when dimensions are unknown', () => {
+  const cache = new SceneCache(3000), a = document('a'), b = document('b')
+  cache.prepare(a, a.snapshot)
+  expect(cache.prepare(b, a.snapshot).reuseEditor).toBe(false)
+  expect(cache.knownAssets({ ...a.snapshot.files, ...b.snapshot.files })).toEqual({ b: 'b-v1' })
+  expect(cache.stats.estimatedBytes).toBeLessThanOrEqual(3000)
+  const countBound = new SceneCache(100000, 2)
+  countBound.prepare(a, a.snapshot); countBound.prepare(b, a.snapshot)
+  expect(countBound.prepare(document('c'), b.snapshot).reuseEditor).toBe(false)
+  expect(countBound.prepare({ ...a, root: 'Other project' }, a.snapshot).reuseEditor).toBe(false)
+  const unknown = document('unknown'); delete unknown.snapshot.elements[0].customData
+  countBound.prepare(unknown, a.snapshot)
+  expect(countBound.knownAssets(unknown.snapshot.files)).toEqual({})
+  countBound.clear(); expect(countBound.knownAssets(a.snapshot.files)).toEqual({})
+})
+test('never silently supplies a missing or different cached image', () => {
+  const cache = new SceneCache(), a = document('a')
+  expect(() => cache.prepare({ ...a, snapshot: { ...a.snapshot, files: {} } }, a.snapshot)).toThrow(/missing/i)
+  cache.prepare(a, a.snapshot)
+  expect(() => cache.prepare({ ...a, assetVersions: { a: 'new-content' }, snapshot: { ...a.snapshot, files: {} } }, a.snapshot)).toThrow(/missing/i)
+})
+
+test('counts newly imported files and does not advertise modified resident contents', () => {
+  const cache = new SceneCache(6000), a = document('a'), b = document('b'), imported = document('import')
+  cache.prepare(a, a.snapshot)
+  expect(cache.knownAssets({ a: { ...a.snapshot.files.a, dataURL: 'different pixels' } })).toEqual({})
+  const resident = { ...a.snapshot, files: { ...a.snapshot.files, ...imported.snapshot.files }, elements: [...a.snapshot.elements, ...imported.snapshot.elements] }
+  expect(cache.prepare(b, resident).reuseEditor).toBe(false)
+  expect(cache.knownAssets({ ...resident.files, ...b.snapshot.files })).toEqual({ b: 'b-v1' })
+})

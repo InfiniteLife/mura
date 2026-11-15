@@ -3,6 +3,7 @@ import { lstat, mkdir, open, readFile, readdir, realpath, rename, rm } from 'nod
 import { basename, dirname, join } from 'node:path'
 import type { BoardSnapshot, ImageFile, ProjectChange, ProjectDocument, ProjectManifest } from '../shared/project'
 import { extensions, localView, record, stableJSON, validateBoard, validateManifest, validateSnapshot, type AssetReference, type BoardFile } from './projectFormat'
+import type { AssetCache } from './assetCache'
 
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT'
 const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
@@ -42,9 +43,13 @@ function parseBoard(text: string, id: string): BoardFile {
   try { board = JSON.parse(text) } catch { throw new Error('Board JSON is unreadable; original file was not changed') }
   validateBoard(board, id); return board
 }
-async function loadAssets(root: string, board: BoardFile): Promise<Record<string, ImageFile>> {
+async function loadAssets(root: string, board: BoardFile, cache?: AssetCache): Promise<Record<string, ImageFile>> {
   const entries: [string, ImageFile][] = []
   for (const [id, asset] of Object.entries(board.assets)) {
+    if (cache) {
+      const dataURL = await cache.read(join(root, 'assets', `${asset.hash}.${extensions[asset.mimeType]}`), asset.hash, asset.mimeType)
+      entries.push([id, { id, mimeType: asset.mimeType, created: asset.created, dataURL }]); continue
+    }
     let bytes: Buffer
     try { bytes = await readSafe(join(root, 'assets', `${asset.hash}.${extensions[asset.mimeType]}`)) }
     catch (error) { throw new Error(`Could not read asset ${asset.hash}: ${String(error)}`) }
@@ -61,8 +66,11 @@ export class ProjectSession {
   constructor(readonly root: string, private localRoot: string, public project: ProjectManifest,
     private manifestText: string, private board: BoardFile, private boardText: string,
     private snapshot: BoardSnapshot, warning?: string) { this.warning = warning }
-  document(): ProjectDocument {
-    return structuredClone({ token: this.token, root: this.root, project: this.project, boardId: this.board.id, snapshot: this.snapshot, warning: this.warning })
+  document(knownAssets: Record<string, string> = {}): ProjectDocument {
+    const assetVersions = Object.fromEntries(Object.entries(this.board.assets).map(([id, asset]) => [id, `${asset.hash}:${asset.mimeType}:${asset.created}`]))
+    const files = Object.fromEntries(Object.entries(this.snapshot.files).filter(([id]) => !assetVersions[id] || knownAssets[id] !== assetVersions[id]))
+    return structuredClone({ token: this.token, root: this.root, project: this.project, boardId: this.board.id,
+      snapshot: { ...this.snapshot, files }, assetVersions, warning: this.warning })
   }
   get boardId() { return this.board.id }
   save(snapshot: BoardSnapshot): Promise<void> {
@@ -189,12 +197,12 @@ function selectedBoard(project: ProjectManifest, requested?: string) {
   if (!project.boards.some(b => b.id === id)) throw new Error('Unknown board; open the project folder to select an existing board')
   return id
 }
-export async function openProject(root: string, localRoot: string, boardId?: string): Promise<ProjectSession> {
+export async function openProject(root: string, localRoot: string, boardId?: string, cache?: AssetCache): Promise<ProjectSession> {
   root = await realpath(root)
   const { project, text } = await metadata(root), id = selectedBoard(project, boardId)
   const boardText = await optionalText(join(root, 'boards', `${id}.json`))
   if (boardText === null) throw new Error('Board file is missing')
-  const board = parseBoard(boardText, id), files = await loadAssets(root, board)
+  const board = parseBoard(boardText, id), files = await loadAssets(root, board, cache)
   let view = localView({}), warning: string | undefined
   try {
     const saved = await optionalText(join(localRoot, `${project.id}-${id}.json`))

@@ -54,7 +54,8 @@ Use the left sidebar to create folders and boards. Right-click an entry or use i
 three-dot button to rename or move it; F2 also renames the focused entry. Drag a
 board or folder onto a folder to move it inside, or onto **BOARDS** / the empty
 sidebar area to move it to the project root. Right-click a folder to create entries
-inside it. Tabs switch boards after saving pending edits. Only the active editor is loaded.
+inside it. Tabs switch boards after saving pending edits. One editor stays mounted,
+with a bounded recent-image cache for faster switches back to visited boards.
 Tab close buttons and right-click menus support Close, Close others, Close all,
 and Rename. Closing saves pending edits and keeps boards in the sidebar. Closed
 tabs stay closed after restart. Project autosave is always on; closing a changed

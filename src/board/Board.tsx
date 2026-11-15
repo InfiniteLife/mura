@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Excalidraw, CaptureUpdateAction, restoreElements, exportToBlob, newElementWith } from '@excalidraw/excalidraw'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Excalidraw, CaptureUpdateAction, restoreAppState, restoreElements, exportToBlob, newElementWith } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI, ExcalidrawProps } from '@excalidraw/excalidraw/types'
 import { importImages } from './importImages'
 import { attachWheelZoom } from './wheelZoom'
@@ -27,9 +27,25 @@ export function Board() {
   const selectionKey = useRef(''), [zoom, setZoom] = useState(1)
   const input = useRef<HTMLInputElement>(null), container = useRef<HTMLElement>(null), importing = useRef(false)
   const workspace = useProject(() => importing.current)
+  const applied = useRef({ mount: 0, revision: 0 })
   const { initial, message, error, setMessage, setError } = workspace
   const activeBoard = initial ? workspace.project?.project.boards.find(b => b.id === workspace.project?.boardId) : undefined
   useEffect(() => { if (!initial) { setApi(null); setSelected([]); selectionKey.current = ''; setCount(0) } }, [initial])
+  const initialState = useMemo(() => {
+    const { scrollX, scrollY, zoom, theme, viewBackgroundColor } = restoreAppState(initial?.appState, null)
+    return { scrollX, scrollY, zoom, theme, viewBackgroundColor, gridModeEnabled: gridMode !== 'off',
+      gridSize: gridMode === 'adaptive' ? 20 * 2 ** Math.round(Math.log2(1 / zoom.value)) : 20 }
+  }, [initial, gridMode])
+  useLayoutEffect(() => {
+    if (!api || !initial || applied.current.mount !== workspace.mount || applied.current.revision === workspace.revision) return
+    // Reset history and selection, but retain the SDK's decoded images. Ignore transitional onChange events.
+    applied.current.revision = 0
+    api.resetScene()
+    api.updateScene({ elements: restoreElements(initial.elements, null), appState: initialState, captureUpdate: CaptureUpdateAction.NEVER })
+    api.addFiles(Object.values(initial.files))
+    applied.current.revision = workspace.revision
+    selectionKey.current = ''; setSelected([])
+  }, [api, initial, workspace.mount, workspace.revision])
   function toggleDetails(value = !details) { setDetails(value); localStorage.setItem('mura-details', String(value)) }
   useEffect(() => { localStorage.setItem('mura-grid-mode', gridMode) }, [gridMode])
   const read = (): Snapshot => {
@@ -120,7 +136,7 @@ export function Board() {
         <p>{workspace.project ? 'Choose a board from the sidebar, or create a new one. Your boards are saved.' : 'Open a project above, or start a separate unsaved board.'}</p>
         {!workspace.project && <button onClick={workspace.startBlank}>Start a blank unsaved board</button>}</div>}
       {initial && count === 0 && <div className="canvas-welcome"><span className="eyebrow">SPACE TO EXPLORE</span><h2>Every game starts<br />with an idea.</h2><p>Drop your references here, or add a note.<br />Arrange freely. Keep the originals.</p></div>}
-      {initial && <Excalidraw key={workspace.mount} excalidrawAPI={setApi} initialData={{ ...initial, appState: { ...initial.appState, gridModeEnabled: gridMode !== 'off', gridSize: gridMode === 'adaptive' ? 20 * 2 ** Math.round(Math.log2(1 / (initial.appState.zoom?.value || 1))) : 20 } }} UIOptions={options} autoFocus theme="dark"
+      {initial && <Excalidraw key={workspace.mount} excalidrawAPI={value => { applied.current = { mount: workspace.mount, revision: workspace.revision }; setApi(value) }} initialData={{ ...initial, appState: initialState }} UIOptions={options} autoFocus theme="dark"
         viewModeEnabled={workspace.busy}
         onPaste={async (_data, event) => {
           // Context-menu paste calls the SDK directly, without a DOM paste event.
@@ -130,14 +146,15 @@ export function Board() {
           await run(() => addImages(files)); return false
         }}
         onChange={(elements, state, files) => {
+          if (applied.current.mount !== workspace.mount || applied.current.revision !== workspace.revision || !workspace.isCurrent(applied.current.revision)) return
           setCount(elements.filter(e => !e.isDeleted).length); setZoom(state.zoom.value)
           const chosen = elements.filter(e => !e.isDeleted && state.selectedElementIds[e.id])
           const key = JSON.stringify(chosen.map(e => [e.id, e.version, e.versionNonce]))
           if (key !== selectionKey.current) { selectionKey.current = key; setSelected(chosen) }
-          workspace.changed(elements, state, files)
+          workspace.changed(applied.current.revision, elements, state, files)
         }} validateEmbeddable={() => false} />}
     </main>
-    {details && <ItemDetails key={workspace.mount} elements={selected} files={api?.getFiles() || {}} close={() => toggleDetails(false)} copy={() => void run(copyOriginal)} rename={renameImage} busy={workspace.busy} />}
+    {details && <ItemDetails key={workspace.revision} elements={selected} files={api?.getFiles() || {}} close={() => toggleDetails(false)} copy={() => void run(copyOriginal)} rename={renameImage} busy={workspace.busy} />}
     </div>
     <footer className="bottom-bar"><div className="save-status"><span className={`status-dot ${error ? 'failed' : ''}`} /><span role="status">{message}</span></div>
       <span className="item-count">{count} items</span><div className="view-controls"><label>Grid <select aria-label="Grid mode" value={gridMode} onChange={event => setGridMode(event.target.value)}><option value="off">Off</option><option value="fixed">Fixed dots</option><option value="adaptive">Adaptive dots</option></select></label><span className="grid-step" data-testid="grid-size">{gridSize} units</span><span className="zoom-value">{Math.round(zoom * 100)}%</span><button className={`details-toggle ${details ? 'active' : ''}`} aria-pressed={details} onClick={() => toggleDetails()}><Icon name="details" size={16} />Details</button></div>

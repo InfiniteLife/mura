@@ -56,6 +56,13 @@ permanently needed or universally compatible.
   lines. Dot spacing remains tied to the public grid size; very dense fixed grids
   hide intermediate dots below 14 screen pixels without changing snapping.
   Adaptive snapping itself remains a host feature using public APIs.
+- `0005-scene-reset-isolation.patch`: invalidate delayed clipboard reads/parsing,
+  Mermaid paste conversion, action results and fileless library drops when the
+  host replaces a board with `resetScene`. Cancel the previous camera animation.
+  This prevents old work from modifying/saving into a newly selected board while
+  retaining decoded images. The public API is unchanged; native image/scene
+  loading remains disabled/intercepted by Mura. Recheck these handoffs and the
+  built workbench's delayed-paste/camera tests when updating upstream.
 
 Image fitting, import ownership, wheel zoom and adaptive grid live in `src/board/`
 and use public SDK APIs. Prefer this separation for new work. Patch files are

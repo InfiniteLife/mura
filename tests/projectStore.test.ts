@@ -5,6 +5,7 @@ import { basename, join, resolve, sep } from 'node:path'
 import { createHash } from 'node:crypto'
 import { createProject, hasRecovery, openProject, recoverProject } from '../src/main/projectStore'
 import { validateElements } from '../src/main/projectFormat'
+import { AssetCache } from '../src/main/assetCache'
 
 const roots: string[] = []
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64')
@@ -43,6 +44,25 @@ test('project roundtrip preserves originals and separates Git content from camer
   expect(await readFile(path, 'utf8')).toBe(text)
   expect((await stat(path)).mtimeMs).toBe(before)
   expect((await openProject(root, local)).document().snapshot.appState.scrollX).toBe(90)
+})
+
+test('warm opens omit only exact known assets and still validate external changes', async () => {
+  const { root, local } = await fixture(), input = snapshot()
+  const created = await createProject(root, local, input), cache = new AssetCache()
+  const first = await openProject(root, local, created.boardId, cache), known = first.document().assetVersions!
+  expect(first.document(known).snapshot.files).toEqual({})
+  expect(first.document({ original: 'stale' }).snapshot.files).toEqual(input.files)
+  // Omission affects transport only; saves still own the complete original image.
+  await first.save({ ...input, files: {}, appState: { ...input.appState, scrollX: 88 } })
+  const warm = await openProject(root, local, created.boardId, cache)
+  expect(warm.document().snapshot.files).toEqual(input.files)
+  expect(warm.document().snapshot.appState.scrollX).toBe(88)
+  expect(cache.stats).toMatchObject({ hits: 1, reads: 1 })
+  const path = join(root, 'boards', `${created.boardId}.json`), board = JSON.parse(await readFile(path, 'utf8'))
+  board.elements[0].x = 250; await writeFile(path, JSON.stringify(board))
+  expect((await openProject(root, local, created.boardId, cache)).document().snapshot.elements[0].x).toBe(250)
+  await writeFile(join(root, 'assets', `${hash}.png`), 'damaged original')
+  await expect(openProject(root, local, created.boardId, cache)).rejects.toThrow(/integrity/i)
 })
 
 test('changed board keeps a recoverable previous version and no-op saves do not rotate it', async () => {

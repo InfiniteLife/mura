@@ -2,25 +2,29 @@ import { dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'el
 import { join } from 'node:path'
 import type { BoardSnapshot, ProjectChange } from '../shared/project'
 import { atomicWrite, createProject, hasRecovery, openProject, optionalText, recoverProject, type ProjectSession } from './projectStore'
+import { AssetCache } from './assetCache'
+import { record } from './projectFormat'
 
 export function registerProjectIpc(window: BrowserWindow, userData: string, assertTrusted: (event: IpcMainInvokeEvent) => void) {
   let session: ProjectSession | null = null, closing = false, mayClose = false, choosing = false
   let closeHandlerReady = false, responsive = true, nativeClosing = false
   const local = join(userData, 'project-views'), recent = join(userData, 'last-project.json')
+  const assetCache = new AssetCache()
   const handle = (name: string, action: (...args: any[]) => unknown) => ipcMain.handle(`mura:${name}`, (event, ...args) => {
     assertTrusted(event); return action(...args)
   })
-  const activate = async (next: ProjectSession) => {
+  const activate = async (next: ProjectSession, knownAssets?: Record<string, string>) => {
     await atomicWrite(recent, JSON.stringify({ root: next.root, boardId: next.boardId }, null, 2) + '\n')
-    session = next; return next.document()
+    session = next; return next.document(knownAssets)
   }
   const load = async (root: string, boardId?: string) => {
-    try { return await openProject(root, local, boardId) } catch (error) {
+    try { return await openProject(root, local, boardId, assetCache) } catch (error) {
       if (!await hasRecovery(root, boardId)) throw error
       const choice = await dialog.showMessageBox(window, { type: 'warning', title: 'Project could not be opened',
         message: 'Restore the previous saved board?', detail: `${String(error)}\n\n${root}\n\nThe damaged file will be kept. The previous saved version may not contain your latest edits.`,
         buttons: ['Cancel', 'Restore previous version'], defaultId: 0, cancelId: 0 })
       if (choice.response !== 1) throw error
+      assetCache.clear()
       return recoverProject(root, local, boardId)
     }
   }
@@ -31,11 +35,13 @@ export function registerProjectIpc(window: BrowserWindow, userData: string, asse
       const choice = await dialog.showOpenDialog(window, { title: create ? 'Save as a new project: choose an empty folder' : 'Open Mura project folder',
         properties: create ? ['openDirectory', 'createDirectory'] : ['openDirectory'] })
       if (choice.canceled || !choice.filePaths[0]) return null
+      assetCache.clear()
       const next = create ? await createProject(choice.filePaths[0], local, snapshot!) : await load(choice.filePaths[0])
       return await activate(next)
     } finally { choosing = false }
   }
   handle('restore-project', async () => {
+    assetCache.clear()
     const text = await optionalText(recent)
     if (text === null) return null
     const saved = JSON.parse(text)
@@ -48,9 +54,10 @@ export function registerProjectIpc(window: BrowserWindow, userData: string, asse
     if (!session || session.token !== token) throw new Error('This board is no longer the active project')
     return session
   }
-  handle('switch-board', async (token: string, id: string) => {
+  handle('switch-board', async (token: string, id: string, knownAssets: Record<string, string> = {}) => {
     const current = active(token); await current.settle()
-    return activate(await load(current.root, id))
+    if (!record(knownAssets) || Object.values(knownAssets).some(value => typeof value !== 'string')) throw new Error('Invalid image cache identifiers')
+    return activate(await load(current.root, id), knownAssets)
   })
   handle('edit-project', async (token: string, change: ProjectChange) => {
     const current = active(token), id = await current.edit(change)

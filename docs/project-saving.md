@@ -68,7 +68,9 @@ need a separately configured Git LFS workflow. Git merges of graphical edits are
 not conflict-free, and resolving JSON syntax alone does not prove a valid scene.
 
 Switching boards flushes pending edits before loading the selected board and its
-assets. Other editors are unmounted. Recovery is scoped to the requested board.
+assets. One editor is reused with a bounded recent-image cache; undo and selection
+are reset between boards. Board JSON is still reread, so caching does not introduce
+a second authoritative copy of saved content. Recovery is scoped to the requested board.
 Copy board as project... intentionally copies only the current live board, useful
 even when its original save destination is broken; copy the project folder to
 duplicate the entire project. There is no automatic board/folder deletion.
@@ -101,8 +103,11 @@ Before saving, Mura checks whether the active board or manifest changed external
 If so it stops instead of overwriting the change. Close Mura before switching Git
 branches, editing managed media or opening the same project in another instance.
 There is no cross-process transaction lock, filesystem watcher or collaborative
-merge support in this slice. Original assets are hash-checked when opened; ordinary
-autosave does not rehash every unchanged asset on every note edit.
+merge support in this slice. Original assets are hash-checked on the first load or
+after their file identity, size, or modification/change timestamps change. Warm
+switches reuse verified bytes only after those file checks; explicit project open
+clears the native image cache. Ordinary autosave does not rehash every unchanged
+asset on every note edit. See [tab-cache limits](workbench.md#tab-cache).
 
 Old IndexedDB snapshots are only read. **Open old snapshot** followed by **Save
 project as...** explicitly copies one to the new format without deleting or

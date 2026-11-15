@@ -20,6 +20,8 @@ export interface ProjectDocument {
   project: ProjectManifest
   boardId: string
   snapshot: BoardSnapshot
+  // Exact asset versions allow tab switches to omit files already held by the renderer.
+  assetVersions?: Record<string, string>
   warning?: string
 }
 export type ProjectChange =

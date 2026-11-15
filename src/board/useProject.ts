@@ -3,10 +3,13 @@ import type { ExcalidrawProps } from '@excalidraw/excalidraw/types'
 import type { BoardSnapshot, ProjectChange, ProjectDocument } from '../shared/project'
 import { snapshotStore, type Snapshot } from './snapshot'
 import { SaveCoordinator } from './saveCoordinator'
+import { SceneCache } from './sceneCache'
 
 const empty: Snapshot = { elements: [], files: {}, appState: { theme: 'dark', viewBackgroundColor: '#ffffff' } }
 export function useProject(isImporting: () => boolean) {
   const [initial, setInitial] = useState<Snapshot | null>(null), [mount, setMount] = useState(0)
+  const [revision, setRevision] = useState(0), activeRevision = useRef(0)
+  const cache = useRef(new SceneCache())
   const [project, setProject] = useState<ProjectDocument | null>(null), [busy, setBusy] = useState(true)
   const [message, setMessage] = useState('Opening workspace...'), [error, setError] = useState('')
   const latest = useRef(empty), current = useRef<ProjectDocument | null>(null)
@@ -40,7 +43,13 @@ export function useProject(isImporting: () => boolean) {
     return { elements: structuredClone(value.elements), appState: structuredClone(value.appState),
       files: Object.fromEntries(Object.entries(value.files).filter(([id]) => ids.has(id as never))) }
   }
-  function adopt(document: ProjectDocument | null, snapshot: Snapshot, status: string, restoreTabs = false) {
+  function adopt(document: ProjectDocument | null, snapshot: Snapshot, status: string, restoreTabs = false, allowReuse = false) {
+    if (!allowReuse || !visible.current) cache.current.clear()
+    let reuseEditor = false
+    if (document) {
+      const prepared = cache.current.prepare({ ...document, snapshot: snapshot as unknown as BoardSnapshot }, latest.current as unknown as BoardSnapshot)
+      document = prepared.document; snapshot = document.snapshot as unknown as Snapshot; reuseEditor = prepared.reuseEditor
+    }
     const remembered = document && current.current?.root !== document.root ? restoredTabs(document) : { ids: tabs.current, warning: '' }
     const ids = document ? restoreTabs && remembered.ids.length === 0 ? [] : [...new Set([...remembered.ids, document.boardId])] : []
     visible.current = !document || ids.length > 0
@@ -51,7 +60,9 @@ export function useProject(isImporting: () => boolean) {
       await window.desktop.saveProject(document.token, { ...value, files } as unknown as BoardSnapshot)
       knownFiles.current = value.files
     }, (status, failure) => { setMessage(status); setError(failure || '') }) : null
-    setProject(document); setInitial(visible.current ? snapshot : null); setClosed(!visible.current); setMount(n => n + 1)
+    setRevision(++activeRevision.current)
+    setProject(document); setInitial(visible.current ? snapshot : null); setClosed(!visible.current)
+    if (!reuseEditor) setMount(n => n + 1)
     setMessage(visible.current ? status : 'All boards saved'); setError(document?.warning || remembered.warning)
     rememberTabs(document, ids)
   }
@@ -72,8 +83,9 @@ export function useProject(isImporting: () => boolean) {
     const unsubscribe = window.desktop.onCloseRequested(() => { void close() })
     return () => { alive = false; unsubscribe(); queue.current?.dispose() }
   }, [])
-  const changed: NonNullable<ExcalidrawProps['onChange']> = (elements, state, files) => {
-    if (!visible.current) return
+  const isCurrent = (revision: number) => visible.current && revision === activeRevision.current
+  function changed(revision: number, ...[elements, state, files]: Parameters<NonNullable<ExcalidrawProps['onChange']>>) {
+    if (!isCurrent(revision)) return
     const live = elements.filter(e => !e.isDeleted)
     latest.current = { elements: live, files, appState: { scrollX: state.scrollX, scrollY: state.scrollY, zoom: state.zoom,
       theme: state.theme, viewBackgroundColor: state.viewBackgroundColor } }
@@ -129,8 +141,8 @@ export function useProject(isImporting: () => boolean) {
     await operation(async () => {
       if (!current.current) return
       await queue.current!.flush()
-      const document = await window.desktop.switchBoard(current.current.token, id)
-      adopt(document, document.snapshot as unknown as Snapshot, 'Board opened')
+      const document = await window.desktop.switchBoard(current.current.token, id, cache.current.knownAssets(latest.current.files))
+      adopt(document, document.snapshot as unknown as Snapshot, 'Board opened', false, true)
     })
   }
   async function editProject(change: ProjectChange) {
@@ -138,7 +150,7 @@ export function useProject(isImporting: () => boolean) {
       if (!current.current) throw new Error('Save this board to a project folder first.')
       await queue.current!.flush()
       const document = await window.desktop.editProject(current.current.token, change)
-      if (document.boardId !== current.current.boardId) adopt(document, document.snapshot as unknown as Snapshot, 'Board created')
+      if (document.boardId !== current.current.boardId) adopt(document, document.snapshot as unknown as Snapshot, 'Board created', false, true)
       else { current.current = document; setProject(document); setMessage('Saved') }
     })
   }
@@ -165,6 +177,7 @@ export function useProject(isImporting: () => boolean) {
         if (!ids.includes(document.boardId)) { rememberTabs(document, remaining); return }
       }
       visible.current = false; setInitial(null); setClosed(true)
+      cache.current.clear()
       setMessage(document ? 'All boards saved' : 'No board open')
       rememberTabs(document, [])
     })
@@ -193,6 +206,6 @@ export function useProject(isImporting: () => boolean) {
     window.addEventListener('keydown', shortcut, true)
     return () => window.removeEventListener('keydown', shortcut, true)
   })
-  return { initial, mount, project, busy, closed, openBoards, closeBoards, message, error, setMessage, setError, changed, read, save, saveAs, open, openOld, switchBoard, editProject,
+  return { initial, mount, revision, isCurrent, project, busy, closed, openBoards, closeBoards, message, error, setMessage, setError, changed, read, save, saveAs, open, openOld, switchBoard, editProject,
     startBlank: () => adopt(null, empty, 'Choose a project folder to enable autosave') }
 }

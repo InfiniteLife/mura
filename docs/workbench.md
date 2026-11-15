@@ -20,8 +20,8 @@ version-1 project format remain intact. No user-data migration is performed.
   not deletion: reopen boards from the left sidebar. Closing the last tab leaves
   a No board open view, with no editor mounted. Open tabs are remembered locally
   per project folder, including when all tabs are closed.
-- Switching saves first, then loads one editor with
-  that board's original assets and local camera. Failed loads leave the current
+- Switching saves first, then replaces the scene in one editor, reusing recent
+  original images and restoring the board's local camera. Failed loads leave the current
   editor intact. Project autosave is always enabled; a changed unsaved draft asks
   for a project folder when its tab closes, and canceling keeps it open.
 - Add note inserts a standard Excalidraw rectangle with bound editable text.
@@ -50,6 +50,27 @@ Tabs list open boards, not resident editor instances. Board undo history does
 not span switches. Native SDK drawing tools remain available rather than being
 replaced by an incomplete custom editing layer.
 
+### Tab Cache
+
+Recent switches reuse Excalidraw through public reset/update/add-files APIs.
+Reset clears undo and selection; revision checks prevent
+old or intermediate scene callbacks from reaching the newly selected board's save.
+The small `0005-scene-reset-isolation.patch` also cancels stale asynchronous SDK
+action results, clipboard work and fileless drops, and stops the old camera animation.
+The editor retains images for up to three visited boards, within a 256 MiB estimate
+for encoded strings plus decoded CPU/GPU copies. On the next switch, exceeding
+either limit remounts the editor with only the destination board. A single active
+board can exceed the estimate; these are retention budgets, not process RAM caps.
+Unknown source dimensions, changed contents under a reused image ID, explicit
+project open, and closing the active tab also take the fresh-editor path.
+
+The native process separately keeps a 192 MiB / 512-entry LRU of verified encoded
+originals. Each switch rereads board JSON and checks original file identity, size,
+and modification/change timestamps. Changed originals are read and hash-checked;
+missing or damaged originals fail normally. Exact known image versions are omitted
+from the IPC response and supplied from the renderer cache. There are no hidden
+editors, disk-format changes, background file watchers, or deferred pending saves.
+
 Failed organization edits display their error inside the form and retain the entered
 name/location for retry. Existing saved content is unchanged.
 
@@ -63,7 +84,10 @@ but does not remove or replace an existing board. No automatic cleanup hides thi
 
 The built `check:workbench` flow uses temporary projects/profiles and generated
 images. It checks real note editing and autosave, folder/board creation, tab
-switching, camera restoration, selected image dimensions, Details toggle,
+switching, camera restoration, editor reuse, cross-board undo/selection isolation,
+unchanged original bytes, inactive-asset save isolation, reused file-ID invalidation,
+delayed clipboard completion and camera-animation isolation,
+selected image dimensions, Details toggle,
 restart, pending-content flush before switching, failed-load preservation, nested
 folder moves, compact-window controls, and pixel-level dots versus lines. Existing image fidelity and saving
 checks remain required. Screenshots are local under `output/playwright/workbench`.
@@ -79,3 +103,19 @@ The subsequent organization slice adds real right-click/keyboard menus, F2 renam
 board/folder drag/drop to folders/root, cycle prevention, and failed-form retention
 to the workbench check. Local Windows shortcuts rebuild changed source on launch;
 an already open window is focused rather than restarted. See the README for setup.
+
+The caching slice passed 46 unit tests, 15 workbench, 4 tab, 10 board and 9 project
+checks, plus type checking and the default build. Its delayed menu-paste regression
+failed before the reset-isolation patch and passed afterward. The five-patch SDK
+was rebuilt from the pinned upstream source rather than editing generated output.
+
+The bounded tab-switch check uses eight unique original PNGs, four per board,
+at 1024x1536, 1254x1254, or 1122x1402. Run with
+`node scripts/measure-tab-switch.cjs <png-folder> <label>` after a default build.
+It copies fixtures into temporary folders and writes local results to
+`output/tab-switch/<label>.json`; it does not modify the source images.
+On this workstation (2026-11-15), five return switches fell from 108-116 ms
+(112 ms median) to 31-42 ms (36 ms median), with zero new image-load assignments
+on those cached returns. First visits were 446 ms before and 484 ms after.
+The boundary is tab click through matching scene, loaded HTML image elements,
+and two animation frames, not measured GPU presentation, FPS, or a large-board guarantee.
