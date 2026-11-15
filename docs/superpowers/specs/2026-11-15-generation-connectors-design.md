@@ -1,6 +1,8 @@
 # Mura Generation Connectors
 
-Status: proposed for user review. Implementation is not yet approved by this document.
+Status: proceed. On 2026-11-15 the user delegated review and execution while away
+from the computer: keep working and adjust later. Implement this first slice,
+preserving the explicitly stated data and installation boundaries.
 
 ## Outcome
 
