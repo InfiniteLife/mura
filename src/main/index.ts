@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isAllowedNavigation } from './windowPolicy'
+import { registerProjectIpc } from './projectIpc'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const legacy = process.env.MURA_LEGACY_BOARD === '1'
@@ -50,14 +51,15 @@ if (!app.requestSingleInstanceLock()) {
     })
     window.webContents.on('will-attach-webview', event => event.preventDefault())
 
-    ipcMain.handle('mura:get-version', event => {
+    const assertTrusted = (event: Electron.IpcMainInvokeEvent) => {
       if (!window || event.sender !== window.webContents ||
           event.senderFrame !== window.webContents.mainFrame ||
           !isAllowedNavigation(event.senderFrame.url, appUrl)) {
         throw new Error('Untrusted desktop request')
       }
-      return app.getVersion()
-    })
+    }
+    ipcMain.handle('mura:get-version', event => { assertTrusted(event); return app.getVersion() })
+    if (!legacy) registerProjectIpc(window, app.getPath('userData'), assertTrusted)
     await window.loadURL(appUrl)
   }).catch(error => {
     console.error('Mura startup failed', error)

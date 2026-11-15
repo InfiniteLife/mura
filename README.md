@@ -30,17 +30,29 @@ Source preparation downloads the exact upstream commit and builds it locally.
 Run it again after dependency or patch updates; stale/missing builds fail clearly.
 See [maintaining Excalidraw](vendor/excalidraw/README.md) for updating upstream.
 
-**Save explicitly using "Save development snapshot" before closing.** This is
-disposable development storage, not autosave, a portable project, or a backup.
-It lives in `%APPDATA%\Mura-Excalidraw-Development`. Development-server and built
-app snapshots are separate because their page origins differ. Do not clear a
-profile to troubleshoot a board. Durable saving/recovery is still a design task.
+**Use "Save project as..." and choose an empty folder** to start a project from
+the current board. Originals are copied into `assets/`; board data is readable
+JSON. Autosave starts after choosing a folder, and Ctrl+S saves immediately.
+Use Open project to reopen a project folder; normal startup restores the last one.
+This first saving slice edits one board per project. The folder-tree UI and
+multi-board management are next, not implemented yet.
+
+Normal close saves pending edits. Failed saves keep the window open unless you
+explicitly discard changes. Recovery retains the previous saved board version,
+not a full backup history. See [project saving](docs/project-saving.md) for the
+format, Git behavior, recovery and current limitations.
+
+Old development snapshots remain untouched in `%APPDATA%\Mura-Excalidraw-Development`.
+Open old snapshot reads the snapshot for the current page origin; Save project as...
+creates a separate project from it. Dev-server and built-app old snapshots have
+different origins, but new project folders work in both. Do not clear a profile
+to troubleshoot a board.
 
 The old tldraw app remains available with `npm run dev:legacy` / `npm run build:legacy`,
 using its unchanged `%APPDATA%\Mura-Development` profile. The [Excalidraw trial](experiments/excalidraw/README.md)
 also remains separate on port 3002. Neither existing data set is migrated or replaced.
 
-Checks: `npm test`, `npm run build`, then `npm run check:board`.
+Checks: `npm test`, `npm run build`, `npm run check:board`, and `npm run check:project`.
 The board check opens the built app with temporary profiles and generated images;
 it replaces clipboard contents. No installer is provided yet.
 

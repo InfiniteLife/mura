@@ -134,16 +134,18 @@ async function run() {
   assert.equal(new Set(diagram.ids).size, diagram.count)
   passed('Updated diagram and math dependencies execute in the built app', diagram)
 
-  await page.getByRole('button', { name: 'Save development snapshot', exact: true }).click()
-  await page.getByRole('status').filter({ hasText: 'Snapshot saved' }).waitFor()
+  const projectRoot = await mkdtemp(join(tmpdir(), 'mura-board-project-'))
+  await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, projectRoot)
+  await page.getByRole('button', { name: 'Save project as...', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor()
   const saved = await state()
   await app.close(); app = null; await launch(profile)
-  await page.getByRole('status').filter({ hasText: 'Snapshot loaded' }).waitFor()
+  await page.getByRole('status').filter({ hasText: 'Project opened' }).waitFor()
   const reopened = await state()
-  const normalize = elements => elements.map(e => ({ ...e, boundElements: e.boundElements || [] }))
+  const normalize = elements => JSON.parse(JSON.stringify(elements.map(e => ({ ...e, boundElements: e.boundElements || [] }))))
   assert.deepEqual(normalize(reopened.elements), normalize(saved.elements)); assert.deepEqual(reopened.files, saved.files)
   assert.deepEqual(reopened.appState, saved.appState)
-  passed('Existing explicit development snapshot survives a built-app restart')
+  passed('Project scene, copied originals and local camera survive a built-app restart')
 
   await page.evaluate(() => {
     const api = window.trial.api, e = api.getSceneElements().find(e => e.customData?.sourceWidth === 6000)
@@ -166,6 +168,6 @@ run().catch(async error => {
   report.failure = error.stack; console.error(error); process.exitCode = 1
   if (page && !page.isClosed()) await page.screenshot({ path: join(output, 'failure.png') }).catch(() => {})
 }).finally(async () => {
-  if (app) await app.close()
+  if (app) await app.evaluate(({ app }) => app.exit())
   await writeFile(join(output, 'result.json'), JSON.stringify(report, null, 2))
 })

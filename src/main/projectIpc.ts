@@ -1,0 +1,98 @@
+import { dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { join } from 'node:path'
+import type { BoardSnapshot } from '../shared/project'
+import { atomicWrite, createProject, hasRecovery, openProject, optionalText, recoverProject, type ProjectSession } from './projectStore'
+
+export function registerProjectIpc(window: BrowserWindow, userData: string, assertTrusted: (event: IpcMainInvokeEvent) => void) {
+  let session: ProjectSession | null = null, closing = false, mayClose = false, choosing = false
+  let closeHandlerReady = false, responsive = true, nativeClosing = false
+  const local = join(userData, 'project-views'), recent = join(userData, 'last-project.json')
+  const handle = (name: string, action: (...args: any[]) => unknown) => ipcMain.handle(`mura:${name}`, (event, ...args) => {
+    assertTrusted(event); return action(...args)
+  })
+  const activate = async (next: ProjectSession) => {
+    await atomicWrite(recent, JSON.stringify({ root: next.root }, null, 2) + '\n')
+    session = next; return next.document()
+  }
+  const load = async (root: string) => {
+    try { return await openProject(root, local) } catch (error) {
+      if (!await hasRecovery(root)) throw error
+      const choice = await dialog.showMessageBox(window, { type: 'warning', title: 'Project could not be opened',
+        message: 'Restore the previous saved board?', detail: `${String(error)}\n\n${root}\n\nThe damaged file will be kept. The previous saved version may not contain your latest edits.`,
+        buttons: ['Cancel', 'Restore previous version'], defaultId: 0, cancelId: 0 })
+      if (choice.response !== 1) throw error
+      return recoverProject(root, local)
+    }
+  }
+  const choose = async (create: boolean, snapshot?: BoardSnapshot) => {
+    if (choosing) throw new Error('A project dialog is already open')
+    choosing = true
+    try {
+      const choice = await dialog.showOpenDialog(window, { title: create ? 'Save as a new project: choose an empty folder' : 'Open Mura project folder',
+        properties: create ? ['openDirectory', 'createDirectory'] : ['openDirectory'] })
+      if (choice.canceled || !choice.filePaths[0]) return null
+      const next = create ? await createProject(choice.filePaths[0], local, snapshot!) : await load(choice.filePaths[0])
+      return await activate(next)
+    } finally { choosing = false }
+  }
+  handle('restore-project', async () => {
+    const text = await optionalText(recent)
+    if (text === null) return null
+    const saved = JSON.parse(text)
+    if (typeof saved.root !== 'string') throw new Error('Last-project settings are unreadable. Open a project folder explicitly.')
+    return activate(await load(saved.root))
+  })
+  handle('create-project', (snapshot: BoardSnapshot) => choose(true, snapshot))
+  handle('open-project', () => choose(false))
+  handle('save-project', (token: string, snapshot: BoardSnapshot) => {
+    if (!session || session.token !== token) throw new Error('This board is no longer the active project')
+    return session.save(snapshot)
+  })
+  handle('confirm-discard', async (reason: string) => {
+    if (!['unsaved', 'save-failed'].includes(reason)) throw new Error('Invalid close reason')
+    const choice = await dialog.showMessageBox(window, { type: 'warning', title: 'Unsaved changes',
+      message: reason === 'save-failed' ? 'Saving failed. Discard unsaved changes?' : 'This board has not been saved to a project. Discard unsaved changes?',
+      detail: 'Choose Keep open to save a project copy or resolve the error. Existing saved files will not be deleted.',
+      buttons: ['Keep open', 'Discard unsaved changes'], defaultId: 0, cancelId: 0 })
+    return choice.response === 1
+  })
+  async function closeWithoutEditor() {
+    nativeClosing = true
+    try {
+      const choice = await dialog.showMessageBox(window, { type: 'warning', title: 'Editor unavailable',
+        message: 'The editor cannot confirm that your latest changes are saved. Close anyway?',
+        detail: 'Changes not yet sent to the save process may be lost. Existing saved files will be kept.',
+        buttons: ['Keep open', 'Close anyway'], defaultId: 0, cancelId: 0 })
+      if (choice.response === 1) {
+        await session?.settle()
+        mayClose = true; window.close()
+      }
+    } catch (error) { console.error('Could not confirm closing Mura; window kept open:', error) }
+    finally { nativeClosing = false }
+  }
+  function requestClose() {
+    if (closing || nativeClosing) return
+    if (closeHandlerReady && responsive) { closing = true; window.webContents.send('mura:close-requested') }
+    else void closeWithoutEditor()
+  }
+  function unavailable() {
+    closeHandlerReady = false
+    if (closing) { closing = false; requestClose() }
+  }
+  handle('close-handler-ready', (ready: boolean) => {
+    if (typeof ready !== 'boolean') throw new Error('Invalid close handler state')
+    if (ready) closeHandlerReady = true
+    else unavailable()
+  })
+  window.webContents.on('render-process-gone', unavailable)
+  window.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => { if (mainFrame && !inPlace) unavailable() })
+  window.on('unresponsive', () => { responsive = false; if (closing) { closing = false; requestClose() } })
+  window.on('responsive', () => { responsive = true })
+  window.on('close', event => { if (!mayClose) { event.preventDefault(); requestClose() } })
+  handle('finish-close', (close: boolean) => {
+    if (typeof close !== 'boolean') throw new Error('Invalid close response')
+    if (!closing || nativeClosing) return
+    closing = false
+    if (close) { mayClose = true; window.close() }
+  })
+}

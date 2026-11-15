@@ -34,13 +34,12 @@ The main entry now uses the source-built editor. Upstream updates have a separat
 three-way patch check and documented acceptance workflow; conflicts stop visibly.
 Image, clipboard, navigation, local-font and explicit snapshot restart checks
 pass in the built app. See [verification](research/2026-11-15-excalidraw-source-integration.md).
-This completes the integration slice, not M1: the next decision is dependable
-save/close/reopen behavior and media ownership, not another engine rewrite.
+The subsequent [project-saving slice](project-saving.md) implements the approved
+folder/JSON format, copied originals, autosave/Ctrl+S, normal-close flush and
+previous-version recovery. This is a development foundation, not a release.
 
-Saving is a separate design decision: do not promote the experiment's explicit
-IndexedDB snapshot to production autosave or carry over tldraw persistence
-assumptions. Agree on storage ownership, recovery, and migration before changing
-those behaviors. M1 is not complete until the save/reopen requirement below works.
+The disposable IndexedDB snapshot is retained read-only; conversion to a project
+is explicit. Future format migrations still require discussion.
 
 Done when a user can launch the desktop app, drop an image, add a note, resize and
 zoom, close normally, and reopen the same board without depending on the browser demo.
@@ -52,10 +51,10 @@ Make the board suitable for real reference work: explicit project open/save,
 portable media ownership, clear save/error feedback, and image copy/paste with
 external applications. Preserve editor-to-editor clipboard data as well as image output.
 
-Recommended storage direction for review: a project folder containing versioned
-board metadata and copied original assets. This survives moving/deleting the source
-image and is easier to inspect than a custom archive. It is not yet an approved format.
-Decide copy-versus-link behavior and close/save failure handling before writing this subsystem.
+Approved and implemented initial storage: versioned board JSON and copied original
+assets in a project folder. Normal close flushes saves; failure requires explicit
+discard. External-application clipboard acceptance beyond the OS clipboard check
+and broader recovery guarantees remain open.
 
 Done when a saved project reopens with its media after its original source images
 have moved, and image copying works with another ordinary desktop application.
@@ -64,6 +63,9 @@ No silent data loss on an unreadable project or failed write.
 ## M3: Multiple Boards And Tabs
 
 Create, name, reopen, and switch between boards through application tabs.
+Organize boards in folders using the chosen left sidebar. Add the agreed notes,
+dotted-grid presentation and bottom-toggle details panel without replacing the
+save format or losing the upstream-update path.
 Unload inactive editors rather than keep every board's media alive. Restore each
 board's camera position. Add snapping/alignment conveniences that are actually useful.
 

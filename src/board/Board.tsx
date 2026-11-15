@@ -3,23 +3,21 @@ import { Excalidraw, CaptureUpdateAction, restoreElements, exportToBlob } from '
 import type { ExcalidrawImperativeAPI, ExcalidrawProps } from '@excalidraw/excalidraw/types'
 import { importImages } from './importImages'
 import { attachWheelZoom } from './wheelZoom'
-import { snapshotStore, type Snapshot } from './snapshot'
+import type { Snapshot } from './snapshot'
+import { useProject } from './useProject'
 
 declare const __MURA_EXCALIDRAW_REVISION__: string
 declare global {
   interface Window { trial?: { api: ExcalidrawImperativeAPI; read: () => Snapshot; restoreElements: typeof restoreElements; exportToBlob: typeof exportToBlob; revision: string } }
 }
 const options: ExcalidrawProps['UIOptions'] = { tools: { image: false }, canvasActions: { loadScene: false, saveToActiveFile: false, export: false } }
-const defaults: Snapshot = { elements: [], files: {}, appState: { theme: 'dark', viewBackgroundColor: '#ffffff' } }
 
 export function Board() {
-  const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null), [initial, setInitial] = useState<Snapshot | null>(null)
-  const [message, setMessage] = useState('Loading development snapshot...'), [error, setError] = useState('')
+  const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null)
   const [count, setCount] = useState(0), [gridMode, setGridMode] = useState('off'), [gridSize, setGridSize] = useState(20)
   const input = useRef<HTMLInputElement>(null), container = useRef<HTMLElement>(null), importing = useRef(false)
-  useEffect(() => {
-    snapshotStore().then(data => { setInitial(data || defaults); setMessage(data ? 'Snapshot loaded' : 'No saved snapshot') }).catch(e => setError(String(e)))
-  }, [])
+  const workspace = useProject(() => importing.current)
+  const { initial, message, error, setMessage, setError } = workspace
   const read = (): Snapshot => {
     const { scrollX, scrollY, zoom, theme, viewBackgroundColor } = api!.getAppState()
     return { elements: api!.getSceneElements(), files: api!.getFiles(), appState: { scrollX, scrollY, zoom, theme, viewBackgroundColor } }
@@ -46,7 +44,7 @@ export function Board() {
   async function addImages(files: File[], point?: { clientX: number; clientY: number }) {
     if (importing.current) throw new Error('Wait for the current image import to finish.')
     importing.current = true; setMessage('Importing originals...')
-    try { await importImages(api!, files, point); setMessage('Import complete; snapshot not saved') }
+    try { await importImages(api!, files, point) }
     finally { importing.current = false }
   }
   async function copyOriginal() {
@@ -59,40 +57,45 @@ export function Board() {
     setMessage('Original PNG copied at source resolution')
   }
   return <div className="workspace" data-engine="excalidraw">
-    <header><h1>Mura</h1><span className="subtitle">Reference board</span>
-      <button disabled={!api} onClick={() => input.current!.click()}>Import originals</button>
+    <header><h1>Mura</h1><span className="subtitle" title={workspace.project?.root}>{workspace.project?.project.name || 'Unsaved board'}</span>
+      <button disabled={workspace.busy} onClick={() => void workspace.open()}>Open project</button>
+      <button disabled={workspace.busy} onClick={() => void workspace.openOld()}>Open old snapshot</button>
+      <button disabled={!api || workspace.busy} onClick={() => void workspace.saveAs()}>Save project as...</button>
+      <button disabled={!api || workspace.busy} onClick={() => void workspace.save()}>Save</button>
+      <button disabled={!api || workspace.busy} onClick={() => input.current!.click()}>Import originals</button>
       <input ref={input} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" onChange={event => {
         const files = Array.from(event.target.files || []); event.target.value = ''; void run(() => addImages(files))
       }} />
-      <button disabled={!api} onClick={() => void run(copyOriginal)}>Copy original PNG</button>
-      <button disabled={!api} onClick={() => void run(async () => {
-        if (importing.current) throw new Error('Wait for the image import to finish before saving.')
-        await snapshotStore(read()); setMessage('Snapshot saved')
-      })}>Save development snapshot</button>
+      <button disabled={!api || workspace.busy} onClick={() => void run(copyOriginal)}>Copy original PNG</button>
     </header>
     <div className="notice"><span role="status">{message}</span> | {count} elements
       <label> | Grid <select aria-label="Grid mode" value={gridMode} onChange={event => setGridMode(event.target.value)}>
         <option value="off">Off</option><option value="fixed">Fixed 20 units</option><option value="adaptive">Adaptive</option>
       </select> <span data-testid="grid-size">{gridSize} units</span></label>
-      <span className="storage">Development snapshot only. Save explicitly; not a backup.</span>
+      <span className="storage">{workspace.project ? 'Autosave enabled | Ctrl+S to save now' : 'No project folder selected | Autosave off'}</span>
     </div>
     {error && <div role="alert" className="error">{error}</div>}
+    {!initial && !workspace.busy && <button onClick={workspace.startBlank}>Start a blank unsaved board</button>}
     <main ref={container} onDragOver={event => event.preventDefault()} onDropCapture={event => {
       if (!api || !event.dataTransfer.files.length) return
       event.preventDefault(); event.stopPropagation()
+      if (workspace.busy) return
       void run(() => addImages(Array.from(event.dataTransfer.files), { clientX: event.clientX, clientY: event.clientY }))
     }} onPasteCapture={event => {
       if (!api || !event.clipboardData.files.length) return
-      event.preventDefault(); event.stopPropagation(); void run(() => addImages(Array.from(event.clipboardData.files)))
+      event.preventDefault(); event.stopPropagation()
+      if (!workspace.busy) void run(() => addImages(Array.from(event.clipboardData.files)))
     }}>
-      {initial && <Excalidraw excalidrawAPI={setApi} initialData={initial} UIOptions={options} autoFocus
+      {initial && <Excalidraw key={workspace.mount} excalidrawAPI={setApi} initialData={initial} UIOptions={options} autoFocus
+        viewModeEnabled={workspace.busy}
         onPaste={async (_data, event) => {
           // Context-menu paste calls the SDK directly, without a DOM paste event.
           const files = Array.from(event?.clipboardData?.files || [])
           if (!files.length) return true
+          if (workspace.busy) return false
           await run(() => addImages(files)); return false
         }}
-        onChange={elements => setCount(elements.filter(e => !e.isDeleted).length)} validateEmbeddable={() => false} />}
+        onChange={(elements, state, files) => { setCount(elements.filter(e => !e.isDeleted).length); workspace.changed(elements, state, files) }} validateEmbeddable={() => false} />}
     </main>
   </div>
 }

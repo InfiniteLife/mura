@@ -13,6 +13,9 @@ Only the first development slice is planned in detail. Revisit priorities as the
 - **Decided 2026-11-15:** Continue with Excalidraw as Mura's board foundation, retaining the Electron/React application and a narrow maintained renderer patch for image quality. The user accepted this direction after the trial and scaling check. The initial tldraw implementation is on hold; production integration is not complete.
 - Windows is the initial development target. Other desktop platforms are not yet commitments.
 - **Required:** Integrate future upstream Excalidraw changes. Keep the source pin and Mura patches separate; review conflicts and recheck behavior before accepting updates.
+- **Decided 2026-11-15:** Project folders with Git-readable JSON, separate copied
+  originals, stable identities, local-only view settings, autosave/Ctrl+S and recovery.
+  See [project saving](project-saving.md); the first implementation edits one board.
 - Separate application and repository from Lithweave/Unreal.
 
 ## Core Experience
@@ -100,7 +103,8 @@ design requirements, not implemented features or approval of a storage format.
 ## Still Open
 
 - Visual identity.
-- Portable storage format and whether external files are copied, linked, or both.
+- Future storage migrations, external-file linking, and richer project management;
+  the initial save format copies originals into a project folder.
 - Cloud provider, account model, synchronization/conflict behavior, and collaboration scope.
 - Exact 3D formats, embedded prototyping tools, and image-generation providers.
 - The license for our own application code and dependency/license review before distribution.

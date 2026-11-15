@@ -1,0 +1,125 @@
+import { useEffect, useRef, useState } from 'react'
+import type { ExcalidrawProps } from '@excalidraw/excalidraw/types'
+import type { BoardSnapshot, ProjectDocument } from '../shared/project'
+import { snapshotStore, type Snapshot } from './snapshot'
+import { SaveCoordinator } from './saveCoordinator'
+
+const empty: Snapshot = { elements: [], files: {}, appState: { theme: 'dark', viewBackgroundColor: '#ffffff' } }
+export function useProject(isImporting: () => boolean) {
+  const [initial, setInitial] = useState<Snapshot | null>(null), [mount, setMount] = useState(0)
+  const [project, setProject] = useState<ProjectDocument | null>(null), [busy, setBusy] = useState(true)
+  const [message, setMessage] = useState('Opening workspace...'), [error, setError] = useState('')
+  const latest = useRef(empty), current = useRef<ProjectDocument | null>(null)
+  const queue = useRef<SaveCoordinator<Snapshot> | null>(null), draftDirty = useRef(false)
+  const keys = useRef<{ content: string; view: string } | null>(null), working = useRef(true)
+  const knownFiles = useRef<Snapshot['files']>({})
+
+  function read(): Snapshot {
+    const value = latest.current
+    const ids = new Set(value.elements.filter(e => e.type === 'image').map(e => e.fileId))
+    return { elements: structuredClone(value.elements), appState: structuredClone(value.appState),
+      files: Object.fromEntries(Object.entries(value.files).filter(([id]) => ids.has(id as never))) }
+  }
+  function adopt(document: ProjectDocument | null, snapshot: Snapshot, status: string) {
+    queue.current?.dispose(); current.current = document; knownFiles.current = snapshot.files
+    latest.current = snapshot; keys.current = null; draftDirty.current = false
+    queue.current = document ? new SaveCoordinator(read, async value => {
+      const files = Object.fromEntries(Object.entries(value.files).filter(([id, file]) => knownFiles.current[id]?.dataURL !== file.dataURL))
+      await window.desktop.saveProject(document.token, { ...value, files } as unknown as BoardSnapshot)
+      knownFiles.current = value.files
+    }, (status, failure) => { setMessage(status); setError(failure || '') }) : null
+    setProject(document); setInitial(snapshot); setMount(n => n + 1); setMessage(status); setError(document?.warning || '')
+  }
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      try {
+        const document = await window.desktop.restoreProject()
+        if (!alive) return
+        if (document) adopt(document, document.snapshot as unknown as Snapshot, 'Project opened')
+        else {
+          const snapshot = await snapshotStore()
+          if (alive) adopt(null, snapshot || empty, snapshot ? 'Development snapshot loaded; save as a project to enable autosave' : 'Choose a project folder to enable autosave')
+        }
+      } catch (e) { if (alive) { setError(String(e)); setMessage('Could not open workspace; saved files were not replaced') } }
+      finally { if (alive) { working.current = false; setBusy(false) } }
+    })()
+    const unsubscribe = window.desktop.onCloseRequested(() => { void close() })
+    return () => { alive = false; unsubscribe(); queue.current?.dispose() }
+  }, [])
+  const changed: NonNullable<ExcalidrawProps['onChange']> = (elements, state, files) => {
+    const live = elements.filter(e => !e.isDeleted)
+    latest.current = { elements: live, files, appState: { scrollX: state.scrollX, scrollY: state.scrollY, zoom: state.zoom,
+      theme: state.theme, viewBackgroundColor: state.viewBackgroundColor } }
+    // Revision keys avoid serializing original image strings on pointer movement.
+    const content = JSON.stringify([live.map(e => [e.id, e.version, e.versionNonce]), state.viewBackgroundColor])
+    const view = JSON.stringify([state.scrollX, state.scrollY, state.zoom.value, state.theme])
+    const previous = keys.current; keys.current = { content, view }
+    if (!previous || (previous.content === content && previous.view === view)) return
+    if (current.current) queue.current!.changed()
+    else if (previous.content !== content) { draftDirty.current = true; setMessage('Unsaved board; choose Save project as...') }
+  }
+  async function operation(action: () => Promise<void>) {
+    if (working.current || isImporting()) { setError('Wait for the current operation to finish.'); return }
+    working.current = true; setBusy(true); setError('')
+    try { await action() } catch (e) { setError(String(e)) }
+    finally { working.current = false; setBusy(false) }
+  }
+  async function saveAs() {
+    await operation(async () => {
+      // Save-as must remain available when the original destination cannot be saved.
+      const old = queue.current; old?.dispose(); await old?.settle()
+      try {
+        const document = await window.desktop.createProject(read() as unknown as BoardSnapshot)
+        if (document) adopt(document, document.snapshot as unknown as Snapshot, 'Saved')
+      } finally { if (old && old === queue.current && old.dirty) old.changed() }
+    })
+  }
+  async function save() {
+    if (!current.current) return saveAs()
+    await operation(async () => { queue.current!.changed(); await queue.current!.flush() })
+  }
+  async function open() {
+    await operation(async () => {
+      if (current.current) await queue.current!.flush()
+      else if (draftDirty.current && !await window.desktop.confirmDiscard('unsaved')) return
+      const document = await window.desktop.openProject()
+      if (document) adopt(document, document.snapshot as unknown as Snapshot, 'Project opened')
+    })
+  }
+  async function openOld() {
+    await operation(async () => {
+      if (current.current) await queue.current!.flush()
+      else if (draftDirty.current && !await window.desktop.confirmDiscard('unsaved')) return
+      const snapshot = await snapshotStore()
+      if (!snapshot) throw new Error('No old development snapshot exists in this app profile and page origin.')
+      adopt(null, snapshot, 'Development snapshot loaded; save as a project to enable autosave')
+    })
+  }
+  async function close() {
+    if (working.current || isImporting()) {
+      setError('Wait for the current operation to finish before closing.'); await window.desktop.finishClose(false); return
+    }
+    working.current = true; setBusy(true)
+    let allow = false
+    try {
+      if (current.current) { await queue.current!.flush(); allow = true }
+      else allow = !draftDirty.current || await window.desktop.confirmDiscard('unsaved')
+    } catch (e) {
+      setError(String(e)); allow = await window.desktop.confirmDiscard('save-failed')
+    } finally {
+      working.current = false; setBusy(false); await window.desktop.finishClose(allow)
+    }
+  }
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.code === 'KeyS') {
+        event.preventDefault(); event.stopImmediatePropagation(); void (event.shiftKey ? saveAs() : save())
+      }
+    }
+    window.addEventListener('keydown', shortcut, true)
+    return () => window.removeEventListener('keydown', shortcut, true)
+  })
+  return { initial, mount, project, busy, message, error, setMessage, setError, changed, read, save, saveAs, open, openOld,
+    startBlank: () => adopt(null, empty, 'Choose a project folder to enable autosave') }
+}
