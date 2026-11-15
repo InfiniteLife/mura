@@ -7,6 +7,7 @@ const desktop: DesktopApi = {
   setCacheSettings: settings => ipcRenderer.invoke('mura:set-cache-settings', settings),
   getGenerationSettings: () => ipcRenderer.invoke('mura:get-generation-settings'),
   setGenerationSettings: settings => ipcRenderer.invoke('mura:set-generation-settings', settings),
+  startLocalComfy: () => ipcRenderer.invoke('mura:start-local-comfy'),
   startGeneration: (token, generatorId) => ipcRenderer.invoke('mura:start-generation', token, generatorId),
   listGenerations: token => ipcRenderer.invoke('mura:list-generations', token),
   cancelGeneration: (token, jobId) => ipcRenderer.invoke('mura:cancel-generation', token, jobId),

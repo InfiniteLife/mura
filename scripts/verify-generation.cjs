@@ -1,0 +1,186 @@
+const assert = require('node:assert/strict')
+const { _electron } = require('playwright')
+const { mkdtemp, mkdir, readFile, writeFile } = require('node:fs/promises')
+const { createServer } = require('node:http')
+const { once } = require('node:events')
+const { createHash } = require('node:crypto')
+const { tmpdir } = require('node:os')
+const { join } = require('node:path')
+const repo = join(__dirname, '..'), output = join(repo, 'output/playwright/generation')
+const live = process.argv.includes('--live-comfy') ? 'comfyui' : process.argv.includes('--live-codex') ? 'codex' : null
+const referenceArg = process.argv.indexOf('--reference')
+let png
+let app, page, server, submitted, upload
+async function fixture() {
+  const catalog = {
+    Text: { input: { required: { text: ['STRING', { multiline: true }], seed: ['INT', { min: 0, max: 1000 }] } } },
+    LoadImage: { input: { required: { image: [['reference.png'], { image_upload: true }] } } },
+    SaveImage: { input: { required: { images: ['IMAGE'], filename_prefix: ['STRING'] } }, output_node: true },
+  }
+  let started = 0
+  server = createServer(async (req, res) => {
+    const chunks = []; for await (const chunk of req) chunks.push(chunk)
+    const body = Buffer.concat(chunks), send = value => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(value)) }
+    if (req.url === '/object_info') send(catalog)
+    else if (req.url === '/upload/image') { upload = body; send({ name: 'uploaded.png', type: 'input', subfolder: '' }) }
+    else if (req.url === '/prompt') { submitted = JSON.parse(body); started = Date.now(); send({ prompt_id: 'fixture-one' }) }
+    else if (req.url === '/history/fixture-one') send(Date.now() - started < 3500 ? {} : { 'fixture-one': { status: { completed: true }, outputs: { save: { images: [{ filename: 'result.png', type: 'output' }] } } } })
+    else if (req.url.startsWith('/view?')) res.end(png)
+    else { res.statusCode = 404; res.end() }
+  })
+  server.listen(0, '127.0.0.1'); await once(server, 'listening')
+  return `http://127.0.0.1:${server.address().port}`
+}
+async function launch(profile) {
+  const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
+  app = await _electron.launch({ executablePath: require('electron'), args: [repo, `--user-data-dir=${profile}`, '--verify-board'], env })
+  page = await app.firstWindow(); page.setDefaultTimeout(10000)
+  page.on('pageerror', error => console.error('Renderer error:', error.message))
+  await page.waitForFunction(() => window.trial)
+}
+async function close() { const closed = app.waitForEvent('close'); await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close()); await closed; app = null }
+async function select(id) { await page.evaluate(id => window.trial.api.updateScene({ appState: { selectedElementIds: { [id]: true } } }), id) }
+async function connect(id) {
+  await select(id)
+  const source = page.getByRole('button', { name: 'Drag generation connection', exact: true }); await source.waitFor()
+  const from = await source.boundingBox(), to = await page.locator('.generation-node').boundingBox()
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2); await page.mouse.down()
+  await page.mouse.move(to.x + 15, to.y + to.height / 2, { steps: 8 }); await page.mouse.up()
+}
+async function waitForPaintedResult(jobId) {
+  // These fixtures generate colored art; the SDK's undecoded-image placeholder is gray.
+  await page.waitForFunction(id => {
+    const api = window.trial.api, state = api.getAppState(), element = api.getSceneElements().find(e => e.customData?.muraGenerationResult?.runId === id)
+    const canvas = document.querySelector('canvas.excalidraw__canvas.static')
+    if (!element || !canvas) return false
+    const scale = canvas.width / canvas.getBoundingClientRect().width, context = canvas.getContext('2d')
+    for (const x of [0.2, 0.5, 0.8]) for (const y of [0.2, 0.5, 0.8]) {
+      const color = context.getImageData((element.x + x * element.width + state.scrollX) * state.zoom.value * scale, (element.y + y * element.height + state.scrollY) * state.zoom.value * scale, 1, 1).data
+      if (Math.max(...color.slice(0, 3)) - Math.min(...color.slice(0, 3)) > 8) return true
+    }
+    return false
+  }, jobId)
+}
+async function run() {
+  await mkdir(output, { recursive: true })
+  const root = await mkdtemp(join(tmpdir(), 'mura-generation-ui-')), profile = join(root, 'profile'), project = join(root, 'Project')
+  await mkdir(project)
+  await launch(profile)
+  png = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 128
+    const context = canvas.getContext('2d'); context.fillStyle = '#b89252'; context.fillRect(0, 0, 128, 128)
+    return canvas.toDataURL('image/png').split(',')[1]
+  }), 'base64')
+  await app.evaluate(({ dialog }, root) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] }) }, project)
+  await page.getByRole('button', { name: 'Save project as...', exact: true }).click()
+  await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor()
+  await page.getByRole('button', { name: 'New board', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Second')
+  await page.getByRole('button', { name: 'Apply', exact: true }).click(); await page.getByRole('dialog').waitFor({ state: 'hidden' })
+  await page.getByRole('tab', { name: 'Main board', exact: true }).click()
+  await page.getByRole('button', { name: 'Add note', exact: true }).click()
+  const noteId = await page.evaluate(() => {
+    const api = window.trial.api, note = api.getSceneElements().find(e => e.customData?.muraNote)
+    api.updateScene({ elements: api.getSceneElements().map(e => e.type === 'text' && e.containerId === note.id ? { ...e, text: 'Paint this forest at sunset. Keep the stone arch and lantern.', originalText: 'Paint this forest at sunset. Keep the stone arch and lantern.', version: e.version + 1 } : e) })
+    return note.id
+  })
+  await page.getByRole('button', { name: 'Image generation', exact: true }).click()
+  await page.getByRole('region', { name: 'Generation settings' }).waitFor()
+  assert.equal(await page.getByLabel('Provider', { exact: true }).inputValue(), 'codex')
+  await page.getByLabel('Additional prompt', { exact: true }).fill('An amber lantern beside a stone arch in a misty pine forest. Painterly game concept art, no text.')
+  assert.equal(await page.evaluate(() => window.trial.api.getSceneElements().filter(e => e.customData?.muraGenerator).length), 1)
+  assert.equal(await page.locator('.excalidraw').count(), 1, 'Opening Details must retain exactly one editor')
+  assert.equal(await page.locator('.generation-node').evaluate(element => {
+    const node = element.getBoundingClientRect(), canvas = document.querySelector('.board-canvas').getBoundingClientRect()
+    return node.left >= canvas.left && node.right <= canvas.right && node.top >= canvas.top && node.bottom <= canvas.bottom
+  }), true, 'New node must remain visible after the Details panel opens')
+  await page.screenshot({ path: join(output, 'generation-details.png') })
+  console.log('PASS Compact generation card and editable settings in existing Details panel')
+  const generatorId = await page.locator('.generation-node').getAttribute('data-generator-id')
+  await page.getByRole('button', { name: 'Disconnect Note', exact: true }).click()
+  await connect(noteId)
+  await page.waitForFunction(() => window.trial.api.getSceneElements().filter(e => e.customData?.muraLink === 'generation').length === 1)
+  const reference = referenceArg >= 0 ? process.argv[referenceArg + 1] : join(root, 'reference.png')
+  if (referenceArg < 0) await writeFile(reference, png)
+  await page.locator('input[type=file]').setInputFiles(reference)
+  await page.waitForFunction(() => window.trial.api.getSceneElements().some(e => e.type === 'image'))
+  const imageId = await page.evaluate(noteId => {
+    const api = window.trial.api, note = api.getSceneElements().find(e => e.id === noteId), image = api.getSceneElements().find(e => e.type === 'image')
+    api.updateScene({ elements: api.getSceneElements().map(e => e.id === image.id ? { ...e, x: note.x, y: note.y + note.height + 70, width: 220, height: 220, version: e.version + 1 } : e) })
+    return image.id
+  }, noteId)
+  await page.getByRole('button', { name: 'Fit board', exact: true }).click()
+  await connect(imageId)
+  await page.waitForFunction(() => window.trial.api.getSceneElements().filter(e => e.customData?.muraLink === 'generation').length === 2)
+  await select(generatorId)
+  await page.getByLabel('Additional prompt', { exact: true }).fill('Generate one painterly game environment concept image, without text.')
+  console.log('PASS Real pointer drags connect both a note and an original image')
+  const provider = live || 'comfyui'
+  if (provider === 'comfyui') {
+    await page.getByLabel('Provider', { exact: true }).selectOption('comfyui')
+    const url = live ? 'http://127.0.0.1:8190' : await fixture()
+    await page.getByRole('button', { name: 'AI connections...', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'AI connections', exact: true })
+    await dialog.getByLabel('Local ComfyUI address', { exact: true }).fill(url)
+    await dialog.getByRole('button', { name: 'Apply', exact: true }).click(); await dialog.waitFor({ state: 'hidden' })
+    const workflow = live ? join(repo, 'examples/generation/z-image-turbo-img2img-api.json') : join(root, 'fixture-api.json')
+    if (!live) await writeFile(workflow, JSON.stringify({ prompt: { class_type: 'Text', inputs: { text: 'before', seed: 1 } }, reference: { class_type: 'LoadImage', inputs: { image: 'reference.png' } }, save: { class_type: 'SaveImage', inputs: { images: ['reference', 0], filename_prefix: 'mura' } } }))
+    await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, workflow)
+    await page.getByRole('button', { name: 'Choose API workflow...', exact: true }).click()
+    await page.getByText('Workflow settings', { exact: true }).click()
+    await page.getByLabel(live ? 'KSampler / seed' : 'Text / seed', { exact: true }).fill('43')
+    console.log('PASS Workflow bindings and editable parameters use the existing Details panel')
+  }
+  await page.getByRole('button', { name: 'Generate image', exact: true }).click()
+  await page.getByRole('button', { name: 'Cancel generation', exact: true }).waitFor()
+  await page.screenshot({ path: join(output, `${provider}-running.png`) })
+  await page.getByRole('tab', { name: 'Second', exact: true }).click()
+  await page.waitForFunction(() => window.trial.api.getSceneElements().length === 0)
+  const jobRoot = join(profile, 'generation-jobs')
+  let job, jobId
+  const deadline = Date.now() + (live ? 15 * 60 * 1000 : 20000)
+  while (Date.now() < deadline) {
+    const ids = await require('node:fs/promises').readdir(jobRoot)
+    jobId = ids[0]
+    if (jobId) {
+      job = JSON.parse(await readFile(join(jobRoot, jobId, 'job.json'), 'utf8')).job
+      if (job.status !== 'running') break
+    }
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+  assert.equal(job?.status, 'completed', job?.error || 'Generation did not complete')
+  assert.equal(await page.evaluate(() => window.trial.api.getSceneElements().length), 0, 'Inactive-board output must not land on the current board')
+  await page.getByRole('tab', { name: 'Main board', exact: true }).click()
+  await page.waitForFunction(id => window.trial.api.getSceneElements().some(e => e.customData?.muraGenerationResult?.runId === id), jobId)
+  await page.waitForFunction(() => document.querySelector('[role=status]')?.textContent === 'Generated images added and saved')
+  const projectJson = JSON.parse(await readFile(join(project, 'project.json'), 'utf8'))
+  const mainId = projectJson.boards.find(b => b.name === 'Main board').id
+  const board = JSON.parse(await readFile(join(project, 'boards', `${mainId}.json`), 'utf8'))
+  const generated = board.elements.filter(e => e.customData?.muraGenerationResult?.runId === jobId)
+  assert.equal(generated.length, 1)
+  const asset = board.assets[generated[0].fileId]
+  const staged = await readFile(join(jobRoot, jobId, `${job.outputs[0].id}.png`))
+  assert.equal(asset.hash, createHash('sha256').update(staged).digest('hex'))
+  if (!live) { assert.equal(upload.includes(png), true); assert.equal(submitted.prompt.prompt.inputs.seed, 43); assert.match(submitted.prompt.prompt.inputs.text, /forest at sunset/) }
+  await page.getByRole('button', { name: 'Fit board', exact: true }).click()
+  await waitForPaintedResult(jobId)
+  await page.screenshot({ path: join(output, `${provider}-completed.png`) })
+  await writeFile(join(output, `${live ? 'live-' : 'fixture-'}${provider}-result.json`), JSON.stringify({ root, profile, project, job, hash: asset.hash }, null, 2))
+  await close(); await launch(profile)
+  assert.equal(await page.evaluate(id => window.trial.api.getSceneElements().filter(e => e.customData?.muraGenerationResult?.runId === id).length, jobId), 1)
+  assert.equal(JSON.parse(await readFile(join(jobRoot, jobId, 'job.json'), 'utf8')).job.status, 'imported')
+  await waitForPaintedResult(jobId)
+  console.log(`PASS ${live ? 'REAL' : 'Fixture'} ${provider}: connected inputs, board switching, original output hash, autosave, and duplicate-free restart`)
+  await close()
+}
+run().catch(async error => {
+  console.error(error); process.exitCode = 1
+  if (page) {
+    await page.screenshot({ path: join(output, 'failure.png') }).catch(() => {})
+    console.log(await page.evaluate(() => ({ text: document.body.innerText.slice(-3000), selected: window.trial?.api.getAppState().selectedElementIds,
+      elements: window.trial?.api.getSceneElements().map(e => ({ id: e.id, type: e.type, config: e.customData?.muraGenerator })) })).catch(() => null))
+  }
+}).finally(async () => {
+  if (app) await app.evaluate(({ app }) => app.exit()).catch(() => {})
+  if (server) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) }
+})

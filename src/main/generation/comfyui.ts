@@ -21,7 +21,7 @@ export async function comfyCatalog(url: string, signal?: AbortSignal): Promise<R
   return catalog
 }
 function inspect(graph: ComfyWorkflow, name: string, catalog: Record<string, any>): WorkflowImport {
-  const inputs: WorkflowImport['inputs'] = []
+  const inputs: WorkflowImport['inputs'] = [], parameters: WorkflowImport['parameters'] = []
   for (const [nodeId, node] of Object.entries(graph)) {
     const definition = catalog[node.class_type]
     if (!object(definition)) throw new Error(`ComfyUI is missing node ${node.class_type}. Install its required node pack explicitly.`)
@@ -33,9 +33,15 @@ function inspect(graph: ComfyWorkflow, name: string, catalog: Record<string, any
       if (!Array.isArray(field)) continue
       const image = field[1]?.image_upload || node.class_type === 'LoadImage' && input === 'image'
       if (image || field[0] === 'STRING' && (field[1]?.multiline || /prompt|text/i.test(input))) inputs.push({ nodeId, input, kind: image ? 'image' : 'text', title: `${node._meta?.title || node.class_type} / ${input}` })
+      if (!image && ['string', 'number', 'boolean'].includes(typeof value)) {
+        const kind = Array.isArray(field[0]) ? 'choice' : typeof value as 'string' | 'number' | 'boolean'
+        parameters.push({ nodeId, input, title: `${node._meta?.title || node.class_type} / ${input}`, kind,
+          choices: kind === 'choice' ? field[0].filter((v: unknown) => typeof v === 'string' || typeof v === 'number') : undefined,
+          min: field[1]?.min, max: field[1]?.max, step: field[0] === 'INT' ? 1 : field[1]?.step })
+      }
     }
   }
-  return { name, graph, inputs }
+  return { name, graph, inputs, parameters }
 }
 export async function inspectWorkflow(url: string, value: ComfyWorkflow, name: string): Promise<WorkflowImport> {
   const graph = validateComfyWorkflow(value)

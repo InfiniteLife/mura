@@ -14,6 +14,7 @@
     "check:desktop": "node scripts/verify-desktop.cjs",
     "check:tabs": "node scripts/verify-tabs.cjs",
     "check:settings": "node scripts/verify-settings.cjs",
+    "check:generation": "node scripts/verify-generation.cjs",
     "setup:electron": "install-electron",
     "setup:excalidraw": "node scripts/excalidraw.mjs prepare",
     "excalidraw:check-upstream": "node scripts/excalidraw.mjs check-upstream",

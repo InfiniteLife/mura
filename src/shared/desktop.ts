@@ -8,6 +8,7 @@ export interface DesktopApi {
   setCacheSettings(settings: CacheSettings): Promise<CacheSettings>
   getGenerationSettings(): Promise<{ settings: GenerationSettings; warning?: string }>
   setGenerationSettings(settings: GenerationSettings): Promise<GenerationSettings>
+  startLocalComfy(): Promise<{ url: string; message: string }>
   startGeneration(token: string, generatorId: string): Promise<GenerationJob>
   listGenerations(token: string): Promise<GenerationJob[]>
   cancelGeneration(token: string, jobId: string): Promise<void>

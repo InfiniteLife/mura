@@ -130,6 +130,12 @@ export function useProject(isImporting: () => boolean) {
     if (!current.current) return saveAs()
     await operation(async () => { queue.current!.changed(); await queue.current!.flush() })
   }
+  async function flush(revision: number, snapshot?: Snapshot) {
+    if (!isCurrent(revision) || !current.current || !queue.current) throw new Error('Open and save the originating board before generating.')
+    if (snapshot) latest.current = snapshot
+    queue.current.changed(); await queue.current.flush()
+    if (!isCurrent(revision)) throw new Error('The active board changed while saving.')
+  }
   async function open() {
     await operation(async () => {
       if (current.current) await queue.current!.flush()
@@ -217,6 +223,6 @@ export function useProject(isImporting: () => boolean) {
     window.addEventListener('keydown', shortcut, true)
     return () => window.removeEventListener('keydown', shortcut, true)
   })
-  return { initial, mount, revision, isCurrent, project, busy, closed, openBoards, closeBoards, message, error, setMessage, setError, changed, read, save, saveAs, open, openOld, switchBoard, editProject, cacheSettings, cacheWarning, saveCacheSettings,
+  return { initial, mount, revision, isCurrent, project, busy, closed, openBoards, closeBoards, message, error, setMessage, setError, changed, read, flush, save, saveAs, open, openOld, switchBoard, editProject, cacheSettings, cacheWarning, saveCacheSettings,
     startBlank: () => adopt(null, empty, 'Choose a project folder to enable autosave') }
 }

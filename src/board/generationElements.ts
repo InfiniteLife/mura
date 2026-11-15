@@ -1,0 +1,61 @@
+import { CaptureUpdateAction, convertToExcalidrawElements, newElementWith, viewportCoordsToSceneCoords } from '@excalidraw/excalidraw'
+import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
+import type { BinaryFileData, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
+import type { GenerationConfig, GenerationJob } from '../shared/generation'
+import type { ImageFile } from '../shared/project'
+
+export const isGenerator = (element: ExcalidrawElement) => !!element.customData?.muraGenerator
+export const isGenerationSource = (element: ExcalidrawElement) => !isGenerator(element) && (element.type === 'image' || element.type === 'text' && !element.containerId || !!element.customData?.muraNote)
+export function addGenerator(api: ExcalidrawImperativeAPI) {
+  const state = api.getAppState(), selected = api.getSceneElements().filter(e => state.selectedElementIds[e.id] && isGenerationSource(e))
+  const point = selected.length ? { x: Math.max(...selected.map(e => e.x + e.width)) + 100, y: Math.min(...selected.map(e => e.y)) }
+    : viewportCoordsToSceneCoords({ clientX: state.offsetLeft + state.width / 2 - 140, clientY: state.offsetTop + state.height / 2 - 60 }, state)
+  const config: GenerationConfig = { version: 1, provider: 'codex', prompt: '' }
+  const [element] = convertToExcalidrawElements([{ type: 'rectangle', ...point, width: 260, height: 132, roughness: 0, strokeWidth: 1,
+    strokeColor: '#a58d68', backgroundColor: '#27292d', fillStyle: 'solid', roundness: { type: 3 }, customData: { muraGenerator: config } }])
+  api.updateScene({ elements: [...api.getSceneElements(), element], appState: { selectedElementIds: { [element.id]: true } }, captureUpdate: CaptureUpdateAction.IMMEDIATELY })
+  for (const source of selected) connectGeneration(api, source.id, element.id)
+  return element.id
+}
+export function configureGenerator(api: ExcalidrawImperativeAPI, id: string, config: GenerationConfig) {
+  api.updateScene({ elements: api.getSceneElements().map(e => e.id === id ? newElementWith(e, { customData: { ...e.customData, muraGenerator: config } }) : e), captureUpdate: CaptureUpdateAction.IMMEDIATELY })
+}
+export function connectGeneration(api: ExcalidrawImperativeAPI, sourceId: string, targetId: string) {
+  const elements = api.getSceneElements(), source = elements.find(e => e.id === sourceId), target = elements.find(e => e.id === targetId)
+  if (!source || !target || !isGenerationSource(source) || !isGenerator(target)) throw new Error('Connect text, a note, or an image to a generation node.')
+  if (elements.some(e => e.type === 'arrow' && e.customData?.muraLink === 'generation' && e.startBinding?.elementId === sourceId && e.endBinding?.elementId === targetId)) return
+  const x = source.x + source.width + 8, y = source.y + source.height / 2
+  const [arrow] = convertToExcalidrawElements([{ type: 'arrow', x, y, points: [[0, 0], [target.x - 8 - x, target.y + target.height / 2 - y]],
+    roughness: 0, strokeWidth: 2, strokeColor: '#d4b586', endArrowhead: 'arrow',
+    customData: { muraLink: 'generation' } }])
+  if (arrow.type !== 'arrow') throw new Error('Could not create a generation connection.')
+  const connected = newElementWith(arrow, { startBinding: { elementId: source.id, focus: 0, gap: 8 }, endBinding: { elementId: target.id, focus: 0, gap: 8 } })
+  api.updateScene({ elements: [...elements.map(e => e.id === source.id || e.id === target.id ? newElementWith(e, { boundElements: [...(e.boundElements || []), { type: 'arrow', id: arrow.id }] }) : e), connected], captureUpdate: CaptureUpdateAction.IMMEDIATELY })
+}
+export function disconnectGeneration(api: ExcalidrawImperativeAPI, arrowId: string) {
+  api.updateScene({ elements: api.getSceneElements().map(e => e.id === arrowId ? newElementWith(e, { isDeleted: true }) :
+    e.boundElements?.some(b => b.id === arrowId) ? newElementWith(e, { boundElements: e.boundElements.filter(b => b.id !== arrowId) }) : e), captureUpdate: CaptureUpdateAction.IMMEDIATELY })
+}
+export async function addGenerationResults(api: ExcalidrawImperativeAPI, job: GenerationJob, files: ImageFile[]) {
+  const elements = api.getSceneElements(), generator = elements.find(e => e.id === job.generatorId)
+  const state = api.getAppState(), fallback = viewportCoordsToSceneCoords({ clientX: state.offsetLeft + state.width / 2, clientY: state.offsetTop + state.height / 2 }, state)
+  let x = generator ? generator.x + generator.width + 100 : fallback.x
+  const y = generator?.y ?? fallback.y, shapes: Parameters<typeof convertToExcalidrawElements>[0] = []
+  const assets: BinaryFileData[] = []
+  for (const output of job.outputs) {
+    if (elements.some(e => e.customData?.muraGenerationResult?.runId === job.id && e.customData.muraGenerationResult.outputId === output.id)) continue
+    const file = files.find(f => f.id === output.id)
+    if (!file) throw new Error('Generated image is unavailable; pending output has been kept.')
+    const bitmap = await createImageBitmap(await (await fetch(file.dataURL)).blob())
+    try {
+      const ratio = Math.min(1, 360 / Math.max(bitmap.width, bitmap.height))
+      shapes.push({ type: 'image', x, y, width: bitmap.width * ratio, height: bitmap.height * ratio,
+        fileId: file.id as BinaryFileData['id'], status: 'saved', scale: [1, 1], customData: { name: output.name, sourceWidth: bitmap.width, sourceHeight: bitmap.height,
+          muraGenerationResult: { version: 1, runId: job.id, outputId: output.id, generatorId: job.generatorId, provider: job.provider, prompt: job.prompt, sourceIds: job.sourceIds } } })
+      assets.push(file as BinaryFileData); x += bitmap.width * ratio + 24
+    } finally { bitmap.close() }
+  }
+  if (!shapes.length) return
+  api.addFiles(assets)
+  api.updateScene({ elements: [...api.getSceneElements(), ...convertToExcalidrawElements(shapes)], captureUpdate: CaptureUpdateAction.IMMEDIATELY })
+}

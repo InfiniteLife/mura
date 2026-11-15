@@ -1,4 +1,4 @@
-import { dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { app, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { basename } from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import type { ProjectSession } from '../projectStore'
@@ -8,6 +8,7 @@ import { GenerationJobs } from './jobs'
 import { runCodex } from './codex'
 import { inspectWorkflow, runComfy } from './comfyui'
 import { readGenerationSettings, writeGenerationSettings } from './settings'
+import { startPreparedComfy } from './localComfy'
 
 export function registerGenerationIpc(window: BrowserWindow, userData: string, active: (token: string) => ProjectSession, assertTrusted: (event: IpcMainInvokeEvent) => void) {
   const jobs = new GenerationJobs(userData, { codex: runCodex, comfyui: runComfy }, () => {
@@ -22,6 +23,11 @@ export function registerGenerationIpc(window: BrowserWindow, userData: string, a
   }
   handle('get-generation-settings', () => readGenerationSettings(userData))
   handle('set-generation-settings', (value: unknown) => writeGenerationSettings(userData, value))
+  let startingComfy: ReturnType<typeof startPreparedComfy> | undefined
+  handle('start-local-comfy', () => {
+    startingComfy ??= startPreparedComfy(app.getAppPath()).finally(() => { startingComfy = undefined })
+    return startingComfy
+  })
   handle('start-generation', async (token: string, generatorId: string) => {
     const session = active(token)
     if (typeof generatorId !== 'string') throw new Error('Select a generation node first.')

@@ -40,7 +40,12 @@ export interface ComfyInput {
   title: string
   kind: 'text' | 'image'
 }
-export interface WorkflowImport { name: string; graph: ComfyWorkflow; inputs: ComfyInput[] }
+export interface ComfyParameter {
+  nodeId: string; input: string; title: string
+  kind: 'string' | 'number' | 'boolean' | 'choice'
+  choices?: (string | number)[]; min?: number; max?: number; step?: number
+}
+export interface WorkflowImport { name: string; graph: ComfyWorkflow; inputs: ComfyInput[]; parameters: ComfyParameter[] }
 
 export const object = (value: unknown): value is Record<string, any> => !!value && typeof value === 'object' && !Array.isArray(value)
 function requireValue(value: unknown, message: string): asserts value { if (!value) throw new Error(message) }

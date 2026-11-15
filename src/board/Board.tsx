@@ -12,6 +12,11 @@ import { BoardTabs } from './BoardTabs'
 import { CacheSettingsDialog } from './CacheSettingsDialog'
 import { addNote } from './notes'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
+import { addGenerator, isGenerator } from './generationElements'
+import { useGeneration } from './useGeneration'
+import { GenerationOverlay } from './GenerationOverlay'
+import { GenerationPanel } from './GenerationPanel'
+import './generation.css'
 
 declare const __MURA_EXCALIDRAW_REVISION__: string
 declare global {
@@ -28,7 +33,12 @@ export function Board() {
   const selectionKey = useRef(''), [zoom, setZoom] = useState(1)
   const input = useRef<HTMLInputElement>(null), container = useRef<HTMLElement>(null), importing = useRef(false)
   const workspace = useProject(() => importing.current)
+  const generation = useGeneration(api, workspace, importing)
+  const boardBusy = workspace.busy || generation.pending
+  const boardJobs = generation.jobs.filter(job => job.boardId === workspace.project?.boardId)
+  const waiting = generation.jobs.find(job => job.status === 'completed')
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [focusGenerator, setFocusGenerator] = useState<string | null>(null)
   const applied = useRef({ mount: 0, revision: 0 })
   const { initial, message, error, setMessage, setError } = workspace
   const activeBoard = initial ? workspace.project?.project.boards.find(b => b.id === workspace.project?.boardId) : undefined
@@ -49,6 +59,21 @@ export function Board() {
     selectionKey.current = ''; setSelected([])
   }, [api, initial, workspace.mount, workspace.revision])
   function toggleDetails(value = !details) { setDetails(value); localStorage.setItem('mura-details', String(value)) }
+  useEffect(() => { if (selected.length === 1 && isGenerator(selected[0])) toggleDetails(true) }, [selected.length === 1 ? selected[0].id : null])
+  useEffect(() => {
+    if (!api || !focusGenerator) return
+    let focused = false
+    const focus = () => {
+      if (focused || !container.current || Math.abs(api.getAppState().width - container.current.clientWidth) > 1) return
+      focused = true
+      const elements = api.getSceneElements(), sources = new Set(elements.filter(e => e.type === 'arrow' && e.customData?.muraLink === 'generation' && e.endBinding?.elementId === focusGenerator).map(e => e.type === 'arrow' ? e.startBinding?.elementId : null))
+      api.scrollToContent(elements.filter(e => e.id === focusGenerator || sources.has(e.id)), { fitToViewport: true, viewportZoomFactor: 0.75, maxZoom: 1 })
+      setFocusGenerator(null)
+    }
+    const unsubscribe = api.onChange(focus)
+    api.refresh(); focus()
+    return unsubscribe
+  }, [api, focusGenerator, details])
   useEffect(() => { localStorage.setItem('mura-grid-mode', gridMode) }, [gridMode])
   const read = (): Snapshot => {
     const { scrollX, scrollY, zoom, theme, viewBackgroundColor } = api!.getAppState()
@@ -120,6 +145,7 @@ export function Board() {
       busy={workspace.busy} error={error} open={workspace.switchBoard} close={workspace.closeBoards} edit={workspace.editProject} />
     {initial && <div className="board-toolbar"><div className="board-title"><span className="eyebrow">REFERENCE BOARD</span><h2>{activeBoard?.name || 'Untitled board'}</h2></div>
       <div className="board-tools"><button disabled={!api || workspace.busy} onClick={() => void run(async () => addNote(api!))}><Icon name="note" size={17} />Add note</button>
+      <button disabled={!api || boardBusy} onClick={() => void run(async () => { setFocusGenerator(addGenerator(api!)); toggleDetails(true) })}>Image generation</button>
       <button className="import-button" disabled={!api || workspace.busy} onClick={() => input.current!.click()}><Icon name="image" size={17} />Import originals</button>
       <button className="icon-button" aria-label="Fit board" title="Fit board" disabled={!api || workspace.busy} onClick={() => api?.scrollToContent(undefined, { fitToViewport: true, viewportZoomFactor: 0.75 })}><Icon name="fit" /></button></div>
     </div>}
@@ -127,7 +153,7 @@ export function Board() {
       const files = Array.from(event.target.files || []); event.target.value = ''; void run(() => addImages(files))
     }} />
     <div className="canvas-and-details">
-    <main className="board-canvas" ref={container} onDragOver={event => event.preventDefault()} onDropCapture={event => {
+    <main className={`board-canvas ${selected.length === 1 && isGenerator(selected[0]) ? 'generation-selected' : ''}`} ref={container} onDragOver={event => event.preventDefault()} onDropCapture={event => {
       if (!api || !event.dataTransfer.files.length) return
       event.preventDefault(); event.stopPropagation()
       if (workspace.busy) return
@@ -158,10 +184,17 @@ export function Board() {
           if (key !== selectionKey.current) { selectionKey.current = key; setSelected(chosen) }
           workspace.changed(applied.current.revision, elements, state, files)
         }} validateEmbeddable={() => false} />}
+      {initial && api && <GenerationOverlay key={`generation-${workspace.revision}`} api={api} jobs={boardJobs} busy={boardBusy} run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} details={() => toggleDetails(true)} error={setError} />}
     </main>
-    {details && <ItemDetails key={workspace.revision} elements={selected} files={api?.getFiles() || {}} close={() => toggleDetails(false)} copy={() => void run(copyOriginal)} rename={renameImage} busy={workspace.busy} />}
+    {details && <ItemDetails key={workspace.revision} elements={selected} files={api?.getFiles() || {}} close={() => toggleDetails(false)} copy={() => void run(copyOriginal)} rename={renameImage} busy={boardBusy}
+      content={api && selected.length === 1 && isGenerator(selected[0]) ? <GenerationPanel key={selected[0].id} api={api} item={selected[0]} job={boardJobs.find(job => job.generatorId === selected[0].id)} busy={boardBusy}
+        run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} importResult={job => void generation.importResult(job)} /> : undefined} />}
     </div>
     <footer className="bottom-bar"><div className="save-status"><span className={`status-dot ${error ? 'failed' : ''}`} /><span role="status">{message}</span></div>
+      {waiting && <button className="generation-pending" disabled={boardBusy} onClick={() => {
+        if (waiting.boardId !== workspace.project?.boardId || workspace.closed) void workspace.switchBoard(waiting.boardId)
+        else void generation.importResult(waiting)
+      }}>{waiting.boardId === workspace.project?.boardId ? 'Add waiting results' : 'Results on another board'}</button>}
       <span className="item-count">{count} items</span><div className="view-controls"><label>Grid <select aria-label="Grid mode" value={gridMode} onChange={event => setGridMode(event.target.value)}><option value="off">Off</option><option value="fixed">Fixed dots</option><option value="adaptive">Adaptive dots</option></select></label><span className="grid-step" data-testid="grid-size">{gridSize} units</span><span className="zoom-value">{Math.round(zoom * 100)}%</span><button className={`details-toggle ${details ? 'active' : ''}`} aria-pressed={details} onClick={() => toggleDetails()}><Icon name="details" size={16} />Details</button></div>
     </footer>
     </section>
