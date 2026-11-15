@@ -1,6 +1,8 @@
 # Excalidraw Integration Trial
 
-Disposable experiment, not Mura's selected editor or production storage format.
+Disposable experiment, not Mura's production storage format or finished main app.
+The user selected Excalidraw as the board direction on 2026-11-15; the experimental
+bundle patch still needs a maintainable source build before main-app integration.
 Approved questions: original-preserving batch imports, comfortable image sizing,
 copy/paste, save/reopen, zoom-dependent grid snapping, and one interactive embed.
 The default mode leaves Excalidraw unpatched. See [baseline results](../../docs/research/2026-11-14-excalidraw-trial.md)

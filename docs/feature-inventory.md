@@ -7,10 +7,10 @@ Only the first development slice is planned in detail. Revisit priorities as the
 
 - Track game-development progress in a visual workspace, not merely collect images.
 - Develop step by step; do not design all future features now.
-- Initial preference: reuse a mature infinite-board editor. A custom board is now also under review after the tldraw licensing/branding concern.
+- Reuse a mature infinite-board editor rather than build a custom board at this stage.
 - **Decided:** Product name Mura; repository `InfiniteLife/mura`.
 - **Decided:** Electron desktop application.
-- **Under review:** React + TypeScript with Excalidraw or a custom board. The initial tldraw implementation is on hold; no replacement has been selected.
+- **Decided 2026-11-15:** Continue with Excalidraw as Mura's board foundation, retaining the Electron/React application and a narrow maintained renderer patch for image quality. The user accepted this direction after the trial and scaling check. The initial tldraw implementation is on hold; production integration is not complete.
 - Windows is the initial development target. Other desktop platforms are not yet commitments.
 - Separate application and repository from Lithweave/Unreal.
 
@@ -59,8 +59,8 @@ Only the first development slice is planned in detail. Revisit priorities as the
 - Personal use, open-source publication, and commercial distribution have different licensing implications. The application license is undecided; tldraw's terms remain separate.
 - The user dislikes tldraw's production-license warning and required hobby-license branding. Prefer evaluating permissively licensed foundations; this is not approval to conceal required notices.
 - [Board-engine review](research/2026-11-14-board-engine-review.md) records the Excalidraw and custom-board tradeoffs, including stable-version import limits.
-- [Excalidraw feasibility trial](research/2026-11-14-excalidraw-trial.md) records actual interaction checks and remaining rendering limitations; it does not select the production engine.
-- [Targeted renderer trial](research/2026-11-14-excalidraw-renderer-patch.md) restores tested high-resolution detail and raster colors with a small SDK override; production adoption and performance remain unapproved/unproven.
+- [Excalidraw feasibility trial](research/2026-11-14-excalidraw-trial.md) records actual interaction checks and remaining rendering limitations. It preceded the user's subsequent engine choice.
+- [Targeted renderer trial](research/2026-11-14-excalidraw-renderer-patch.md) restores tested high-resolution detail and raster colors with a small SDK override. The source-patched direction is now accepted; production readiness, durable storage, and consistent high-refresh presentation are not established.
 
 ## Still Open
 
@@ -68,4 +68,4 @@ Only the first development slice is planned in detail. Revisit priorities as the
 - Portable storage format and whether external files are copied, linked, or both.
 - Cloud provider, account model, synchronization/conflict behavior, and collaboration scope.
 - Exact 3D formats, embedded prototyping tools, and image-generation providers.
-- Production SDK licensing and the license for our own application code.
+- The license for our own application code and dependency/license review before distribution.

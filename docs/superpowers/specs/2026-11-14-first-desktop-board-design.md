@@ -1,5 +1,9 @@
 # Mura First Desktop Board Design
 
+Historical as of 2026-11-15: the user selected Excalidraw instead of tldraw.
+Preserve this design as context; use the current [roadmap](../../roadmap.md) for
+the next slice. Its tldraw persistence assumptions do not apply to Excalidraw.
+
 Status: proposed for review. Electron is approved; this written design and its
 implementation details have not yet been approved. Repository setup is not app implementation.
 

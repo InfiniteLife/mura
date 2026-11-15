@@ -1,7 +1,9 @@
 # Mura Incremental Roadmap
 
-The order below is a proposal. Only M1 has an implementation plan; do not build the
-later stages before their design decisions are reviewed.
+Updated 2026-11-15: the user chose to continue with Electron and Excalidraw after
+the image-quality and bounded scaling trials. The original tldraw implementation
+plan is historical, not the plan to execute next. Later stages remain proposals;
+do not build them before their design decisions are reviewed.
 
 ## M0: Repository And Planning
 
@@ -11,10 +13,27 @@ later stages before their design decisions are reviewed.
 
 ## M1: Desktop Board Foundation
 
-Deliver a development app with a dark tldraw board, ordinary text/image editing,
-comfortable initial image sizing, and local persistence across normal restarts.
-Use the SDK's existing local persistence initially; label it app-managed storage,
-not a portable project or backup system. No cloud backend or generation demo.
+Deliver a development app with a dark Excalidraw board, ordinary text/image
+editing, comfortable initial image sizing, and local persistence across normal
+restarts. No cloud backend or generation demo.
+
+Next integration slice:
+
+- Replace the experiment's bundle rewriting with a narrow source patch and a
+  pinned, reproducible SDK build. Preserve the tested image-detail and color fixes.
+- Bring the original-preserving importer, pointer-centered wheel zoom, finer
+  Ctrl-wheel zoom, and adaptive-grid option into Mura's board integration.
+- Preserve existing tldraw code/data and the disposable trials. Do not interpret
+  the engine decision as approval to delete or migrate user boards.
+- Resolve local asset loading and review the known dependency findings before
+  treating the new build as ready for ordinary use.
+- Keep the reported choppiness open; no further broad performance campaign is
+  required for this integration slice.
+
+Saving is a separate design decision: do not promote the experiment's explicit
+IndexedDB snapshot to production autosave or carry over tldraw persistence
+assumptions. Agree on storage ownership, recovery, and migration before changing
+those behaviors. M1 is not complete until the save/reopen requirement below works.
 
 Done when a user can launch the desktop app, drop an image, add a note, resize and
 zoom, close normally, and reopen the same board without depending on the browser demo.

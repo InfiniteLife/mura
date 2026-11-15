@@ -4,15 +4,16 @@
 
 This is Mura, the game-development workspace app, not Lithweave or an Unreal plugin.
 Read `docs/feature-inventory.md` and `docs/roadmap.md` before proposing product changes.
-Electron is decided. Other proposed technical choices must not be represented as
-user-approved decisions until reviewed.
+Electron and Excalidraw are decided. Other proposed technical choices must not be
+represented as user-approved decisions until reviewed. The original tldraw plan
+is historical; preserve its existing code and user data during the transition.
 
 ## Working Style
 
 - Explain architecture questions in terms of what changes for the user.
 - Build one useful slice at a time. Future ideas are not approval to implement them.
 - Preserve the existing image-pipeline experiment and any user-authored boards.
-- Use tldraw extension APIs; do not fork or rewrite the editor without a clear need.
+- Prefer Excalidraw public APIs. Keep source changes narrow: the demonstrated image-detail and dark-mode color fixes justify a maintained renderer patch, not a broad editor rewrite.
 - Preserve source image quality. Display sizing and stored image resolution are different concerns.
 - Keep native operations behind a small, typed Electron preload interface.
 - Do not expose unrestricted filesystem, shell, or IPC access to renderer content.
