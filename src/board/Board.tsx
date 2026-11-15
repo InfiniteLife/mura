@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Excalidraw, CaptureUpdateAction, restoreElements, exportToBlob } from '@excalidraw/excalidraw'
+import { Excalidraw, CaptureUpdateAction, restoreElements, exportToBlob, newElementWith } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI, ExcalidrawProps } from '@excalidraw/excalidraw/types'
 import { importImages } from './importImages'
 import { attachWheelZoom } from './wheelZoom'
@@ -68,6 +68,19 @@ export function Board() {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
     setMessage('Original PNG copied at source resolution')
   }
+  function renameImage(id: string, name: string) {
+    if (!api || workspace.busy) return false
+    const value = name.trim(), elements = api.getSceneElements()
+    const image = elements.find(element => element.id === id && element.type === 'image')
+    if (!image || !value || value.length > 255) return false
+    if (image.customData?.name !== value) api.updateScene({
+      elements: elements.map(element => element.id === id ? newElementWith(element, { customData: { ...element.customData, name: value } }) : element),
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    })
+    // The SDK handles undo only while its editor has keyboard focus.
+    container.current?.querySelector<HTMLElement>('.excalidraw')?.focus()
+    return true
+  }
   return <div className="workspace" data-engine="excalidraw">
     <header className="app-header"><div className="brand"><span className="brand-mark">m</span><h1>mura<span> / </span></h1><span className="brand-caption">a workspace for making</span></div>
       <div className="project-controls"><button disabled={workspace.busy} onClick={() => void workspace.open()}>Open project</button>
@@ -119,7 +132,7 @@ export function Board() {
           workspace.changed(elements, state, files)
         }} validateEmbeddable={() => false} />}
     </main>
-    {details && <ItemDetails elements={selected} files={api?.getFiles() || {}} close={() => toggleDetails(false)} copy={() => void run(copyOriginal)} />}
+    {details && <ItemDetails key={workspace.mount} elements={selected} files={api?.getFiles() || {}} close={() => toggleDetails(false)} copy={() => void run(copyOriginal)} rename={renameImage} busy={workspace.busy} />}
     </div>
     <footer className="bottom-bar"><div className="save-status"><span className={`status-dot ${error ? 'failed' : ''}`} /><span role="status">{message}</span></div>
       <span className="item-count">{count} items</span><div className="view-controls"><label>Grid <select aria-label="Grid mode" value={gridMode} onChange={event => setGridMode(event.target.value)}><option value="off">Off</option><option value="fixed">Fixed dots</option><option value="adaptive">Adaptive dots</option></select></label><span className="grid-step" data-testid="grid-size">{gridSize} units</span><span className="zoom-value">{Math.round(zoom * 100)}%</span><button className={`details-toggle ${details ? 'active' : ''}`} aria-pressed={details} onClick={() => toggleDetails()}><Icon name="details" size={16} />Details</button></div>

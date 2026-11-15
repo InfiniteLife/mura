@@ -10,6 +10,7 @@ const paths = {
   fit: 'M9 3H3v6 M15 3h6v6 M3 15v6h6 M21 15v6h-6',
   save: 'M5 3h12l4 4v14H3V3z M7 3v6h10V3 M7 21v-8h10v8',
   check: 'm5 12 4 4L19 6',
+  edit: 'm15 4 5 5 M4 20l5-1L21 7a2 2 0 0 0-5-5L4 14z',
   close: 'm6 6 12 12 M6 18 18 6',
 } as const
 export function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: number }) {

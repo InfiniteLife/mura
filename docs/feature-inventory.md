@@ -50,6 +50,8 @@ design requirements. The initial implementation is documented in [workbench](wor
   remain a design detail, not a separate task-management subsystem.
 - A right-hand details panel shows information about the selected item, such as
   source image dimensions versus its displayed size. Exact fields remain open.
+- Rename image items from the details panel, preserving original files and image
+  quality. Names are saved with the board and support undo/redo.
 - A visible Details toggle in the bottom bar shows or hides that panel, allowing
   more canvas space when details are not needed.
 - Prefer the second concept's subtle dotted grid over the third concept's solid

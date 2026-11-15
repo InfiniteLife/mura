@@ -23,6 +23,11 @@ version-1 project format remain intact. No user-data migration is performed.
 - Bottom Details toggle opens/closes the right panel. Images show filename,
   source dimensions, displayed board size, format, position, rotation, opacity
   and original-PNG copy. Other elements show their applicable properties.
+- Click an image's name/pencil in Details to rename that board item. Enter or
+  Save name applies; Escape/Cancel discards. Blank names are rejected, and names
+  are limited to 255 characters. Renames use ordinary board undo/redo and autosave.
+  Originals, asset filenames, and other placements of the same image are unchanged;
+  this edits the existing item metadata, not the project storage format.
 - Adaptive dots are the default. Fixed dots and Off remain available. Adaptive
   snapping changes the underlying step with zoom; dot painting is a separate
   narrow source patch. Grid mode and Details visibility are local preferences.

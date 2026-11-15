@@ -1,8 +1,12 @@
+import { useEffect, useRef, useState } from 'react'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { BinaryFiles } from '@excalidraw/excalidraw/types'
 import { Icon } from './Icon'
 
-export function ItemDetails({ elements, files, close, copy }: { elements: readonly ExcalidrawElement[]; files: BinaryFiles; close: () => void; copy: () => void }) {
+export function ItemDetails({ elements, files, close, copy, rename, busy }: {
+  elements: readonly ExcalidrawElement[]; files: BinaryFiles; close: () => void; copy: () => void
+  rename: (id: string, name: string) => boolean; busy: boolean
+}) {
   const item = elements.length === 1 ? elements[0] : null, file = item?.type === 'image' && item.fileId ? files[item.fileId] : undefined
   const format = (n: number) => Number.isInteger(n) ? String(n) : n.toFixed(1)
   return <aside className="item-details" aria-label="Item details">
@@ -10,7 +14,8 @@ export function ItemDetails({ elements, files, close, copy }: { elements: readon
     {!item ? <div className="details-empty"><Icon name="details" size={32} /><h2>{elements.length ? `${elements.length} items selected` : 'A closer look'}</h2><p>{elements.length ? 'Select one item to inspect its properties.' : 'Select an image or a note to see its details here.'}</p></div> : <div className="details-body">
       <span className="eyebrow">{item.customData?.muraNote ? 'NOTE CARD' : item.type.toUpperCase()}</span>
       {file && <div className="asset-preview"><img src={file.dataURL} alt={item.customData?.name || 'Selected reference'} /></div>}
-      <h2>{item.customData?.name || (item.customData?.muraNote ? 'Note' : item.type === 'text' ? 'Text' : 'Selected item')}</h2>
+      {item.type === 'image' ? <ImageName key={item.id} name={item.customData?.name || 'Untitled image'} busy={busy} rename={name => rename(item.id, name)} />
+        : <h2>{item.customData?.name || (item.customData?.muraNote ? 'Note' : item.type === 'text' ? 'Text' : 'Selected item')}</h2>}
       {item.type === 'text' && <p className="note-excerpt">{item.text}</p>}
       <dl>
         {file && <><dt>Original size</dt><dd>{item.customData?.sourceWidth && item.customData?.sourceHeight ? `${item.customData.sourceWidth} × ${item.customData.sourceHeight} px` : 'Not recorded'}</dd>
@@ -24,4 +29,22 @@ export function ItemDetails({ elements, files, close, copy }: { elements: readon
       <details className="technical-details"><summary>Item identity</summary><code>{item.id}</code></details>
     </div>}
   </aside>
+}
+function ImageName({ name, rename, busy }: { name: string; rename: (name: string) => boolean; busy: boolean }) {
+  const [editing, setEditing] = useState(false), [draft, setDraft] = useState(name)
+  const input = useRef<HTMLInputElement>(null), button = useRef<HTMLButtonElement>(null)
+  useEffect(() => { if (editing) { input.current?.focus(); input.current?.select() } }, [editing])
+  function close(restoreFocus = true) { setEditing(false); if (restoreFocus) requestAnimationFrame(() => button.current?.focus()) }
+  if (!editing) return <h2><button ref={button} className="image-name" aria-label="Rename image" title="Rename image" disabled={busy}
+    onClick={() => { setDraft(name); setEditing(true) }}><span>{name}</span><Icon name="edit" size={15} /></button></h2>
+  return <form className="image-name-form" onSubmit={event => {
+    event.preventDefault(); if (rename(draft)) close(false)
+  }} onKeyDown={event => {
+    event.stopPropagation()
+    if (event.key === 'Escape') { event.preventDefault(); close() }
+  }}>
+    <label>Image name<input ref={input} value={draft} required maxLength={255} disabled={busy} onChange={event => setDraft(event.target.value)} /></label>
+    <p>Name on this board. The original file is unchanged.</p>
+    <div><button type="button" disabled={busy} onClick={() => close()}>Cancel</button><button className="primary" disabled={busy || !draft.trim()}>Save name</button></div>
+  </form>
 }
