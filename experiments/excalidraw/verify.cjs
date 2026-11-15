@@ -6,6 +6,7 @@ const { join } = require('node:path')
 const { _electron } = require('playwright')
 const { serve } = require('./launch.cjs')
 const { verifyRenderer } = require('./verify-renderer.cjs')
+const { verifyNavigation } = require('./verify-navigation.cjs')
 const patched = process.argv.includes('--renderer-patch')
 const output = join(__dirname, '../../output/playwright', patched ? 'excalidraw-patched' : 'excalidraw')
 const report = { date: new Date().toISOString(), sdk: '0.18.1', patched, checks: [], console: [] }
@@ -129,13 +130,7 @@ async function run() {
   assert.equal(pastedFile.width, 3840); assert.equal(pastedFile.height, 2160)
   passed('Native PNG clipboard paste retains source dimensions')
 
-  const camera = (await state()).appState
-  await page.mouse.move(900, 650); await page.keyboard.down('Space'); await page.mouse.down()
-  await page.mouse.move(1000, 700, { steps: 8 }); await page.mouse.up(); await page.keyboard.up('Space')
-  assert.notEqual((await state()).appState.scrollX, camera.scrollX)
-  await page.keyboard.down('Control'); await page.mouse.wheel(0, -200); await page.keyboard.up('Control')
-  await page.waitForFunction(z => window.trial.api.getAppState().zoom.value !== z, camera.zoom.value)
-  passed('Space-drag pans and Ctrl-wheel zooms')
+  passed('Wheel zoom, fine Ctrl-wheel, cursor anchor, Space-pan, limits, and UI isolation', await verifyNavigation(page))
 
   const beforeGrid = await state()
   await page.getByLabel('Grid mode').selectOption('fixed')

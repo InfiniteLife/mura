@@ -3,6 +3,7 @@ import { Excalidraw, CaptureUpdateAction, restoreElements, exportToBlob } from '
 import { importImages } from './importImages'
 import { snapshotStore } from './snapshot'
 import { Cube } from './Cube'
+import { attachWheelZoom } from './wheelZoom'
 
 const stock = new URLSearchParams(location.search).has('stock')
 const options = { tools: { image: stock }, canvasActions: { loadScene: false, saveToActiveFile: false, export: false } }
@@ -13,7 +14,7 @@ export function App() {
   const [message, setMessage] = useState('Loading disposable snapshot...'), [error, setError] = useState('')
   const [count, setCount] = useState(0)
   const [gridMode, setGridMode] = useState('off'), [gridSize, setGridSize] = useState(20)
-  const input = useRef(null), importing = useRef(false)
+  const input = useRef(null), importing = useRef(false), board = useRef(null)
   useEffect(() => {
     if (stock) { setInitial(defaults); setMessage('Stock importer'); return }
     snapshotStore().then(data => { setInitial(data || defaults); setMessage(data ? 'Snapshot loaded' : 'No saved snapshot') }).catch(e => setError(String(e)))
@@ -24,6 +25,9 @@ export function App() {
   }
   // Exposes only renderer editor APIs for this experiment's inspection, never native APIs.
   useEffect(() => { if (api) window.trial = { api, read, restoreElements, exportToBlob }; return () => { delete window.trial } }, [api])
+  useEffect(() => {
+    if (api && !stock) return attachWheelZoom(board.current, api)
+  }, [api])
   useEffect(() => {
     if (!api || stock) return
     const syncGrid = (_x, _y, zoom) => {
@@ -76,7 +80,7 @@ export function App() {
       </select> <span data-testid="grid-size">{gridSize} units</span></label>}
     </div>
     {error && <div role="alert" className="error">{error}</div>}
-    <main onDragOver={event => { if (!stock) event.preventDefault() }} onDropCapture={event => {
+    <main ref={board} onDragOver={event => { if (!stock) event.preventDefault() }} onDropCapture={event => {
       if (stock || !api || !event.dataTransfer.files.length) return
       event.preventDefault(); event.stopPropagation()
       const point = { clientX: event.clientX, clientY: event.clientY }

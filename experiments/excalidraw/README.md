@@ -29,6 +29,13 @@ grid implemented through its public API. Double-click the 3D card, then use its
 Rotate button. Neither grid preference nor the cube's rotation is persisted.
 PNG original copying is a separate button; Ctrl+C retains SDK scene-copy behavior.
 
+In adapted mode, the wheel zooms around the pointer; hold Ctrl for five-times-finer
+zoom changes (Cmd also works). Space-drag still pans, and Shift-wheel retains
+horizontal panning. Wheel input over controls or active embeds is not intercepted.
+Stock mode retains upstream navigation. With the dev server running,
+`node experiments/excalidraw/verify-navigation.cjs` checks navigation in its own
+temporary-profile window without changing the clipboard or the user's board.
+
 Known baseline issues include high-resolution render-cache detail loss, dark-mode
 image color adjustment, blocked CDN font-fallback console warnings, and npm audit
 findings in the SDK dependency tree. Do not use this disposable trial as a secure,
@@ -77,3 +84,11 @@ Electron launcher does not cover this Windows startup behavior.
 The comparison and regression checks pass for the recorded fixtures. No frame-time
 or many-image performance guarantee is established. Existing dependency-audit,
 font-fallback, packaging, and durable-storage limitations still apply.
+
+User feedback on 2026-11-15: navigation is usable with a few images, but panning
+feels somewhat choppy. This is unresolved, not an established Electron limitation
+or a measured frame rate. Defer a broad performance campaign; do not describe the
+trial as proven smooth at high refresh rates.
+The subsequent user-requested [image-count graph](../../docs/research/2026-11-15-excalidraw-image-scaling.md)
+records a bounded overview check up to 128 references, including the slower
+instrumented zoom result and the distinction between callbacks and presentation.

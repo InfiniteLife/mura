@@ -1,6 +1,6 @@
 # Mura Feature Inventory
 
-Updated 2026-11-14. This records ideas, not a commitment to implement everything.
+Updated 2026-11-15. This records ideas, not a commitment to implement everything.
 Only the first development slice is planned in detail. Revisit priorities as the app is used.
 
 ## Purpose And Decisions
@@ -18,6 +18,7 @@ Only the first development slice is planned in detail. Revisit priorities as the
 
 - Infinite board with text/notes and drag/drop of concept art, images, and eventually other files.
 - Smooth panning and zooming, comfortable navigation, stable selection visuals.
+- Wheel zooms around the pointer; Ctrl-wheel makes finer zoom adjustments. Keep drag-to-pan.
 - Preserve original image detail; zooming back in must not leave images or notes blurry until hovered.
 - Large images should arrive at a sensible displayed size without reducing stored source quality.
 - Reliable copying and pasting into the app and out to other applications, including Ctrl+C for images.
@@ -52,6 +53,8 @@ Only the first development slice is planned in detail. Revisit priorities as the
 - The user's [Kanvaz feedback](https://github.com/p4inz-code/kanvaz/issues/18) documents blur, flicker, PureRef import trouble, and the overlay idea.
 - The user also found copying images out inadequate. These are acceptance concerns, not proof of an Electron limitation.
 - No elaborate preliminary benchmark campaign. Use a small functional check and normal interaction; do not invent FPS or image-count guarantees.
+- Patched Excalidraw trial feels usable with a few images, but the user reports some panning choppiness. Track this without assuming a web-framework frame-rate cap or blocking progress on a long benchmark project.
+- A user-approved [scaling check through 128 image references](research/2026-11-15-excalidraw-image-scaling.md) shows no sharp slowdown in the tested overview; it does not resolve the reported choppiness or promise consistent high-refresh presentation.
 - Keep original files and user-authored work safe. Never assume a prototype may be overwritten.
 - Personal use, open-source publication, and commercial distribution have different licensing implications. The application license is undecided; tldraw's terms remain separate.
 - The user dislikes tldraw's production-license warning and required hobby-license branding. Prefer evaluating permissively licensed foundations; this is not approval to conceal required notices.
