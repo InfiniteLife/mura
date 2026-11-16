@@ -15,8 +15,10 @@ export interface GenerationRequest {
   sourceIds: string[]
   references: GenerationReference[]
 }
-export interface GenerationSettings { codexPath: string; comfyUrl: string }
-export const defaultGenerationSettings: GenerationSettings = { codexPath: '', comfyUrl: 'http://127.0.0.1:8188' }
+export interface GenerationSettings { codexPath: string; comfyUrl: string; comfyInstallationId?: string; comfyAutoStart?: boolean }
+export const defaultGenerationSettings: GenerationSettings = { codexPath: '', comfyUrl: 'http://127.0.0.1:8188', comfyInstallationId: '', comfyAutoStart: false }
+export interface ComfyInstallation { id: string; name: string; directory: string; modelDirectory: string; suggestedUrl: string }
+export interface ComfyStatus { state: 'stopped' | 'starting' | 'ready' | 'failed'; message: string; url: string }
 export interface GenerationOutput { id: string; name: string; mimeType: string; bytes: number }
 export interface GenerationJob {
   id: string
@@ -82,5 +84,8 @@ export function validateGenerationSettings(value: unknown): GenerationSettings {
   try { url = new URL(value.comfyUrl) } catch { throw new Error('Enter a local ComfyUI URL, for example http://127.0.0.1:8188.') }
   requireValue(url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) && !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash,
     'This connector currently accepts only local loopback HTTP URLs without credentials or paths.')
-  return { codexPath: value.codexPath.trim(), comfyUrl: url.origin }
+  requireValue(value.comfyInstallationId === undefined || typeof value.comfyInstallationId === 'string' && /^[a-z0-9-]{0,80}$/.test(value.comfyInstallationId), 'Invalid ComfyUI installation selection.')
+  requireValue(value.comfyAutoStart === undefined || typeof value.comfyAutoStart === 'boolean', 'Invalid ComfyUI startup preference.')
+  requireValue(!value.comfyAutoStart || !!value.comfyInstallationId, 'Choose an installation before enabling automatic startup.')
+  return { codexPath: value.codexPath.trim(), comfyUrl: url.origin, comfyInstallationId: value.comfyInstallationId || '', comfyAutoStart: value.comfyAutoStart ?? false }
 }

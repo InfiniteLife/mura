@@ -1,37 +1,103 @@
 import { spawn } from 'node:child_process'
-import { open, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, open } from 'node:fs/promises'
+import { isAbsolute, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { validateGenerationSettings, type ComfyStatus, type GenerationSettings } from '../../shared/generation'
+import { comfyLaunchArguments, type NativeComfyInstallation } from './installations'
 
-const url = 'http://127.0.0.1:8190'
-async function available() {
-  try {
-    const response = await fetch(`${url}/system_stats`, { signal: AbortSignal.timeout(1000), redirect: 'error' })
-    if (!response.ok) return false
-    const value = await response.json() as { system?: { comfyui_version?: string } }
-    return typeof value.system?.comfyui_version === 'string'
-  } catch { return false }
+async function probe(url: string): Promise<{ argv?: unknown[] } | null> {
+  let response: Response
+  try { response = await fetch(`${url}/system_stats`, { signal: AbortSignal.timeout(2000), redirect: 'error' }) }
+  catch (error: any) {
+    if (error.cause?.code === 'ECONNREFUSED') return null
+    throw new Error(`ComfyUI is not responding at ${url}. Check the address or its owning application. ${error.message}`)
+  }
+  if (!response.ok) throw new Error(`Another service, or an unhealthy ComfyUI, is using ${url}. Choose a different address in AI connections.`)
+  const value = await response.json() as { system?: { comfyui_version?: string; argv?: unknown[] } }
+  if (typeof value.system?.comfyui_version !== 'string') throw new Error(`${url} is not a ComfyUI server. Change the address in AI connections.`)
+  return value.system
 }
-export async function startPreparedComfy(appRoot: string): Promise<{ url: string; message: string }> {
-  if (await available()) return { url, message: 'ComfyUI is already available. No new process was started.' }
-  const directory = join(appRoot, '.cache', 'comfyui'), python = join(directory, '.venv', 'Scripts', 'python.exe')
-  try { await stat(python); await stat(join(directory, 'main.py')) }
-  catch { throw new Error('No prepared local ComfyUI installation was found. Start your own ComfyUI and enter its address, or follow docs/generation.md to prepare the optional local installation.') }
-  const logPath = join(directory, 'mura-server.log'), log = await open(logPath, 'a')
-  let failure = '', exited = false
-  try {
-    const child = spawn(python, ['main.py', '--listen', '127.0.0.1', '--port', '8190', '--disable-auto-launch', '--disable-all-custom-nodes', '--offline'], {
-      cwd: directory, windowsHide: true, detached: true, stdio: ['ignore', log.fd, log.fd],
-    })
-    child.on('error', error => { failure = error.message })
-    child.on('exit', code => { exited = true; failure ||= `Server exited with code ${code}.` })
-    child.unref()
-    const deadline = Date.now() + 60000
-    while (!failure && !exited && Date.now() < deadline) {
-      if (await available()) return { url, message: 'Local ComfyUI started. It stays available after Mura closes so loaded models can be reused.' }
-      await delay(500)
+
+function requireMatchingServer(current: { argv?: unknown[] }, entry: NativeComfyInstallation, url: string) {
+  const script = current.argv?.[0]
+  if (typeof script !== 'string' || !isAbsolute(script) || resolve(script).toLowerCase() !== join(entry.directory, 'main.py').toLowerCase()) {
+    throw new Error(`ComfyUI is already running at ${url}, but its installation cannot be matched to ${entry.name}. Choose "Running server" to use it, or change the port. It was not stopped.`)
+  }
+}
+
+export class ComfyService {
+  private value: ComfyStatus = { state: 'stopped', message: 'ComfyUI is not started.', url: '' }
+  private pending?: { key: string; promise: Promise<ComfyStatus> }
+  constructor(private readonly userData: string, private readonly installation: (id: string) => Promise<NativeComfyInstallation>, private readonly changed: () => void) {}
+  get status() { return { ...this.value } }
+  private set(state: ComfyStatus['state'], message: string, url: string) {
+    this.value = { state, message, url }; this.changed(); return this.status
+  }
+  async check(settings: GenerationSettings): Promise<ComfyStatus> {
+    if (this.pending) return this.status
+    const { comfyUrl: url } = validateGenerationSettings(settings)
+    try {
+      const current = await probe(url)
+      if (current) {
+        if (settings.comfyInstallationId) requireMatchingServer(current, await this.installation(settings.comfyInstallationId), url)
+        return this.set('ready', 'ComfyUI is ready.', url)
+      }
+      if (this.value.state === 'failed' && this.value.url === url) return this.status
+      return this.set('stopped', 'ComfyUI is stopped. Start it here or press Generate.', url)
+    } catch (error) { return this.set('failed', String(error), url) }
+  }
+  async autoStart(settings: GenerationSettings) {
+    if (settings.comfyAutoStart) { try { await this.start(settings) } catch { /* The status remains visible; app startup must not fail. */ } }
+  }
+  start(input: GenerationSettings): Promise<ComfyStatus> {
+    const settings = validateGenerationSettings(input), key = `${settings.comfyInstallationId}|${settings.comfyUrl}`
+    if (this.pending) {
+      if (this.pending.key !== key) return Promise.reject(new Error('Wait for ComfyUI startup to finish before changing installations.'))
+      return this.pending.promise
     }
-    if (!exited) child.kill()
-    throw new Error(`ComfyUI did not start: ${failure || 'startup exceeded 60 seconds'}. See ${logPath}. Existing servers were not stopped.`)
-  } finally { await log.close() }
+    this.set('starting', 'Starting ComfyUI...', settings.comfyUrl)
+    const promise = this.launch(settings).catch(error => {
+      this.set('failed', String(error), settings.comfyUrl); throw error
+    }).finally(() => { this.pending = undefined })
+    this.pending = { key, promise }
+    return promise
+  }
+  private async launch(settings: GenerationSettings): Promise<ComfyStatus> {
+    const url = settings.comfyUrl
+    const entry = settings.comfyInstallationId ? await this.installation(settings.comfyInstallationId) : undefined
+    const current = await probe(url)
+    if (current) {
+      if (entry) requireMatchingServer(current, entry, url)
+      return this.set('ready', 'Using the running ComfyUI server. No new process was started.', url)
+    }
+    if (!entry) throw new Error('Choose a ComfyUI installation to start, or start your external server and connect to it.')
+    if (new URL(url).hostname === '[::1]') throw new Error('Use http://127.0.0.1 with a port when starting a selected installation.')
+    const data = join(this.userData, 'comfy', entry.id)
+    for (const folder of ['input', 'output', 'user', 'temp']) await mkdir(join(data, folder), { recursive: true })
+    const args = await comfyLaunchArguments(entry, url, data), logPath = join(data, 'server.log'), log = await open(logPath, 'a')
+    let failure = '', exited = false
+    const child = spawn(entry.python, args, { cwd: entry.directory, windowsHide: true, detached: true, stdio: ['ignore', log.fd, log.fd] })
+    child.on('error', error => { failure = error.message })
+    child.on('exit', code => {
+      exited = true; failure ||= `Server exited with code ${code}.`
+      if (!this.pending && this.value.url === url && this.value.state === 'ready') this.set('failed', `${entry.name} stopped. See ${logPath}.`, url)
+    })
+    child.unref()
+    try {
+      const deadline = Date.now() + 90000
+      while (!failure && !exited && Date.now() < deadline) {
+        const available = await probe(url)
+        if (available) {
+          const script = available.argv?.[0]
+          if (typeof script !== 'string' || resolve(script).toLowerCase() !== join(entry.directory, 'main.py').toLowerCase()) throw new Error('A different ComfyUI server claimed this address during startup.')
+          return this.set('ready', `${entry.name} is ready. Existing models are used in place.`, url)
+        }
+        await delay(500)
+      }
+      throw new Error(failure || 'Startup exceeded 90 seconds.')
+    } catch (error) {
+      if (!exited) child.kill()
+      throw new Error(`ComfyUI did not start: ${String(error)} See ${logPath}. Existing servers were not stopped.`)
+    } finally { await log.close() }
+  }
 }

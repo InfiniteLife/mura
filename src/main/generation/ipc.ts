@@ -1,4 +1,4 @@
-import { app, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { app, dialog, ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { basename } from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import type { ProjectSession } from '../projectStore'
@@ -7,10 +7,19 @@ import { GenerationJobs } from './jobs'
 import { runCodex } from './codex'
 import { inspectWorkflow, runComfy } from './comfyui'
 import { authorizeCodexPath, readGenerationSettings, writeGenerationSettings } from './settings'
-import { startPreparedComfy } from './localComfy'
+import { ComfyService } from './localComfy'
+import { discoverComfyInstallations, rememberComfyFolder, resolveComfyInstallation } from './installations'
 
 export function registerGenerationIpc(window: BrowserWindow, userData: string, active: (token: string) => ProjectSession, assertTrusted: (event: IpcMainInvokeEvent) => void) {
-  const jobs = new GenerationJobs(userData, { codex: runCodex, comfyui: runComfy }, () => {
+  const locations = { appRoot: app.getAppPath(), appData: app.getPath('appData'), userData }
+  const comfy = new ComfyService(userData, id => resolveComfyInstallation(locations, id), () => {
+    if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('mura:comfy-status', comfy.status)
+  })
+  const jobs = new GenerationJobs(userData, { codex: runCodex, comfyui: async input => {
+    if (input.settings.comfyInstallationId) { input.progress('Starting ComfyUI...'); await comfy.start(input.settings) }
+    input.signal.throwIfAborted()
+    return runComfy(input)
+  } }, () => {
     if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('mura:generation-changed')
   })
   const handle = (name: string, action: (...args: any[]) => unknown) => ipcMain.handle(`mura:${name}`, (event, ...args) => { assertTrusted(event); return action(...args) })
@@ -21,6 +30,15 @@ export function registerGenerationIpc(window: BrowserWindow, userData: string, a
     return result.settings
   }
   handle('get-generation-settings', () => readGenerationSettings(userData))
+  handle('list-comfy-installations', async () => (await discoverComfyInstallations(locations)).map(({ python: _python, ...entry }) => entry))
+  handle('choose-comfy-installation', async () => {
+    const choice = await dialog.showOpenDialog(window, { title: 'Choose a ComfyUI installation folder', properties: ['openDirectory'] })
+    if (choice.canceled || !choice.filePaths[0]) return null
+    const { python: _python, ...entry } = await rememberComfyFolder(locations, choice.filePaths[0])
+    return entry
+  })
+  handle('get-comfy-status', async () => comfy.check(await preferences()))
+  handle('open-comfy-ui', async () => shell.openExternal((await preferences()).comfyUrl))
   let chosenExecutable: string | undefined
   handle('choose-codex-executable', async () => {
     const result = await dialog.showOpenDialog(window, { title: 'Choose your installed Codex executable', properties: ['openFile'], filters: [{ name: 'Codex executable', extensions: ['exe'] }] })
@@ -29,14 +47,16 @@ export function registerGenerationIpc(window: BrowserWindow, userData: string, a
   })
   handle('set-generation-settings', async (value: unknown) => {
     const next = validateGenerationSettings(value), current = await readGenerationSettings(userData)
+    if (next.comfyInstallationId) await resolveComfyInstallation(locations, next.comfyInstallationId)
+    if (comfy.status.state === 'starting' && (next.comfyInstallationId !== current.settings.comfyInstallationId || next.comfyUrl !== current.settings.comfyUrl)) throw new Error('Wait for ComfyUI startup to finish before changing its installation or address.')
     authorizeCodexPath(next.codexPath, current.settings.codexPath, chosenExecutable)
     const saved = await writeGenerationSettings(userData, next); chosenExecutable = undefined; return saved
   })
-  let startingComfy: ReturnType<typeof startPreparedComfy> | undefined
-  handle('start-local-comfy', () => {
-    startingComfy ??= startPreparedComfy(app.getAppPath()).finally(() => { startingComfy = undefined })
-    return startingComfy
-  })
+  handle('start-local-comfy', async () => comfy.start(await preferences()))
+  void preferences().then(async settings => {
+    if (settings.comfyAutoStart) await comfy.autoStart(settings)
+    else await comfy.check(settings)
+  }).catch(error => console.error('ComfyUI preferences could not be loaded:', error))
   handle('start-generation', async (token: string, request: GenerationRequest) => {
     const session = active(token)
     await session.settle(); active(token)

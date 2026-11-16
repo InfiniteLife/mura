@@ -8,6 +8,15 @@ const desktop: DesktopApi = {
   getGenerationSettings: () => ipcRenderer.invoke('mura:get-generation-settings'),
   setGenerationSettings: settings => ipcRenderer.invoke('mura:set-generation-settings', settings),
   startLocalComfy: () => ipcRenderer.invoke('mura:start-local-comfy'),
+  listComfyInstallations: () => ipcRenderer.invoke('mura:list-comfy-installations'),
+  chooseComfyInstallation: () => ipcRenderer.invoke('mura:choose-comfy-installation'),
+  getComfyStatus: () => ipcRenderer.invoke('mura:get-comfy-status'),
+  openComfyUI: () => ipcRenderer.invoke('mura:open-comfy-ui'),
+  onComfyStatusChanged: callback => {
+    const listener = (_event: Electron.IpcRendererEvent, status: Parameters<typeof callback>[0]) => callback(status)
+    ipcRenderer.on('mura:comfy-status', listener)
+    return () => ipcRenderer.removeListener('mura:comfy-status', listener)
+  },
   startGeneration: (token, request) => ipcRenderer.invoke('mura:start-generation', token, request),
   chooseCodexExecutable: () => ipcRenderer.invoke('mura:choose-codex-executable'),
   listGenerations: token => ipcRenderer.invoke('mura:list-generations', token),
