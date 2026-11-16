@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { viewportCoordsToSceneCoords } from '@excalidraw/excalidraw'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
@@ -9,7 +9,8 @@ import { TreeMenu } from './TreeMenu'
 export function GenerationWires({ api, elements, busy, error }: {
   api: ExcalidrawImperativeAPI; elements: readonly ExcalidrawElement[]; busy: boolean; error: (message: string) => void
 }) {
-  const connections = useMemo(() => generationConnections(elements), [elements])
+  // The editor mutates items in place during drags; the parent gates renders by scene version.
+  const connections = generationConnections(elements)
   const root = useRef<HTMLDivElement>(null), preview = useRef<SVGPathElement>(null), hits = useRef(new Map<string, SVGPathElement>())
   const [hover, setHover] = useState<string | null>(null), hovered = useRef<string | null>(null)
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)

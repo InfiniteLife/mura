@@ -1,9 +1,49 @@
 const assert = require('node:assert/strict')
 
+async function verifyLiveDragging(page, ids) {
+  const samples = []
+  for (const [label, id, end, grabX, grabY] of [
+    ['image input', ids.imageId, 'start', .5, .5],
+    ['note input', ids.noteId, 'start', .5, .8],
+    ['generator', ids.generatorId, 'end', .65, .8],
+    ['generator again', ids.generatorId, 'end', .65, .8],
+  ]) {
+    const origin = await page.evaluate(({ id, grabX, grabY }) => {
+      const api = window.trial.api, state = api.getAppState(), item = api.getSceneElements().find(e => e.id === id)
+      window.wireDragElements = api.getSceneElements()
+      return { x: item.x, y: item.y, clientX: state.offsetLeft + (item.x + item.width * grabX + state.scrollX) * state.zoom.value,
+        clientY: state.offsetTop + (item.y + item.height * grabY + state.scrollY) * state.zoom.value }
+    }, { id, grabX, grabY })
+    await page.mouse.move(origin.clientX, origin.clientY); await page.mouse.down()
+    try {
+      for (let step = 1; step <= 3; step++) {
+        await page.mouse.move(origin.clientX - step * 24, origin.clientY + step * 14, { steps: 4 })
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+        samples.push(...await page.evaluate(({ id, end, label, step, origin }) => {
+          const api = window.trial.api, elements = api.getSceneElements(), item = elements.find(e => e.id === id)
+          const offset = item.height / 2 * (end === 'start' ? 1 : -1), angle = item.angle || 0
+          const expected = { x: item.x + item.width / 2 - Math.sin(angle) * offset, y: item.y + item.height / 2 + Math.cos(angle) * offset }
+          return elements.filter(e => e.customData?.muraLink === 'generation' && e[end === 'start' ? 'startBinding' : 'endBinding']?.elementId === id).map(link => {
+            const path = document.querySelector(`[data-generation-wire="${link.id}"]`), actual = path.getPointAtLength(end === 'start' ? 0 : path.getTotalLength())
+            return { label, step, moved: Math.hypot(item.x - origin.x, item.y - origin.y), sameArray: window.wireDragElements === elements,
+              expected, actual: { x: actual.x, y: actual.y }, error: Math.hypot(actual.x - expected.x, actual.y - expected.y) }
+          })
+        }, { id, end, label, step, origin }))
+      }
+    } finally { await page.mouse.up() }
+  }
+  console.log('Live wire drag samples:', JSON.stringify(samples))
+  assert.equal(samples.length, 18, 'Sample both inputs and every incoming generator wire before mouse-up')
+  assert.ok(samples.every(s => s.moved > 5), 'The pointer must actually move each native item')
+  assert.ok(samples.every(s => s.error < .5), 'Every wire endpoint must track its live port while the mouse is still held')
+}
+
 module.exports = async function verifyWires(page, { noteId, imageId, generatorId }) {
   const links = () => page.evaluate(() => window.trial.api.getSceneElements().filter(e => e.customData?.muraLink === 'generation'))
   let wires = await links()
   assert.ok(wires.every(e => e.locked && e.opacity === 0), 'Generation records must not remain editable canvas arrows')
+  await verifyLiveDragging(page, { noteId, imageId, generatorId })
+  wires = await links()
   const id = wires.find(e => e.startBinding.elementId === imageId).id
   const path = () => page.locator(`[data-generation-wire="${id}"]`)
   const midpoint = () => path().evaluate(path => {
@@ -35,7 +75,7 @@ module.exports = async function verifyWires(page, { noteId, imageId, generatorId
   const beforePan = await page.evaluate(() => window.trial.api.getAppState().scrollX)
   await page.mouse.move(p.x, p.y); await page.mouse.down({ button: 'middle' }); await page.mouse.move(p.x + 45, p.y, { steps: 8 }); await page.mouse.up({ button: 'middle' })
   assert.notEqual(await page.evaluate(() => window.trial.api.getAppState().scrollX), beforePan, 'Wires must not block board panning')
-  const canvas = await page.locator('.board-canvas').boundingBox(), empty = { x: canvas.x + 65, y: canvas.y + canvas.height - 95 }
+  const canvas = await page.locator('.board-canvas').boundingBox(), empty = { x: canvas.x + canvas.width - 65, y: canvas.y + canvas.height - 95 }
   await drag('Reconnect target', empty, true)
   assert.equal((await links()).length, 2, 'Escape must preserve the original connection')
   await drag('Reconnect target', empty)

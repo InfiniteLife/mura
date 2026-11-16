@@ -260,6 +260,8 @@ unload models on your real server or measure GPU memory/performance.
 `--generation-wires` checks pointer reconnection, blank drops, Escape, context
 disconnect, undo, item movement/deletion, selection exclusion, panning, ordinary
 arrows and saved-board reopening without invoking a generation provider.
+It samples wire endpoints during held-pointer drags of images, notes and
+generators, rather than only checking their positions after mouse-up.
 
 Opt-in live runs consume actual provider resources:
 
