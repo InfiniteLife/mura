@@ -137,7 +137,7 @@ module.exports = async function verify(page, { noteId, imageId, generatorId, job
 
   await select([resultId])
   const view = await page.evaluate(() => { const { scrollX, scrollY, zoom } = window.trial.api.getAppState(); return { scrollX, scrollY, zoom } })
-  await page.getByRole('button', { name: 'Go to producing generator', exact: true }).click()
+  await page.getByRole('button', { name: 'Jump to generator', exact: true }).click()
   await page.getByRole('button', { name: 'Return to previous view', exact: true }).waitFor()
   await page.keyboard.press('Alt+ArrowLeft')
   await page.waitForFunction(view => { const s = window.trial.api.getAppState(); return Math.abs(s.scrollX - view.scrollX) < .01 && Math.abs(s.scrollY - view.scrollY) < .01 && s.zoom.value === view.zoom.value }, view)
