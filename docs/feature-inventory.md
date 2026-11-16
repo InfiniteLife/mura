@@ -90,6 +90,14 @@ design requirements. The initial implementation is documented in [workbench](wor
   that can feed another node. Ordinary dependency arrows do not execute work.
 - Node/provider/workflow settings use the existing Details panel. The canvas
   shows only identity, connections, Generate/Cancel, and progress.
+- Selected concept C: new pill nodes, curved connections, grouped multi-image
+  strips, whole-strip input handles and undoable Expand to board. Original bytes
+  and existing node geometry remain unchanged.
+- Quiet bottom-bar progress/completion indicator; Alt+J visits the active/latest
+  job and Alt+Left restores the previous board and exact view, including closed
+  tabs in the open project. No completion pop-ups or automatic camera movement.
+- Unload models requests cached ComfyUI memory release while keeping the server
+  running. Queued/running server work blocks it; no other app's memory is touched.
 - Separate Codex sessions are acceptable and now verified with ChatGPT login;
   local ComfyUI API-format workflows are also verified with real text/image inputs.
 - Generation stays outside the renderer. ComfyUI sampling progress is real;

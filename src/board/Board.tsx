@@ -17,6 +17,8 @@ import { useGeneration } from './useGeneration'
 import { GenerationOverlay } from './GenerationOverlay'
 import { GenerationPanel } from './GenerationPanel'
 import { ComfyConnection } from './ComfyConnection'
+import { GenerationActivity } from './GenerationActivity'
+import { useGenerationNavigation } from './useGenerationNavigation'
 import './generation.css'
 
 declare const __MURA_EXCALIDRAW_REVISION__: string
@@ -35,12 +37,14 @@ export function Board() {
   const input = useRef<HTMLInputElement>(null), container = useRef<HTMLElement>(null), importing = useRef(false)
   const workspace = useProject(() => importing.current)
   const generation = useGeneration(api, workspace, importing)
-  const boardBusy = workspace.busy || generation.pending
   const boardJobs = generation.jobs.filter(job => job.boardId === workspace.project?.boardId)
   const waiting = generation.jobs.find(job => job.status === 'completed')
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [unloadingModels, setUnloadingModels] = useState(false)
   const [focusGenerator, setFocusGenerator] = useState<string | null>(null)
   const applied = useRef({ mount: 0, revision: 0 })
+  const navigation = useGenerationNavigation(api, workspace, generation, importing, () => applied.current.mount === workspace.mount && applied.current.revision === workspace.revision)
+  const boardBusy = workspace.busy || generation.pending || navigation.busy
   const { initial, message, error, setMessage, setError } = workspace
   const activeBoard = initial ? workspace.project?.project.boards.find(b => b.id === workspace.project?.boardId) : undefined
   useEffect(() => { if (!initial) { setApi(null); setSelected([]); selectionKey.current = ''; setCount(0) } }, [initial])
@@ -142,10 +146,10 @@ export function Board() {
     {workspace.cacheWarning && <div role="alert" className="error">{workspace.cacheWarning}</div>}
     {settingsOpen && <CacheSettingsDialog settings={workspace.cacheSettings} warning={workspace.cacheWarning} error={error} close={() => setSettingsOpen(false)} submit={workspace.saveCacheSettings} />}
     <div className="workbench-body">
-    <ProjectSidebar document={workspace.project} busy={workspace.busy} open={workspace.switchBoard} edit={workspace.editProject} saveAs={workspace.saveAs} error={workspace.error} activeId={activeBoard?.id ?? null} />
+    <ProjectSidebar document={workspace.project} busy={boardBusy} open={workspace.switchBoard} edit={workspace.editProject} saveAs={workspace.saveAs} error={workspace.error} activeId={activeBoard?.id ?? null} />
     <section className="board-workspace" aria-label="Board workspace">
     <BoardTabs key={workspace.project?.root ?? 'draft'} document={workspace.project} ids={workspace.openBoards} activeId={activeBoard?.id ?? null} draft={!workspace.project && !!initial}
-      busy={workspace.busy} error={error} open={workspace.switchBoard} close={workspace.closeBoards} edit={workspace.editProject} />
+      busy={boardBusy} error={error} open={workspace.switchBoard} close={workspace.closeBoards} edit={workspace.editProject} />
     {initial && <div className="board-toolbar"><div className="board-title"><span className="eyebrow">REFERENCE BOARD</span><h2>{activeBoard?.name || 'Untitled board'}</h2></div>
       <div className="board-tools"><button disabled={!api || workspace.busy} onClick={() => void run(async () => addNote(api!))}><Icon name="note" size={17} />Add note</button>
       <button disabled={!api || boardBusy} onClick={() => void run(async () => { setFocusGenerator(addGenerator(api!)); toggleDetails(true) })}>Image generation</button>
@@ -171,7 +175,7 @@ export function Board() {
         {!workspace.project && <button onClick={workspace.startBlank}>Start a blank unsaved board</button>}</div>}
       {initial && count === 0 && <div className="canvas-welcome"><span className="eyebrow">SPACE TO EXPLORE</span><h2>Every game starts<br />with an idea.</h2><p>Drop your references here, or add a note.<br />Arrange freely. Keep the originals.</p></div>}
       {initial && <Excalidraw key={workspace.mount} excalidrawAPI={value => { applied.current = { mount: workspace.mount, revision: workspace.revision }; setApi(value) }} initialData={{ ...initial, appState: initialState }} UIOptions={options} autoFocus theme="dark"
-        viewModeEnabled={workspace.busy}
+        viewModeEnabled={workspace.busy || navigation.busy}
         onPaste={async (_data, event) => {
           // Context-menu paste calls the SDK directly, without a DOM paste event.
           const files = Array.from(event?.clipboardData?.files || [])
@@ -194,6 +198,13 @@ export function Board() {
         run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} importResult={job => void generation.importResult(job)} /> : undefined} />}
     </div>
     <footer className="bottom-bar"><div className="save-status"><span className={`status-dot ${error ? 'failed' : ''}`} /><span role="status">{message}</span></div>
+      <GenerationActivity job={navigation.job} boardName={workspace.project?.project.boards.find(board => board.id === navigation.job?.boardId)?.name} busy={boardBusy} canReturn={navigation.canReturn} visit={navigation.visit} back={navigation.back} />
+      <button className="unload-models" disabled={unloadingModels || boardBusy || generation.jobs.some(job => job.status === 'running')}
+        title="Release cached ComfyUI models from GPU memory. The next generation reloads them."
+        onClick={() => { setUnloadingModels(true); void run(async () => {
+          try { await window.desktop.unloadComfyModels(); setMessage('Model unload requested. ComfyUI stays running.') }
+          finally { setUnloadingModels(false) }
+        }) }}>{unloadingModels ? 'Unloading...' : 'Unload models'}</button>
       {waiting && <button className="generation-pending" disabled={boardBusy} onClick={() => {
         if (waiting.boardId !== workspace.project?.boardId || workspace.closed) void workspace.switchBoard(waiting.boardId)
         else void generation.importResult(waiting)

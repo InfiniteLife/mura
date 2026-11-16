@@ -21,6 +21,17 @@ export async function comfyCatalog(url: string, signal?: AbortSignal): Promise<R
   if (!object(catalog)) throw new Error('ComfyUI node catalog is unavailable.')
   return catalog
 }
+export async function unloadComfyModels(url: string): Promise<void> {
+  validateGenerationSettings({ codexPath: '', comfyUrl: url })
+  const queue = await json(url, '/queue')
+  if (!Array.isArray(queue?.queue_running) || !Array.isArray(queue?.queue_pending)) throw new Error('ComfyUI could not report its queue. No models were unloaded.')
+  if (queue.queue_running.length || queue.queue_pending.length) throw new Error('ComfyUI has running or queued work. Wait for it to finish before unloading models.')
+  // ComfyUI acknowledges this with an empty response and frees memory in its worker.
+  const response = await fetch(url + '/free', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ unload_models: true, free_memory: true }), signal: AbortSignal.timeout(30000), redirect: 'error' })
+  await response.body?.cancel()
+  if (!response.ok) throw new Error(`ComfyUI model unload request failed (${response.status}).`)
+}
 function inspect(graph: ComfyWorkflow, name: string, catalog: Record<string, any>): WorkflowImport {
   const inputs: WorkflowImport['inputs'] = [], parameters: WorkflowImport['parameters'] = []
   for (const [nodeId, node] of Object.entries(graph)) {

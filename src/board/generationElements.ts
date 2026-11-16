@@ -3,16 +3,17 @@ import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { BinaryFileData, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { GenerationConfig, GenerationJob } from '../shared/generation'
 import type { ImageFile } from '../shared/project'
-import { placeGenerationOutput } from './generationLayout'
+import { layoutGenerationStrip, resultGroupId } from './generationLayout'
 
 export const isGenerator = (element: ExcalidrawElement) => !!element.customData?.muraGenerator
 export const isGenerationSource = (element: ExcalidrawElement) => !isGenerator(element) && (element.type === 'image' || element.type === 'text' && !element.containerId || !!element.customData?.muraNote)
 export function addGenerator(api: ExcalidrawImperativeAPI) {
   const state = api.getAppState(), selected = api.getSceneElements().filter(e => state.selectedElementIds[e.id] && isGenerationSource(e))
-  const point = selected.length ? { x: Math.max(...selected.map(e => e.x + e.width)) + 100, y: Math.min(...selected.map(e => e.y)) }
-    : viewportCoordsToSceneCoords({ clientX: state.offsetLeft + state.width / 2 - 140, clientY: state.offsetTop + state.height / 2 - 60 }, state)
+  const point = selected.length ? { x: (Math.min(...selected.map(e => e.x)) + Math.max(...selected.map(e => e.x + e.width))) / 2 - 180, y: Math.max(...selected.map(e => e.y + e.height)) + 100 }
+    : viewportCoordsToSceneCoords({ clientX: state.offsetLeft + state.width / 2 - 180, clientY: state.offsetTop + state.height / 2 - 32 }, state)
   const config: GenerationConfig = { version: 1, provider: 'codex', prompt: '' }
-  const [element] = convertToExcalidrawElements([{ type: 'rectangle', ...point, width: 260, height: 132, roughness: 0, strokeWidth: 1,
+  // Keep the filled native hit target for dragging/binding; the overlay draws the pill.
+  const [element] = convertToExcalidrawElements([{ type: 'rectangle', ...point, width: 360, height: 64, roughness: 0, strokeWidth: 1, opacity: 0,
     strokeColor: '#a58d68', backgroundColor: '#27292d', fillStyle: 'solid', roundness: { type: 3 }, customData: { muraGenerator: config } }])
   api.updateScene({ elements: [...api.getSceneElements(), element], appState: { selectedElementIds: { [element.id]: true } }, captureUpdate: CaptureUpdateAction.IMMEDIATELY })
   for (const source of selected) connectGeneration(api, source.id, element.id)
@@ -25,9 +26,10 @@ export function connectGeneration(api: ExcalidrawImperativeAPI, sourceId: string
   const elements = api.getSceneElements(), source = elements.find(e => e.id === sourceId), target = elements.find(e => e.id === targetId)
   if (!source || !target || !isGenerationSource(source) || !isGenerator(target)) throw new Error('Connect text, a note, or an image to a generation node.')
   if (elements.some(e => e.type === 'arrow' && e.customData?.muraLink === 'generation' && e.startBinding?.elementId === sourceId && e.endBinding?.elementId === targetId)) return
-  const x = source.x + source.width + 8, y = source.y + source.height / 2
-  const [arrow] = convertToExcalidrawElements([{ type: 'arrow', x, y, points: [[0, 0], [target.x - 8 - x, target.y + target.height / 2 - y]],
-    roughness: 0, strokeWidth: 2, strokeColor: '#d4b586', endArrowhead: 'arrow',
+  const x = source.x + source.width / 2, y = source.y + source.height + 8
+  const dx = target.x + target.width / 2 - x, dy = target.y - 8 - y
+  const [arrow] = convertToExcalidrawElements([{ type: 'arrow', x, y, points: [[0, 0], [dx * .15, dy * .45], [dx * .85, dy * .55], [dx, dy]],
+    roughness: 0, strokeWidth: 1, strokeColor: '#b8a788', roundness: { type: 2 }, endArrowhead: 'triangle',
     customData: { muraLink: 'generation' } }])
   if (arrow.type !== 'arrow') throw new Error('Could not create a generation connection.')
   const connected = newElementWith(arrow, { startBinding: { elementId: source.id, focus: 0, gap: 8 }, endBinding: { elementId: target.id, focus: 0, gap: 8 } })
@@ -40,8 +42,7 @@ export function disconnectGeneration(api: ExcalidrawImperativeAPI, arrowId: stri
 export async function addGenerationResults(api: ExcalidrawImperativeAPI, job: GenerationJob, files: ImageFile[]) {
   const elements = api.getSceneElements(), generator = elements.find(e => e.id === job.generatorId)
   const state = api.getAppState(), fallback = viewportCoordsToSceneCoords({ clientX: state.offsetLeft + state.width / 2, clientY: state.offsetTop + state.height / 2 }, state)
-  let x = generator ? generator.x + generator.width + 100 : fallback.x
-  const y = generator?.y ?? fallback.y, shapes: Parameters<typeof convertToExcalidrawElements>[0] = []
+  const shapes: Parameters<typeof convertToExcalidrawElements>[0] = [], sizes: { width: number; height: number }[] = []
   const assets: BinaryFileData[] = []
   for (const output of job.outputs) {
     if (elements.some(e => e.customData?.muraGenerationResult?.runId === job.id && e.customData.muraGenerationResult.outputId === output.id)) continue
@@ -49,15 +50,18 @@ export async function addGenerationResults(api: ExcalidrawImperativeAPI, job: Ge
     if (!file) throw new Error('Generated image is unavailable; pending output has been kept.')
     const bitmap = await createImageBitmap(await (await fetch(file.dataURL)).blob())
     try {
-      const ratio = Math.min(1, 360 / Math.max(bitmap.width, bitmap.height))
-      const position = placeGenerationOutput(api.getSceneElements().filter(e => e.customData?.muraGenerationResult?.generatorId === job.generatorId), { x, y, width: bitmap.width * ratio, height: bitmap.height * ratio })
-      shapes.push({ type: 'image', ...position, width: bitmap.width * ratio, height: bitmap.height * ratio,
+      const ratio = Math.min(1, 240 / bitmap.height, 360 / bitmap.width)
+      const size = { width: bitmap.width * ratio, height: bitmap.height * ratio }; sizes.push(size)
+      shapes.push({ type: 'image', x: 0, y: 0, ...size, groupIds: [resultGroupId(job.id)],
         fileId: file.id as BinaryFileData['id'], status: 'saved', scale: [1, 1], customData: { name: output.name, sourceWidth: bitmap.width, sourceHeight: bitmap.height,
           muraGenerationResult: { version: 1, runId: job.id, outputId: output.id, generatorId: job.generatorId, provider: job.provider, prompt: job.prompt, sourceIds: job.sourceIds } } })
-      assets.push(file as BinaryFileData); x += bitmap.width * ratio + 24
+      assets.push(file as BinaryFileData)
     } finally { bitmap.close() }
   }
   if (!shapes.length) return
+  const current = api.getSceneElements()
+  const positions = layoutGenerationStrip(current.filter(e => e.type !== 'arrow' && !e.isDeleted), generator || { ...fallback, width: 0, height: 0 }, sizes)
+  shapes.forEach((shape, index) => Object.assign(shape, positions[index]))
   api.addFiles(assets)
   api.updateScene({ elements: [...api.getSceneElements(), ...convertToExcalidrawElements(shapes)], captureUpdate: CaptureUpdateAction.IMMEDIATELY })
 }

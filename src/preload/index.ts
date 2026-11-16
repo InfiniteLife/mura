@@ -12,6 +12,7 @@ const desktop: DesktopApi = {
   chooseComfyInstallation: () => ipcRenderer.invoke('mura:choose-comfy-installation'),
   getComfyStatus: () => ipcRenderer.invoke('mura:get-comfy-status'),
   openComfyUI: () => ipcRenderer.invoke('mura:open-comfy-ui'),
+  unloadComfyModels: () => ipcRenderer.invoke('mura:unload-comfy-models'),
   getComfySetup: () => ipcRenderer.invoke('mura:get-comfy-setup'),
   chooseComfySetup: () => ipcRenderer.invoke('mura:choose-comfy-setup'),
   installComfySetup: id => ipcRenderer.invoke('mura:install-comfy-setup', id),

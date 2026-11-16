@@ -16,17 +16,38 @@ The board stays usable while a provider works.
    there or delete their arrows. Renaming an input does not break a connection.
 5. Press **Generate**. Text inputs are combined in connection order. Image inputs
    fill ComfyUI's selected image slots in that same order.
-6. The generated image appears to the right of the node as an ordinary board
-   image. It retains its original bytes and can become another node's input.
+6. Results appear in a compact image strip below the node. Each image retains
+   its original bytes. Drag the strip's **+** handle to connect all its images
+   to another node, or double-click into the group to select an individual image.
+   **Expand to board** ungroups the images without changing their positions or
+   quality; this is undoable. ComfyUI still requires matching image-input slots.
 
 Settings changes never trigger generation. One job runs at a time across the
 app in this slice. Previously generated images are not replaced.
+New nodes use the selected compact pill design; existing node sizes and positions
+are preserved. The image strip is a normal Excalidraw group, not a new file format.
 
 ComfyUI supplies actual sampling progress when available. Queuing/model loading
 and Codex generation use an indeterminate bar, not invented percentages. Cancel
 targets only Mura's own Codex process or the exact ComfyUI job ID. Older ComfyUI
 servers without targeted cancellation report that the job may still be running;
 Mura never falls back to interrupting all work on the server.
+
+### Quiet Progress And Navigation
+
+The bottom bar shows the active job, or the latest job in the open project. Its
+circle fills with real reported progress; unknown-duration stages show activity
+instead. Finished results and failures remain visible without sounds, pop-ups,
+or moving your current view.
+
+Click the indicator or press **Alt+J** to visit the job's images (or its node
+while running). Mura saves first and opens the originating board, even if its
+tab was closed. **Alt+Left**, or **Back** beside the indicator, restores the exact
+previous board position and zoom. Shortcuts leave text fields and open dialogs
+alone. The return point lasts for this session and resets on a project change;
+this is not general navigation history. Missing targets and save errors are shown
+without discarding the current board. These controls do not create a batch queue;
+the existing eight-output limit still applies.
 
 ## Connections
 
@@ -85,6 +106,13 @@ can be updated explicitly; existing boards keep their own workflow snapshots.
 configured server and opens its interface in your default browser without
 starting another server. If ComfyUI is stopped, Mura points to **AI connections**;
 browser-opening failures are shown in the app instead of being ignored.
+
+**Unload models** in the bottom bar asks the configured ComfyUI server to release
+cached models and execution memory. ComfyUI stays running; the next generation
+reloads what it needs. Mura refuses the request when the server reports running
+or queued work, including jobs from another application. Success means ComfyUI
+accepted the request, not a measured amount of VRAM reclaimed. It does not touch
+other applications' GPU allocations or a Codex session.
 
 Mura uses existing model directories in place, with separate profile-local input,
 output, temporary files and logs under `comfy/<installation-id>/server.log`. It
@@ -213,6 +241,13 @@ future work.
 fixture. It exercises real pointer connections, settings, workflow values,
 cross-tab delivery, exact file hashes, painted output, and restart deduplication.
 It does not consume provider usage or download models.
+
+`node scripts/verify-generation.cjs --quiet-generation` additionally checks four
+outputs, strip connections/ungrouping, jump/return across boards and closed tabs,
+save failures, missing targets, editing guards, and exact camera restoration.
+`--unload-comfy` checks the memory-release button against an isolated server,
+including queued external work and stopped-server feedback. These checks do not
+unload models on your real server or measure GPU memory/performance.
 
 Opt-in live runs consume actual provider resources:
 

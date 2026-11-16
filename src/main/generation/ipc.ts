@@ -5,7 +5,7 @@ import type { ProjectSession } from '../projectStore'
 import { validateComfyWorkflow, validateGenerationSettings, type ComfyWorkflow, type GenerationRequest, type SavedWorkflow } from '../../shared/generation'
 import { GenerationJobs } from './jobs'
 import { runCodex } from './codex'
-import { comfyCatalog, inspectWorkflow, runComfy } from './comfyui'
+import { comfyCatalog, inspectWorkflow, runComfy, unloadComfyModels } from './comfyui'
 import { authorizeCodexPath, readGenerationSettings, writeGenerationSettings } from './settings'
 import { ComfyService } from './localComfy'
 import { discoverComfyInstallations, rememberComfyFolder, resolveComfyInstallation } from './installations'
@@ -47,6 +47,12 @@ export function registerGenerationIpc(window: BrowserWindow, userData: string, a
     if (status.state !== 'ready') throw new Error(status.state === 'stopped'
       ? 'ComfyUI is not running. Start it from AI connections, then try again.' : status.message)
     await shell.openExternal(settings.comfyUrl)
+  })
+  handle('unload-comfy-models', async () => {
+    const settings = await preferences(), status = await comfy.check(settings)
+    if (status.state !== 'ready') throw new Error(status.state === 'stopped'
+      ? 'ComfyUI is not running. There are no connected models to unload.' : status.message)
+    await unloadComfyModels(settings.comfyUrl)
   })
   handle('list-generation-workflows', async () => {
     const entries = await library.entries()

@@ -1,69 +1,85 @@
 import { useEffect, useRef, useState } from 'react'
-import { CaptureUpdateAction, viewportCoordsToSceneCoords } from '@excalidraw/excalidraw'
+import { CaptureUpdateAction, getSceneVersion, newElementWith, viewportCoordsToSceneCoords } from '@excalidraw/excalidraw'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { GenerationJob } from '../shared/generation'
 import { connectGeneration, isGenerator, isGenerationSource } from './generationElements'
+import { generationResultGroups } from './generationLayout'
 
 export function GenerationOverlay({ api, jobs, busy, run, cancel, details, error }: {
   api: ExcalidrawImperativeAPI; jobs: GenerationJob[]; busy: boolean
   run: (id: string) => void; cancel: (job: GenerationJob) => void; details: () => void; error: (message: string) => void
 }) {
   const layer = useRef<HTMLDivElement>(null), wire = useRef<SVGPathElement>(null)
-  const [items, setItems] = useState<{ nodes: readonly ExcalidrawElement[]; source?: ExcalidrawElement }>({ nodes: [] })
-  const dragging = useRef<ExcalidrawElement | null>(null), [connecting, setConnecting] = useState(false)
+  const [items, setItems] = useState<{ nodes: readonly ExcalidrawElement[]; sources: readonly ExcalidrawElement[]; groups: ReturnType<typeof generationResultGroups<ExcalidrawElement>> }>({ nodes: [], sources: [], groups: [] })
+  const dragging = useRef<readonly ExcalidrawElement[]>([]), [connecting, setConnecting] = useState(false)
+  const dragStart = useRef({ x: 0, y: 0 })
   useEffect(() => {
     let key = ''
     const sync: Parameters<ExcalidrawImperativeAPI['onChange']>[0] = (elements, state) => {
       // Camera changes update one transform, not React state or image data.
       if (layer.current) layer.current.style.transform = `translate(${state.scrollX * state.zoom.value}px, ${state.scrollY * state.zoom.value}px) scale(${state.zoom.value})`
-      const nodes = elements.filter(e => !e.isDeleted && isGenerator(e))
-      const selected = elements.filter(e => !e.isDeleted && state.selectedElementIds[e.id] && isGenerationSource(e))
-      const source = selected.length === 1 ? selected[0] : undefined
-      const next = JSON.stringify([...nodes.map(e => [e.id, e.version, e.versionNonce]), source && [source.id, source.version, source.versionNonce]])
-      if (next !== key) { key = next; setItems({ nodes, source }) }
+      const next = `${getSceneVersion(elements)}:${Object.keys(state.selectedElementIds).filter(id => state.selectedElementIds[id]).join(',')}`
+      if (next === key) return
+      key = next
+      setItems({ nodes: elements.filter(e => !e.isDeleted && isGenerator(e)),
+        sources: elements.filter(e => !e.isDeleted && state.selectedElementIds[e.id] && isGenerationSource(e)), groups: generationResultGroups(elements) })
     }
     sync(api.getSceneElements(), api.getAppState(), api.getFiles())
     return api.onChange(sync)
   }, [api])
   function end(clientX: number, clientY: number) {
-    const source = dragging.current; dragging.current = null; setConnecting(false)
+    const sources = dragging.current; dragging.current = []; setConnecting(false)
     if (wire.current) wire.current.setAttribute('d', '')
-    if (!source || busy) return
+    if (!sources.length || busy) return
     const point = viewportCoordsToSceneCoords({ clientX, clientY }, api.getAppState())
     const target = [...api.getSceneElements()].reverse().find(e => isGenerator(e) && point.x >= e.x - 20 && point.x <= e.x + e.width + 20 && point.y >= e.y - 20 && point.y <= e.y + e.height + 20)
     if (!target) return
-    try { connectGeneration(api, source.id, target.id) } catch (reason) { error(String(reason)) }
+    try { for (const source of sources) connectGeneration(api, source.id, target.id) } catch (reason) { error(String(reason)) }
+  }
+  function handle(sources: readonly ExcalidrawElement[], x: number, y: number, label: string) {
+    return <button className="generation-source" aria-label={label} title={sources.length > 1 ? `Drag all ${sources.length} images to a generation node` : 'Drag to a generation node'} disabled={busy}
+      style={{ left: x - 9, top: y - 9 }}
+      onPointerDown={event => { if (event.button !== 0) return; event.preventDefault(); event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect(); dragStart.current = viewportCoordsToSceneCoords({ clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }, api.getAppState()); dragging.current = sources; setConnecting(true); event.currentTarget.setPointerCapture(event.pointerId) }}
+      onPointerMove={event => {
+        if (!dragging.current.length || !wire.current) return
+        const point = viewportCoordsToSceneCoords(event, api.getAppState())
+        const start = dragStart.current
+        wire.current.setAttribute('d', `M ${start.x} ${start.y} C ${start.x} ${start.y + 70}, ${point.x} ${point.y - 70}, ${point.x} ${point.y}`)
+      }} onPointerUp={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); end(event.clientX, event.clientY) }}
+      onPointerCancel={() => { dragging.current = []; setConnecting(false); wire.current?.setAttribute('d', '') }}
+      onKeyDown={event => { if (event.key === 'Escape') { dragging.current = []; setConnecting(false); wire.current?.setAttribute('d', '') } }}>+</button>
   }
   return <div className={`generation-overlay ${connecting ? 'connecting' : ''}`}>
     <div ref={layer} className="generation-scene">
       <svg className="generation-wire"><path ref={wire} /></svg>
+      {items.groups.map(group => {
+        const generator = items.nodes.find(node => node.id === group.generatorId)
+        return <div key={group.id} className="generation-results" data-result-group={group.id} style={{ left: group.x, top: group.y, width: group.width, height: group.height }}>
+          {generator && <svg className="generation-result-wire"><path d={`M ${generator.x + generator.width / 2 - group.x} ${generator.y + generator.height - group.y} Q ${group.width / 2} -24 ${group.width / 2} 0`} /></svg>}
+          <div className="generation-results-heading"><button title="Select all result images" onClick={() => api.updateScene({ appState: { selectedElementIds: Object.fromEntries(group.images.map(image => [image.id, true])), selectedGroupIds: { [group.id]: true } }, captureUpdate: CaptureUpdateAction.NEVER })}>{group.images.length} {group.images.length === 1 ? 'image' : 'images'}</button>
+            <span>All {group.images.length}</span><button disabled={busy} onClick={() => api.updateScene({ elements: api.getSceneElements().map(e => e.groupIds.includes(group.id) ? newElementWith(e, { groupIds: e.groupIds.filter(id => id !== group.id) }) : e), appState: { selectedGroupIds: {} }, captureUpdate: CaptureUpdateAction.IMMEDIATELY })}>Expand to board</button></div>
+          {handle(group.images, group.width / 2, 20, `Connect all ${group.images.length} result images`)}
+        </div>
+      })}
       {items.nodes.map(node => {
         const job = jobs.find(j => j.generatorId === node.id), running = job?.status === 'running'
         return <div key={node.id} className="generation-node" data-generator-id={node.id}
           style={{ left: node.x, top: node.y, width: node.width, height: node.height, transform: `rotate(${node.angle}rad)` }}>
-          <span className="generation-input" title="Drop a connection here" />
+          <span className="generation-input" title="Drop text or image connections here" />
           <button className="generation-title" disabled={busy} onClick={() => {
             api.updateScene({ appState: { selectedElementIds: { [node.id]: true } }, captureUpdate: CaptureUpdateAction.NEVER }); details()
-          }}>IMAGE GENERATION <span>{node.customData!.muraGenerator.provider === 'comfyui' ? 'ComfyUI' : 'Codex'}</span></button>
+          }} title="Edit generation settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9Z" /></svg><span>{node.customData!.muraGenerator.workflow?.name || 'Image generation'}</span></button>
+          <span className="generation-provider">{node.customData!.muraGenerator.provider === 'comfyui' ? 'ComfyUI' : 'Codex'}</span>
           <div className="generation-node-bottom">
-            <span className={job?.error ? 'generation-failure' : ''} title={job?.error || job?.message}>{job?.error ? 'Needs attention' : job?.message || 'Connect text or images'}</span>
             <button disabled={busy || !running && jobs.some(j => j.status === 'running')} onClick={() => running ? cancel(job) : run(node.id)}>{running ? 'Cancel' : 'Generate'}</button>
           </div>
+          <span className={`generation-node-status ${job?.error ? 'generation-failure' : ''}`} title={job?.error || job?.message}>{job?.error ? 'Needs attention' : running ? job.progress === undefined ? job.message : `${Math.round(job.progress * 100)}%` : job ? `${job.outputs.length} images / ${job.status === 'imported' ? 'Done' : job.status}` : 'Connect text or images'}</span>
+          <span className="generation-output" />
           {running && <progress aria-label="Generation progress" max={1} value={job.progress} />}
         </div>
       })}
-      {items.source && <button className="generation-source" aria-label="Drag generation connection" title="Drag to a generation node" disabled={busy}
-        style={{ left: items.source.x + items.source.width + 6, top: items.source.y + items.source.height / 2 - 11 }}
-        onPointerDown={event => { if (event.button !== 0) return; event.preventDefault(); event.stopPropagation(); dragging.current = items.source!; setConnecting(true); event.currentTarget.setPointerCapture(event.pointerId) }}
-        onPointerMove={event => {
-          const source = dragging.current
-          if (!source || !wire.current) return
-          const point = viewportCoordsToSceneCoords(event, api.getAppState()), x = source.x + source.width + 17, y = source.y + source.height / 2
-          wire.current.setAttribute('d', `M ${x} ${y} C ${x + 70} ${y}, ${point.x - 70} ${point.y}, ${point.x} ${point.y}`)
-        }} onPointerUp={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); end(event.clientX, event.clientY) }}
-        onPointerCancel={() => { dragging.current = null; setConnecting(false); wire.current?.setAttribute('d', '') }}
-        onKeyDown={event => { if (event.key === 'Escape') { dragging.current = null; setConnecting(false); wire.current?.setAttribute('d', '') } }}>+</button>}
+      {items.sources.length === 1 && handle(items.sources, items.sources[0].x + items.sources[0].width / 2, items.sources[0].y + items.sources[0].height + 10, 'Drag generation connection')}
     </div>
   </div>
 }

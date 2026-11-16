@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 import { once } from 'node:events'
 import { CodexRpc } from '../src/main/generation/codexProtocol'
 import { readCodexImage } from '../src/main/generation/codex'
-import { inspectWorkflow, runComfy } from '../src/main/generation/comfyui'
+import { inspectWorkflow, runComfy, unloadComfyModels } from '../src/main/generation/comfyui'
 import type { ProviderInput } from '../src/main/generation/types'
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZ1sAAAAASUVORK5CYII=', 'base64')
@@ -36,11 +36,11 @@ describe('Codex protocol', () => {
   })
 })
 
-async function fixture(options: { fail?: boolean; paid?: boolean; pending?: boolean; cancelFails?: boolean } = {}) {
+async function fixture(options: { fail?: boolean; paid?: boolean; pending?: boolean; cancelFails?: boolean; queue?: unknown; freeFails?: boolean } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'mura-provider-'))
   cleanup.push(() => rm(directory, { recursive: true, force: true }))
   const reference = join(directory, 'reference.png'); await writeFile(reference, png)
-  let submitted: any, uploaded = Buffer.alloc(0)
+  let submitted: any, freed: any, uploaded = Buffer.alloc(0)
   const requests: string[] = []
   const catalog = {
     Text: { input: { required: { text: ['STRING', { multiline: true }] } }, api_node: options.paid },
@@ -53,6 +53,8 @@ async function fixture(options: { fail?: boolean; paid?: boolean; pending?: bool
     const body = Buffer.concat(chunks)
     const send = (value: unknown) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(value)) }
     if (req.url === '/object_info') send(catalog)
+    else if (req.url === '/queue') send(options.queue ?? { queue_running: [], queue_pending: [] })
+    else if (req.url === '/free') { freed = { method: req.method, body: JSON.parse(body.toString()) }; res.statusCode = options.freeFails ? 500 : 200; res.end() }
     else if (req.url === '/upload/image') { uploaded = body; send({ name: 'uploaded.png', subfolder: '', type: 'input' }) }
     else if (req.url === '/prompt') { submitted = JSON.parse(body.toString()); if (options.fail) res.statusCode = 400; send(options.fail ? { error: 'Missing model', node_errors: { 1: 'not found' } } : { prompt_id: 'job-one' }) }
     else if (req.url === '/history/job-one') send(options.pending ? {} : { 'job-one': { status: { completed: true, status_str: 'success' }, outputs: { 3: { images: [{ filename: 'result.png', subfolder: '', type: 'output' }] } } } })
@@ -67,10 +69,26 @@ async function fixture(options: { fail?: boolean; paid?: boolean; pending?: bool
   const input: ProviderInput = { directory, prompt: 'Warm amber lighting', references: [{ path: reference, name: 'reference.png', mimeType: 'image/png' }],
     config: { version: 1, provider: 'comfyui', prompt: '', workflow: { name: 'test', graph, promptInput: { nodeId: '1', input: 'text' }, imageInputs: [{ nodeId: '2', input: 'image' }] } },
     settings: { codexPath: '', comfyUrl: url }, signal: new AbortController().signal, progress: () => {} }
-  return { url, graph, input, requests, submitted: () => submitted, uploaded: () => uploaded }
+  return { url, graph, input, requests, submitted: () => submitted, uploaded: () => uploaded, freed: () => freed }
 }
 
 describe('ComfyUI adapter', () => {
+  it('requests cached model unloading from an idle server and accepts its empty response', async () => {
+    const f = await fixture()
+    await unloadComfyModels(f.url)
+    expect(f.freed()).toEqual({ method: 'POST', body: { unload_models: true, free_memory: true } })
+    expect(f.requests).toEqual(['/queue', '/free'])
+  })
+  it('refuses to unload when the server has work, cannot report its queue, or rejects the request', async () => {
+    for (const queue of [{ queue_running: [['job']], queue_pending: [] }, { queue_running: [], queue_pending: [['job']] }, {}]) {
+      const f = await fixture({ queue })
+      await expect(unloadComfyModels(f.url)).rejects.toThrow(/queue|work/i)
+      expect(f.freed()).toBeUndefined()
+    }
+    const f = await fixture({ freeFails: true })
+    await expect(unloadComfyModels(f.url)).rejects.toThrow(/500/)
+    await expect(unloadComfyModels('https://example.com')).rejects.toThrow(/localhost|loopback/i)
+  })
   it('discovers inputs from the catalog and keeps image paths distinct from text', async () => {
     const f = await fixture()
     const result = await inspectWorkflow(f.url, f.graph, 'Test')

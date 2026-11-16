@@ -6,7 +6,7 @@ import { TreeMenu } from './TreeMenu'
 type Entry = { id: string; name: string; kind: 'board' | 'folder'; parent: string | null }
 export type Editor = { type: 'board' | 'folder'; mode: 'create' | 'rename' | 'move'; entry?: Entry; parent: string | null }
 export function ProjectSidebar({ document, busy, open, edit, saveAs, error, activeId }: {
-  document: ProjectDocument | null; busy: boolean; open: (id: string) => Promise<void>
+  document: ProjectDocument | null; busy: boolean; open: (id: string) => Promise<unknown>
   edit: (change: ProjectChange) => Promise<boolean>; saveAs: () => Promise<void>; error: string; activeId: string | null
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set()), [folder, setFolder] = useState<string | null>(null)

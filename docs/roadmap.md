@@ -96,6 +96,13 @@ Existing models stay in place. Guided installation for new Windows/NVIDIA users
 now offers the reviewed official portable package and Z-Image starter models,
 with checked downloads and model reuse. Full embedded workflow editing is deferred.
 
+Concept C adds compact new pill nodes and grouped original-image result strips.
+A quiet bottom-bar circle tracks the active/latest job; Alt+J visits it and
+Alt+Left returns to the exact prior view across boards. Unload models requests
+cached memory release from an idle ComfyUI server without shutting it down.
+These changes do not migrate boards, add automatic execution, or increase the
+existing single-job/eight-output limits.
+
 The user subsequently authorized a bounded generation slice and delegated review
 while away. Compact board nodes now connect ordinary notes/text/images to a
 separate Codex session or local ComfyUI API workflow. Editable settings stay in

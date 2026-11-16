@@ -9,9 +9,11 @@ import { submitGeneration } from './generationGraph'
 export function useGeneration(api: ExcalidrawImperativeAPI | null, workspace: ReturnType<typeof useProject>, importing: MutableRefObject<boolean>) {
   const [jobs, setJobs] = useState<GenerationJob[]>([]), [pending, setPending] = useState(false)
   const attempted = useRef(new Set<string>()), { project, revision } = workspace
+  const jobProject = useRef<string | undefined>(undefined)
   useEffect(() => {
     let alive = true
-    setJobs([]); attempted.current.clear()
+    if (jobProject.current !== project?.root) setJobs([])
+    jobProject.current = project?.root; attempted.current.clear()
     async function refresh() {
       if (!project) return
       try { const next = await window.desktop.listGenerations(project.token); if (alive) setJobs(next) }
@@ -26,10 +28,10 @@ export function useGeneration(api: ExcalidrawImperativeAPI | null, workspace: Re
     return { elements: api!.getSceneElements(), files: api!.getFiles(), appState: { scrollX, scrollY, zoom, theme, viewBackgroundColor } }
   }
   async function locked(action: () => Promise<void>) {
-    if (!api || !project) { workspace.setError('Save this board to a project folder before generating.'); return }
-    if (importing.current || workspace.busy || !workspace.isCurrent(revision)) return
+    if (!api || !project) { workspace.setError('Save this board to a project folder before generating.'); return false }
+    if (importing.current || workspace.busy || !workspace.isCurrent(revision)) return false
     importing.current = true; setPending(true); workspace.setError('')
-    try { await action() } catch (error) { workspace.setError(String(error)) }
+    try { await action(); return true } catch (error) { workspace.setError(String(error)); return false }
     finally { importing.current = false; setPending(false) }
   }
   async function run(generatorId: string) {
@@ -45,7 +47,7 @@ export function useGeneration(api: ExcalidrawImperativeAPI | null, workspace: Re
     catch (error) { workspace.setError(String(error)) }
   }
   async function importResult(job: GenerationJob) {
-    await locked(async () => {
+    return locked(async () => {
       if (job.boardId !== project!.boardId) throw new Error('Open the originating board to add this result.')
       attempted.current.add(job.id)
       const present = new Set(api!.getSceneElements().filter(e => e.customData?.muraGenerationResult?.runId === job.id).map(e => e.customData!.muraGenerationResult.outputId))

@@ -10,10 +10,12 @@ const { execFileSync } = require('node:child_process')
 const repo = join(__dirname, '..'), output = join(repo, 'output/playwright/generation')
 const appRoot = process.env.MURA_CHECK_APP_ROOT || repo
 const liveInstallation = process.argv.includes('--live-installation')
+const quiet = process.argv.includes('--quiet-generation'), outputCount = quiet ? 4 : 1
 const live = process.argv.includes('--live-comfy') || liveInstallation ? 'comfyui' : process.argv.includes('--live-codex') ? 'codex' : null
 const referenceArg = process.argv.indexOf('--reference')
 let png
-let app, page, server, submitted, upload
+let app, page, server, submitted, upload, freed
+let externalWork = false
 let ownedProfile
 function stopOwnedTestServer() {
   if (!liveInstallation || !ownedProfile) return
@@ -45,10 +47,12 @@ async function fixture() {
     const chunks = []; for await (const chunk of req) chunks.push(chunk)
     const body = Buffer.concat(chunks), send = value => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(value)) }
     if (req.url === '/system_stats') send({ system: { comfyui_version: 'fixture', argv: ['fixture.py'] } })
+    else if (req.url === '/queue') send({ queue_running: [], queue_pending: externalWork ? [['external-job']] : [] })
+    else if (req.url === '/free') { freed = { method: req.method, body: JSON.parse(body) }; res.end() }
     else if (req.url === '/object_info') send(catalog)
     else if (req.url === '/upload/image') { upload = body; send({ name: 'uploaded.png', type: 'input', subfolder: '' }) }
     else if (req.url === '/prompt') { submitted = JSON.parse(body); started = Date.now(); send({ prompt_id: 'fixture-one' }) }
-    else if (req.url === '/history/fixture-one') send(Date.now() - started < 3500 ? {} : { 'fixture-one': { status: { completed: true }, outputs: { save: { images: [{ filename: 'result.png', type: 'output' }] } } } })
+    else if (req.url === '/history/fixture-one') send(Date.now() - started < 3500 ? {} : { 'fixture-one': { status: { completed: true }, outputs: { save: { images: Array.from({ length: outputCount }, (_, index) => ({ filename: `result-${index}.png`, type: 'output' })) } } } })
     else if (req.url.startsWith('/view?')) res.end(png)
     else { res.statusCode = 404; res.end() }
   })
@@ -70,7 +74,14 @@ async function close() {
   // The native close/save handshake finished; release Playwright's debugger transport.
   await app.close(); app = null
 }
-async function select(id) { await page.evaluate(id => window.trial.api.updateScene({ appState: { selectedElementIds: { [id]: true } } }), id) }
+async function select(id) { await page.evaluate(id => window.trial.api.updateScene({ appState: { selectedElementIds: id ? { [id]: true } : {}, selectedGroupIds: {} } }), id) }
+async function setView(view) {
+  await page.evaluate(view => window.trial.api.updateScene({ appState: { ...view, zoom: { value: view.zoom } } }), view)
+  await page.waitForFunction(view => {
+    const s = window.trial.api.getAppState(); return s.scrollX === view.scrollX && s.scrollY === view.scrollY && s.zoom.value === view.zoom
+  }, view)
+  return view
+}
 async function connect(id) {
   await select(id)
   const source = page.getByRole('button', { name: 'Drag generation connection', exact: true }); await source.waitFor()
@@ -111,6 +122,24 @@ async function run() {
   ownedProfile = profile
   await mkdir(project)
   await launch(profile)
+  if (process.argv.includes('--unload-comfy')) {
+    const url = await fixture()
+    await page.evaluate(url => window.desktop.setGenerationSettings({ codexPath: '', comfyUrl: url, comfyInstallationId: '', comfyAutoStart: false }), url)
+    const unload = page.getByRole('button', { name: 'Unload models', exact: true })
+    await unload.click()
+    await page.getByRole('status').filter({ hasText: 'Model unload requested' }).waitFor()
+    assert.deepEqual(freed, { method: 'POST', body: { unload_models: true, free_memory: true } })
+    freed = undefined; externalWork = true
+    await unload.click()
+    await page.getByRole('alert').filter({ hasText: /running or queued work/ }).waitFor()
+    assert.equal(freed, undefined, 'External jobs must block unloading')
+    server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); server = null
+    await unload.click()
+    await page.getByRole('alert').filter({ hasText: /ComfyUI is not running/ }).waitFor()
+    await close()
+    console.log('PASS Unload button requests cached memory release, rejects external queued work and reports a stopped server')
+    return
+  }
   if (process.argv.includes('--open-comfy')) {
     const url = await fixture()
     await app.evaluate(({ shell, ipcMain }) => {
@@ -226,6 +255,15 @@ async function run() {
   await page.screenshot({ path: join(output, 'generation-details.png') })
   console.log('PASS Compact generation card and editable settings in existing Details panel')
   const generatorId = await page.locator('.generation-node').getAttribute('data-generator-id')
+  if (quiet) assert.equal(await page.evaluate(id => window.trial.api.getSceneElements().find(e => e.id === id).height, generatorId), 64, 'New nodes must use the compact C proportions')
+  if (quiet) assert.equal(await page.evaluate(id => window.trial.api.getSceneElements().find(e => e.id === id).opacity, generatorId), 0, 'The native hit target must not show rectangular corners behind the pill')
+  if (quiet) {
+    const original = await page.evaluate(id => { const node = window.trial.api.getSceneElements().find(e => e.id === id); return { x: node.x, y: node.y } }, generatorId)
+    const pill = await page.locator('.generation-node').boundingBox()
+    await page.mouse.move(pill.x + pill.width * .65, pill.y + pill.height * .8); await page.mouse.down()
+    await page.mouse.move(pill.x + pill.width * .65 + 50, pill.y + pill.height * .8 + 40, { steps: 8 }); await page.mouse.up()
+    await page.waitForFunction(({ id, original }) => { const node = window.trial.api.getSceneElements().find(e => e.id === id); return node.x !== original.x && node.y !== original.y && node.height === 64 }, { id: generatorId, original })
+  }
   await page.getByRole('button', { name: 'Disconnect Note', exact: true }).click()
   await connect(noteId)
   await page.waitForFunction(() => window.trial.api.getSceneElements().filter(e => e.customData?.muraLink === 'generation').length === 1)
@@ -235,7 +273,7 @@ async function run() {
   await page.waitForFunction(() => window.trial.api.getSceneElements().some(e => e.type === 'image'))
   const imageId = await page.evaluate(noteId => {
     const api = window.trial.api, note = api.getSceneElements().find(e => e.id === noteId), image = api.getSceneElements().find(e => e.type === 'image')
-    api.updateScene({ elements: api.getSceneElements().map(e => e.id === image.id ? { ...e, x: note.x, y: note.y + note.height + 70, width: 220, height: 220, version: e.version + 1 } : e) })
+    api.updateScene({ elements: api.getSceneElements().map(e => e.id === image.id ? { ...e, x: note.x + note.width + 80, y: note.y, width: 220, height: 220, version: e.version + 1 } : e) })
     return image.id
   }, noteId)
   await page.getByRole('button', { name: 'Fit board', exact: true }).click()
@@ -291,9 +329,11 @@ async function run() {
   await assert.rejects(page.evaluate(() => window.desktop.setGenerationSettings({ codexPath: 'C:/Windows/System32/calc.exe', comfyUrl: 'http://127.0.0.1:8190' })), /native file chooser/)
   await page.getByRole('button', { name: 'Generate image', exact: true }).click()
   await page.getByRole('button', { name: 'Cancel generation', exact: true }).waitFor()
+  if (quiet) await page.getByRole('button', { name: 'Go to generation', exact: true }).waitFor()
   await page.screenshot({ path: join(output, `${provider}-running.png`) })
   await page.getByRole('tab', { name: 'Second', exact: true }).click()
   await page.waitForFunction(() => window.trial.api.getSceneElements().length === 0)
+  const otherView = quiet && await setView({ scrollX: 1234, scrollY: -567, zoom: .65 })
   const jobRoot = join(profile, 'generation-jobs')
   let job, jobId
   const deadline = Date.now() + (live ? 15 * 60 * 1000 : 20000)
@@ -308,14 +348,17 @@ async function run() {
   }
   assert.equal(job?.status, 'completed', job?.error || 'Generation did not complete')
   assert.equal(await page.evaluate(() => window.trial.api.getSceneElements().length), 0, 'Inactive-board output must not land on the current board')
-  await page.getByRole('tab', { name: 'Main board', exact: true }).click()
+  if (quiet) {
+    assert.deepEqual(await page.evaluate(() => { const { scrollX, scrollY, zoom } = window.trial.api.getAppState(); return { scrollX, scrollY, zoom: zoom.value } }), otherView, 'Completion must not move the current view')
+    await page.keyboard.press('Alt+j')
+  } else await page.getByRole('tab', { name: 'Main board', exact: true }).click()
   await page.waitForFunction(id => window.trial.api.getSceneElements().some(e => e.customData?.muraGenerationResult?.runId === id), jobId)
-  await page.waitForFunction(() => document.querySelector('[role=status]')?.textContent === 'Generated images added and saved')
+  await page.locator('.generation-node-status').filter({ hasText: /Done/ }).waitFor()
   const projectJson = JSON.parse(await readFile(join(project, 'project.json'), 'utf8'))
   const mainId = projectJson.boards.find(b => b.name === 'Main board').id
   const board = JSON.parse(await readFile(join(project, 'boards', `${mainId}.json`), 'utf8'))
   const generated = board.elements.filter(e => e.customData?.muraGenerationResult?.runId === jobId)
-  assert.equal(generated.length, 1)
+  assert.equal(generated.length, outputCount)
   const asset = board.assets[generated[0].fileId]
   const staged = await readFile(join(jobRoot, jobId, `${job.outputs[0].id}.png`))
   assert.equal(asset.hash, createHash('sha256').update(staged).digest('hex'))
@@ -323,20 +366,102 @@ async function run() {
   await page.getByRole('button', { name: 'Fit board', exact: true }).click()
   await waitForPaintedResult(jobId)
   await page.screenshot({ path: join(output, `${provider}-completed.png`) })
+  if (quiet) {
+    await page.locator('.generation-results').waitFor()
+    assert.equal(new Set(generated.map(e => e.y)).size, 1, 'A batch must form one aligned strip')
+    for (const image of generated) assert.equal(board.assets[image.fileId].hash, asset.hash, 'Every original output is saved byte-for-byte')
+    await page.keyboard.press('Alt+ArrowLeft')
+    await page.waitForFunction(() => document.querySelector('[role=tab][aria-selected=true]')?.textContent === 'Second')
+    await page.waitForFunction(view => { const state = window.trial.api.getAppState(); return Math.abs(state.scrollX - view.scrollX) < .001 && Math.abs(state.scrollY - view.scrollY) < .001 && state.zoom.value === view.zoom }, otherView)
+    await app.evaluate(({ ipcMain }) => {
+      globalThis.originalSaveHandler = ipcMain._invokeHandlers.get('mura:save-project')
+      ipcMain.removeHandler('mura:save-project')
+      ipcMain.handle('mura:save-project', () => { throw new Error('Fixture save denied') })
+    })
+    await setView({ ...otherView, scrollX: 1240 })
+    await page.keyboard.press('Alt+j')
+    await page.getByRole('alert').filter({ hasText: 'Fixture save denied' }).waitFor()
+    assert.equal(await page.getByRole('tab', { name: 'Second', exact: true }).getAttribute('aria-selected'), 'true', 'A failed save must keep the current board')
+    await page.waitForFunction(() => !document.querySelector('button[aria-label="Go to generation"]').disabled)
+    await app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler('mura:save-project'); ipcMain.handle('mura:save-project', globalThis.originalSaveHandler)
+    })
+    await page.getByRole('button', { name: 'Close board: Main board', exact: true }).click()
+    await page.getByRole('tab', { name: 'Main board', exact: true }).waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: 'Go to generation', exact: true }).click()
+    await page.locator('.generation-results').waitFor()
+    await page.getByRole('tab', { name: 'Main board', exact: true }).waitFor()
+    await page.waitForFunction(() => !document.querySelector('button[aria-label="Go to generation"]').disabled)
+    const sameView = await setView({ scrollX: -2400, scrollY: 900, zoom: .8 })
+    await page.keyboard.press('Alt+j')
+    await page.waitForFunction(() => window.trial.api.getAppState().scrollX !== -2400 && !document.querySelector('button[aria-label="Go to generation"]').disabled)
+    await page.keyboard.press('Alt+ArrowLeft')
+    await page.waitForFunction(view => { const s = window.trial.api.getAppState(); return Math.abs(s.scrollX - view.scrollX) < .001 && Math.abs(s.scrollY - view.scrollY) < .001 && s.zoom.value === view.zoom }, sameView)
+    await select(generatorId)
+    const promptField = page.getByLabel('Additional prompt', { exact: true })
+    await promptField.focus()
+    await page.keyboard.press('Alt+j')
+    assert.equal(await page.evaluate(() => window.trial.api.getAppState().scrollX), sameView.scrollX, 'Editing a field must not trigger navigation')
+    await promptField.blur()
+    await page.locator('.excalidraw').focus()
+    await page.evaluate(() => window.trial.api.updateScene({ appState: { openDialog: { name: 'help' } } }))
+    const help = page.getByRole('dialog')
+    await help.waitFor()
+    await help.locator('.Modal__content').focus()
+    await page.keyboard.press('Alt+j')
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    assert.equal(await page.evaluate(() => window.trial.api.getAppState().scrollX), sameView.scrollX, 'An editor dialog must block generation shortcuts')
+    await page.keyboard.press('Escape')
+    await help.waitFor({ state: 'hidden' })
+    const savedElements = await page.evaluate(() => window.trial.api.getSceneElements())
+    await page.evaluate(id => {
+      const api = window.trial.api
+      api.updateScene({ elements: api.getSceneElements().filter(e => e.id !== id && !e.customData?.muraGenerationResult) })
+    }, generatorId)
+    await page.keyboard.press('Alt+j')
+    await page.getByRole('alert').filter({ hasText: /no longer on this board/ }).waitFor()
+    await page.keyboard.press('Alt+ArrowLeft')
+    await page.waitForFunction(view => window.trial.api.getAppState().scrollX === view.scrollX, sameView)
+    await page.evaluate(elements => window.trial.api.updateScene({ elements }), savedElements)
+    await page.getByRole('button', { name: 'Fit board', exact: true }).click()
+    await select(null)
+    await page.getByRole('button', { name: 'Image generation', exact: true }).click()
+    const secondGenerator = await page.evaluate(original => window.trial.api.getSceneElements().find(e => e.customData?.muraGenerator && e.id !== original).id, generatorId)
+    // Put the second node beside the strip to keep both pointer targets in view.
+    await page.evaluate(id => {
+      const api = window.trial.api, images = api.getSceneElements().filter(e => e.customData?.muraGenerationResult)
+      api.updateScene({ elements: api.getSceneElements().map(e => e.id === id ? { ...e, x: Math.max(...images.map(e => e.x + e.width)) + 100, y: images[0].y, version: e.version + 1 } : e) })
+    }, secondGenerator)
+    await page.getByRole('button', { name: 'Fit board', exact: true }).click()
+    const groupPort = await page.getByRole('button', { name: 'Connect all 4 result images', exact: true }).boundingBox()
+    const targetNode = await page.locator(`[data-generator-id="${secondGenerator}"]`).boundingBox()
+    await page.mouse.move(groupPort.x + groupPort.width / 2, groupPort.y + groupPort.height / 2); await page.mouse.down()
+    await page.mouse.move(targetNode.x + targetNode.width / 2, targetNode.y + 4, { steps: 8 }); await page.mouse.up()
+    await page.waitForFunction(id => window.trial.api.getSceneElements().filter(e => e.type === 'arrow' && e.endBinding?.elementId === id).length === 4, secondGenerator)
+    await page.getByRole('button', { name: 'Expand to board', exact: true }).click()
+    await page.locator('.generation-results').waitFor({ state: 'hidden' })
+    assert.equal(await page.evaluate(() => window.trial.api.getSceneElements().filter(e => e.customData?.muraGenerationResult).length), 4)
+    await page.locator('.excalidraw').focus()
+    await page.keyboard.press('Control+z')
+    await page.locator('.generation-results').waitFor()
+    await page.keyboard.press('Control+Shift+z')
+    await page.locator('.generation-results').waitFor({ state: 'hidden' })
+    console.log('PASS Quiet completion, same/cross-board jump, closed tabs, exact return, save/deleted-target failures, editing guards, all-image connections and undo')
+  }
   await writeFile(join(output, `${live ? 'live-' : 'fixture-'}${provider}-result.json`), JSON.stringify({ root, profile, project, job, hash: asset.hash }, null, 2))
   if (!live) {
     await select(generatorId)
     await page.getByRole('button', { name: 'Generate image', exact: true }).click()
-    await page.waitForFunction(() => window.trial.api.getSceneElements().filter(e => e.customData?.muraGenerationResult).length === 2)
+    await page.waitForFunction(count => window.trial.api.getSceneElements().filter(e => e.customData?.muraGenerationResult).length === count, outputCount * 2)
     assert.equal(await page.evaluate(() => {
-      const [a, b] = window.trial.api.getSceneElements().filter(e => e.customData?.muraGenerationResult)
-      return a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y
+      const images = window.trial.api.getSceneElements().filter(e => e.customData?.muraGenerationResult)
+      return images.every((a, index) => images.slice(index + 1).every(b => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y))
     }), true, 'Repeated generation must not cover previous output')
     await page.waitForFunction(() => document.querySelector('[role=status]')?.textContent === 'Generated images added and saved')
     console.log('PASS Reruns keep earlier results visible; renderer cannot substitute a native executable')
   }
   await close(); await launch(profile)
-  assert.equal(await page.evaluate(id => window.trial.api.getSceneElements().filter(e => e.customData?.muraGenerationResult?.runId === id).length, jobId), 1)
+  assert.equal(await page.evaluate(id => window.trial.api.getSceneElements().filter(e => e.customData?.muraGenerationResult?.runId === id).length, jobId), outputCount)
   assert.equal(JSON.parse(await readFile(join(jobRoot, jobId, 'job.json'), 'utf8')).job.status, 'imported')
   await waitForPaintedResult(jobId)
   console.log(`PASS ${live ? 'REAL' : 'Fixture'} ${provider}: connected inputs, board switching, original output hash, autosave, and duplicate-free restart`)

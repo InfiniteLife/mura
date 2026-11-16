@@ -154,8 +154,8 @@ export function useProject(isImporting: () => boolean) {
     })
   }
   async function switchBoard(id: string) {
-    if (visible.current && id === current.current?.boardId) return
-    await operation(async () => {
+    if (visible.current && id === current.current?.boardId) return true
+    return operation(async () => {
       if (!current.current) return
       await queue.current!.flush()
       const document = await window.desktop.switchBoard(current.current.token, id, cache.current.knownAssets(latest.current.files))

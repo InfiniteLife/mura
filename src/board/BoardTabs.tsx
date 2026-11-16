@@ -6,7 +6,7 @@ import { EntryDialog, type Editor } from './ProjectSidebar'
 
 export function BoardTabs({ document, ids, activeId, draft, busy, error, open, close, edit }: {
   document: ProjectDocument | null; ids: string[]; activeId: string | null; draft: boolean; busy: boolean; error: string
-  open: (id: string) => Promise<void>; close: (ids: string[]) => Promise<void>; edit: (change: ProjectChange) => Promise<boolean>
+  open: (id: string) => Promise<unknown>; close: (ids: string[]) => Promise<void>; edit: (change: ProjectChange) => Promise<boolean>
 }) {
   const [menu, setMenu] = useState<{ id: string; x: number; y: number; anchor: HTMLElement } | null>(null)
   const [editor, setEditor] = useState<Editor | null>(null)
