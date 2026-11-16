@@ -42,7 +42,12 @@ export function registerGenerationIpc(window: BrowserWindow, userData: string, a
     return entry
   })
   handle('get-comfy-status', async () => comfy.check(await preferences()))
-  handle('open-comfy-ui', async () => shell.openExternal((await preferences()).comfyUrl))
+  handle('open-comfy-ui', async () => {
+    const settings = await preferences(), status = await comfy.check(settings)
+    if (status.state !== 'ready') throw new Error(status.state === 'stopped'
+      ? 'ComfyUI is not running. Start it from AI connections, then try again.' : status.message)
+    await shell.openExternal(settings.comfyUrl)
+  })
   handle('list-generation-workflows', async () => {
     const entries = await library.entries()
     let catalog: Record<string, any> | undefined, warning = ''

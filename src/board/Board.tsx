@@ -131,6 +131,7 @@ export function Board() {
     <header className="app-header"><div className="brand"><span className="brand-mark">m</span><h1>mura<span> / </span></h1><span className="brand-caption">a workspace for making</span></div>
       <div className="project-controls"><button disabled={workspace.busy} onClick={() => void workspace.open()}>Open project</button>
         <ComfyConnection />
+        <button title="Open the running ComfyUI in your browser" onClick={() => void run(() => window.desktop.openComfyUI())}>Open ComfyUI</button>
         <button disabled={workspace.busy} onClick={() => setSettingsOpen(true)}>Settings</button>
         <button aria-label="Save project as..." title="Copy the current board into a new project folder" disabled={!api || workspace.busy} onClick={() => void workspace.saveAs()}>{workspace.project ? 'Copy board as project...' : 'Save project as...'}</button>
         <button className="primary save-button" disabled={!api || workspace.busy} onClick={() => void workspace.save()}><Icon name="save" size={15} />Save</button>

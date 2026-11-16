@@ -81,6 +81,11 @@ Choose its text/image bindings and **Save to library**. The import dialog rememb
 its folder and initially opens the bundled examples, not Downloads. Saved entries
 can be updated explicitly; existing boards keep their own workflow snapshots.
 
+**Open ComfyUI** is also available directly in Mura's top bar. It checks the
+configured server and opens its interface in your default browser without
+starting another server. If ComfyUI is stopped, Mura points to **AI connections**;
+browser-opening failures are shown in the app instead of being ignored.
+
 Mura uses existing model directories in place, with separate profile-local input,
 output, temporary files and logs under `comfy/<installation-id>/server.log`. It
 does not upgrade another application's environment. Installed custom nodes may

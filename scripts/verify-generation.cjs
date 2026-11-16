@@ -111,6 +111,46 @@ async function run() {
   ownedProfile = profile
   await mkdir(project)
   await launch(profile)
+  if (process.argv.includes('--open-comfy')) {
+    const url = await fixture()
+    await app.evaluate(({ shell, ipcMain }) => {
+      globalThis.openedComfyUrls = []; globalThis.comfyStartRequests = 0
+      shell.openExternal = async url => {
+        if (globalThis.failBrowserOpen) throw new Error('Fixture browser could not open')
+        globalThis.openedComfyUrls.push(url)
+      }
+      ipcMain.removeHandler('mura:start-local-comfy')
+      ipcMain.handle('mura:start-local-comfy', () => { globalThis.comfyStartRequests++; throw new Error('GUI shortcut must not start a server') })
+    })
+    await page.evaluate(async url => {
+      await window.desktop.setGenerationSettings({ codexPath: '', comfyUrl: url, comfyInstallationId: '', comfyAutoStart: false })
+      await window.desktop.getComfyStatus()
+    }, url)
+    // A server started externally may be running despite an older displayed status.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('mura:comfy-status', { state: 'stopped', message: 'Older status', url: '' }))
+    const openGui = page.locator('.app-header').getByRole('button', { name: 'Open ComfyUI', exact: true })
+    await openGui.click({ timeout: 2000 })
+    await page.waitForFunction(() => !document.querySelector('[role=alert]'))
+    const deadline = Date.now() + 3000
+    while (!(await app.evaluate(() => globalThis.openedComfyUrls.length))) {
+      assert.ok(Date.now() < deadline, 'The header action did not open the running server')
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
+    assert.deepEqual(await app.evaluate(() => globalThis.openedComfyUrls), [url])
+    await page.screenshot({ path: join(output, 'open-comfy.png') })
+    await app.evaluate(() => { globalThis.failBrowserOpen = true })
+    await openGui.click()
+    await page.getByRole('alert').filter({ hasText: 'Fixture browser could not open' }).waitFor()
+    await app.evaluate(() => { globalThis.failBrowserOpen = false })
+    server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); server = null
+    await openGui.click()
+    await page.getByRole('alert').filter({ hasText: /ComfyUI is not running.*AI connections/ }).waitFor()
+    assert.deepEqual(await app.evaluate(() => globalThis.openedComfyUrls), [url], 'A stopped server must not open a dead browser page')
+    assert.equal(await app.evaluate(() => globalThis.comfyStartRequests), 0)
+    await close()
+    console.log('PASS Header opens the configured running ComfyUI without startup; stale status, browser failure and stopped-server feedback checked')
+    return
+  }
   if (process.argv.includes('--status-ordering')) {
     await app.evaluate(({ ipcMain }) => {
       ipcMain.removeHandler('mura:get-comfy-status')
