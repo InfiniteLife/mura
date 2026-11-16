@@ -93,3 +93,76 @@ test('a different running server is not mistaken for the selected installation o
     expect((await service.start({ ...settings, comfyInstallationId: '' })).state).toBe('ready')
   } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())) }
 })
+
+test('an older health check cannot overwrite a newer startup status', async () => {
+  const root = await fixture(), responses: import('node:http').ServerResponse[] = []
+  const server = httpServer((_request, response) => { responses.push(response) }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const service = new ComfyService(root, async () => { throw new Error('No installation needed') }, () => {})
+  const settings = { codexPath: '', comfyUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}` }
+  const reply = (index: number) => responses[index].end(JSON.stringify({ system: { comfyui_version: 'test' } }))
+  let starting: Promise<unknown> | undefined
+  try {
+    const checking = service.check(settings)
+    while (responses.length < 1) await new Promise(resolve => setTimeout(resolve, 10))
+    starting = service.start(settings)
+    while (responses.length < 2) await new Promise(resolve => setTimeout(resolve, 10))
+    reply(0); await checking
+    expect(service.status.state).toBe('starting')
+    reply(1); await starting
+    expect(service.status.state).toBe('ready')
+  } finally {
+    for (const response of responses) if (!response.writableEnded) response.end(JSON.stringify({ system: { comfyui_version: 'test' } }))
+    await starting?.catch(() => {})
+    server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve()))
+  }
+})
+
+test('cancelling a generation stops waiting immediately without cancelling shared startup', async () => {
+  const root = await fixture(), responses: import('node:http').ServerResponse[] = []
+  const server = httpServer((_request, response) => { responses.push(response) }).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const service = new ComfyService(root, async () => { throw new Error('No installation needed') }, () => {})
+  const settings = { codexPath: '', comfyUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}` }
+  const controller = new AbortController(), reason = new DOMException('Cancelled', 'AbortError')
+  const waiting = service.start(settings, controller.signal).catch(error => error)
+  try {
+    while (!responses.length) await new Promise(resolve => setTimeout(resolve, 10))
+    const shared = service.start(settings)
+    controller.abort(reason)
+    expect(await Promise.race([waiting, new Promise(resolve => setTimeout(() => resolve('still waiting'), 100))])).toBe(reason)
+    expect(service.status.state).toBe('starting')
+    responses[0].end(JSON.stringify({ system: { comfyui_version: 'test' } }))
+    expect((await shared).state).toBe('ready')
+    expect(responses).toHaveLength(1)
+  } finally {
+    for (const response of responses) if (!response.writableEnded) response.end(JSON.stringify({ system: { comfyui_version: 'test' } }))
+    await waiting
+    server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve()))
+  }
+})
+
+test('failed owned startup stops its child process tree, not just the launcher', async () => {
+  const root = await fixture(), portProbe = createServer().listen(0, '127.0.0.1')
+  await once(portProbe, 'listening')
+  const port = (portProbe.address() as { port: number }).port
+  await new Promise<void>(resolve => portProbe.close(() => resolve()))
+  await file(root, 'comfy/cli_args.py'); await writeFile(join(root, 'comfy/cli_args.py'), '# --models-directory')
+  const worker = `require('node:http').createServer((_req, res) => res.end(JSON.stringify({ system: { comfyui_version: 'test', argv: ['unexpected.py'] } }))).listen(${port}, '127.0.0.1')`
+  await writeFile(join(root, 'main.py'), `
+    const child = require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(worker)}], { stdio: 'ignore' });
+    require('node:fs').writeFileSync(${JSON.stringify(join(root, 'child.pid'))}, String(child.pid));
+    setInterval(() => {}, 1000);
+  `)
+  const service = new ComfyService(join(root, 'profile'), async () => ({ id: 'tree-test', name: 'Tree fixture', directory: root, python: process.execPath, modelDirectory: join(root, 'models'), suggestedUrl: '' }), () => {})
+  let pid = 0
+  try {
+    await expect(service.start({ codexPath: '', comfyUrl: `http://127.0.0.1:${port}`, comfyInstallationId: 'tree-test' })).rejects.toThrow(/different ComfyUI/)
+    pid = Number(await readFile(join(root, 'child.pid'), 'utf8'))
+    await new Promise(resolve => setTimeout(resolve, 200))
+    expect(() => process.kill(pid, 0)).toThrow()
+  } finally {
+    if (pid) { try { process.kill(pid) } catch { /* Already stopped by the service. */ } }
+    await new Promise(resolve => setTimeout(resolve, 200))
+  }
+}, 15000)

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
-import { validateGenerationConfig, type GenerationConfig, type GenerationJob, type WorkflowImport } from '../shared/generation'
+import { validateGenerationConfig, type GenerationConfig, type GenerationJob, type WorkflowImport, type SavedWorkflow } from '../shared/generation'
 import { configureGenerator, disconnectGeneration } from './generationElements'
 import { GenerationSettingsDialog } from './GenerationSettingsDialog'
 import { mergeChosenWorkflow } from './generationGraph'
+import { WorkflowLibraryPicker } from './WorkflowLibraryPicker'
+import { useComfyStatus } from './useComfyStatus'
 
 interface PanelProps {
   api: ExcalidrawImperativeAPI; item: ExcalidrawElement; job?: GenerationJob; busy: boolean
@@ -19,19 +21,25 @@ export function GenerationPanel(props: PanelProps) {
 function GenerationPanelBody({ api, item, job, busy, run, cancel, importResult, config }: PanelProps & { config: GenerationConfig }) {
   const [connectionSettings, setConnectionSettings] = useState(false), [inspection, setInspection] = useState<WorkflowImport | null>(null)
   const [error, setError] = useState(''), [loading, setLoading] = useState(false), [inputsVersion, setInputsVersion] = useState(0)
+  const [libraryRevision, setLibraryRevision] = useState(0), [inspectionRevision, setInspectionRevision] = useState(0), [workflowName, setWorkflowName] = useState('')
+  const comfyStatus = useComfyStatus(), comfyReady = comfyStatus?.state === 'ready'
   const active = useRef(true)
   useEffect(() => { active.current = true; return () => { active.current = false } }, [])
   const workflow = config.workflow
+  useEffect(() => { setWorkflowName(workflow?.name || '') }, [workflow?.name])
+  useEffect(() => {
+    if (comfyStatus?.state === 'ready') setInspectionRevision(n => n + 1)
+  }, [comfyStatus])
   useEffect(() => {
     let alive = true
     setInspection(null)
-    if (workflow && config.provider === 'comfyui') {
+    if (workflow && config.provider === 'comfyui' && comfyReady) {
       setLoading(true)
       void window.desktop.inspectGenerationWorkflow(workflow.graph, workflow.name).then(value => { if (alive) { setInspection(value); setError('') } })
         .catch(error => { if (alive) setError(String(error)) }).finally(() => { if (alive) setLoading(false) })
-    }
+    } else setLoading(false)
     return () => { alive = false }
-  }, [item.id, workflow?.name, config.provider, connectionSettings])
+  }, [item.id, workflow?.name, workflow?.libraryId, config.provider, connectionSettings, inspectionRevision, comfyReady])
   useEffect(() => {
     let key = ''
     return api.onChange(elements => {
@@ -40,6 +48,29 @@ function GenerationPanelBody({ api, item, job, busy, run, cancel, importResult, 
     })
   }, [api, item.id])
   const update = (next: GenerationConfig) => { try { configureGenerator(api, item.id, validateGenerationConfig(next)); setError('') } catch (error) { setError(String(error)) } }
+  const chooseWorkflow = (chosen: SavedWorkflow) => {
+    if (!active.current) return
+    const live = api.getSceneElements().find(element => element.id === item.id && !element.isDeleted)
+    if (!live?.customData?.muraGenerator) return
+    update({ ...validateGenerationConfig(live.customData.muraGenerator), workflow: chosen })
+    setInspectionRevision(n => n + 1)
+  }
+  async function saveWorkflow(replace = false) {
+    if (!workflow) return
+    setLoading(true); setError('')
+    try {
+      const saved = await window.desktop.saveGenerationWorkflow(workflowName, workflow, replace ? workflow.libraryId : undefined)
+      if (active.current) {
+        // Save only labels/identity back to the latest graph; do not undo edits made while saving.
+        const live = api.getSceneElements().find(element => element.id === item.id && !element.isDeleted)
+        if (live?.customData?.muraGenerator) {
+          const current = validateGenerationConfig(live.customData.muraGenerator)
+          if (current.workflow) update({ ...current, workflow: { ...current.workflow, name: saved.name, libraryId: saved.id } })
+        }
+        setLibraryRevision(n => n + 1)
+      }
+    } catch (error) { if (active.current) setError(String(error)) } finally { if (active.current) setLoading(false) }
+  }
   const elements = api.getSceneElements(), links = elements.filter(e => e.type === 'arrow' && e.customData?.muraLink === 'generation' && e.endBinding?.elementId === item.id)
   const bound = (nodeId: string, input: string) => workflow?.promptInput?.nodeId === nodeId && workflow.promptInput.input === input || workflow?.imageInputs.some(b => b.nodeId === nodeId && b.input === input)
   return <div className="details-body generation-details" role="region" aria-label="Generation settings" data-input-version={inputsVersion}>
@@ -57,7 +88,10 @@ function GenerationPanelBody({ api, item, job, busy, run, cancel, importResult, 
       })}
       {links.length > 0 && <p>Text is combined in connection order. Images fill the workflow image slots in that same order.</p>}
     </section>
-    {config.provider === 'comfyui' && <section><h3>Workflow</h3><button className="details-copy" disabled={busy || loading} onClick={async () => {
+    {config.provider === 'comfyui' && <section><h3>Workflow library</h3>
+      <WorkflowLibraryPicker workflow={workflow} disabled={busy || loading} revision={libraryRevision} choose={chooseWorkflow} />
+      <details className="workflow-parameters"><summary>Advanced workflow</summary>
+      <button className="details-copy" disabled={busy || loading} onClick={async () => {
       setLoading(true); setError('')
       try {
         const chosen = await window.desktop.chooseGenerationWorkflow()
@@ -68,8 +102,8 @@ function GenerationPanelBody({ api, item, job, busy, run, cancel, importResult, 
           update(current)
         }
       } catch (error) { setError(String(error)) } finally { setLoading(false) }
-    }}>{loading ? 'Checking workflow...' : workflow?.name || 'Choose API workflow...'}</button>
-      <p>ComfyUI: export the workflow in API format. Custom node editors stay in ComfyUI; editable values appear below.</p>
+    }}>Import custom workflow...</button>
+      <p>Configure your own workflow in ComfyUI and export it in API format. Map inputs once, then save it to your library.</p>
       {workflow && inspection && <>
         <label>Connected text goes to<select value={workflow.promptInput ? JSON.stringify([workflow.promptInput.nodeId, workflow.promptInput.input]) : ''} disabled={busy} onChange={event => {
           const value = event.target.value ? JSON.parse(event.target.value) as string[] : null
@@ -77,14 +111,19 @@ function GenerationPanelBody({ api, item, job, busy, run, cancel, importResult, 
         }}><option value="">No text input</option>{inspection.inputs.filter(f => f.kind === 'text').map(f => <option key={`${f.nodeId}:${f.input}`} value={JSON.stringify([f.nodeId, f.input])}>{f.title}</option>)}</select></label>
         {inspection.inputs.filter(f => f.kind === 'image').map(field => <label className="generation-check" key={`${field.nodeId}:${field.input}`}><input type="checkbox" disabled={busy} checked={workflow.imageInputs.some(b => b.nodeId === field.nodeId && b.input === field.input)} onChange={event => update({ ...config, workflow: { ...workflow,
           imageInputs: event.target.checked ? [...workflow.imageInputs, { nodeId: field.nodeId, input: field.input }] : workflow.imageInputs.filter(b => b.nodeId !== field.nodeId || b.input !== field.input) } })} />Image input: {field.title}</label>)}
-        <details className="workflow-parameters"><summary>Workflow settings</summary>{inspection.parameters.filter(f => !bound(f.nodeId, f.input)).map(field => {
+      </>}
+      {workflow && <><label>Workflow name<input aria-label="Workflow name" value={workflowName} maxLength={100} disabled={busy || loading} onChange={event => setWorkflowName(event.target.value)} /></label>
+        <button className="details-copy" disabled={busy || loading || !workflowName.trim()} onClick={() => void saveWorkflow()}>Save to library</button>
+        {workflow.libraryId?.startsWith('custom-') && <button className="details-copy" disabled={busy || loading || !workflowName.trim()} onClick={() => void saveWorkflow(true)}>Update saved workflow</button>}
+        <p>Library updates do not change workflows already placed on your boards.</p></>}
+      </details>
+      {workflow && inspection && <details className="workflow-parameters"><summary>Workflow settings</summary>{inspection.parameters.filter(f => !bound(f.nodeId, f.input)).map(field => {
           const value = workflow.graph[field.nodeId]?.inputs[field.input]
           const change = (value: unknown) => { const graph = structuredClone(workflow.graph); graph[field.nodeId].inputs[field.input] = value; update({ ...config, workflow: { ...workflow, graph } }) }
           return <label key={`${field.nodeId}:${field.input}`}>{field.title}{field.kind === 'choice' ? <select disabled={busy} value={String(value)} onChange={event => change(field.choices?.find(v => String(v) === event.target.value))}>{field.choices?.map(v => <option key={String(v)} value={String(v)}>{v}</option>)}</select>
             : field.kind === 'boolean' ? <input disabled={busy} type="checkbox" checked={!!value} onChange={event => change(event.target.checked)} />
             : <input disabled={busy} type={field.kind === 'number' ? 'number' : 'text'} min={field.min} max={field.max} step={field.step ?? 'any'} value={String(value ?? '')} onChange={event => { if (field.kind !== 'number' || Number.isFinite(event.target.valueAsNumber)) change(field.kind === 'number' ? event.target.valueAsNumber : event.target.value) }} />}</label>
-        })}</details>
-      </>}
+        })}</details>}
     </section>}
     {(error || job?.error) && <p className="entry-error" role="alert">{error || job?.error}</p>}
     {job && <p className="generation-job-message">{job.message}</p>}

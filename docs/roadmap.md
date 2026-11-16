@@ -90,6 +90,11 @@ frameworks for them in M1.
 
 ## Generation Slice: Implemented
 
+Convenience follow-up: installation selection, named workflow presets/custom
+library, explicit Start ComfyUI, and opt-in automatic startup are implemented.
+Existing models stay in place. Guided installation for new users is the next
+independent slice; full embedded workflow editing is still deferred.
+
 The user subsequently authorized a bounded generation slice and delegated review
 while away. Compact board nodes now connect ordinary notes/text/images to a
 separate Codex session or local ComfyUI API workflow. Editable settings stay in

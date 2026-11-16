@@ -30,8 +30,8 @@ Mura never falls back to interrupting all work on the server.
 
 ## Connections
 
-Select a node, then **AI connections...** in Details. Preferences are stored
-locally on this computer, not in the project.
+Open **AI connections** in the top bar, or **AI connections...** in a node's
+Details. Preferences are stored locally on this computer, not in the project.
 
 ### Codex
 
@@ -51,38 +51,53 @@ locally on this computer, not in the project.
 
 ### ComfyUI
 
-Enter a local loopback address, usually `http://127.0.0.1:8188`. This slice does
-not accept remote servers, credentials in URLs, or paid partner nodes.
+1. Select your installation. Known 3D Gen Studio and Mura installations are
+   detected; **Choose another installation...** supports a ComfyUI folder with
+   a local/sibling virtual environment or a Windows portable installation.
+2. Press **Start ComfyUI**, or let the first **Generate** start the selected
+   installation. **Start automatically when Mura opens** is optional and **off
+   by default**, including for existing users. Changing this checkbox saves it
+   immediately. Startup runs in the background; you can close the dialog.
+3. Pick a named **Workflow** in the node's Details and Generate. Built-in inputs
+   are already connected to the appropriate text/image fields:
+   - **Create image - fast**: Z-Image Turbo text to image, 768 x 768, 8 steps.
+   - **Create image - Qwen**: Qwen Image 2.1 text to image, direct prompts.
+   - **Edit image**: Qwen Image 2.1, one image plus instructions; preserves aspect.
+   - **Image variation - fast**: Z-Image Turbo image-to-image at 768 x 768. This
+     reinterprets an image, rather than promising instruction-following editing.
 
-Choose an **API-format** workflow JSON exported by ComfyUI, not the visual canvas
-export. Mura checks the installed server's node catalog. Select which text field
-receives the combined prompt and which image slots receive connected images.
-Editable scalar values and choices, including seeds, steps, models, and working
-resolution, appear under **Workflow settings** in Details. The graph itself is
-edited in ComfyUI for now. Workflow custom nodes execute on that server: use only
-workflows and node packs you trust.
+The library reports missing nodes/models without downloading anything. Ready
+means required nodes and filenames exist, not a GPU-memory guarantee. Qwen
+presets use the installed INT8 model and Qwen3-VL encoder without an additional
+prompt-enhancer model. Seeds, steps, resolution and other supported scalar
+settings remain under **Workflow settings**. Original board images are unchanged.
 
-Two examples are included:
+For custom workflows, use **Open ComfyUI** to edit the graph there. Export it in
+**API format**, then use **Advanced workflow > Import custom workflow...** once.
+Choose its text/image bindings and **Save to library**. The import dialog remembers
+its folder and initially opens the bundled examples, not Downloads. Saved entries
+can be updated explicitly; existing boards keep their own workflow snapshots.
 
-- `examples/generation/z-image-turbo-api.json`: text to image, 768 x 768.
-- `examples/generation/z-image-turbo-img2img-api.json`: one original image and
-  text to an image variation. Its working copy is resized to 768 x 768; the
-  original board image is unchanged. This is image-to-image sampling, not a
-  promise of instruction-following edits equivalent to Codex.
+Mura uses existing model directories in place, with separate profile-local input,
+output, temporary files and logs under `comfy/<installation-id>/server.log`. It
+does not upgrade another application's environment. Installed custom nodes may
+run their own initialization code: select only installations you trust. Compatible
+running servers are reused, and unrelated servers are never stopped. A server
+started by Mura stays running after Mura closes so models can be reused.
 
-Both need the models below. Merely importing a workflow does not install models
-or custom nodes.
+For an already-running server whose installation cannot be matched, select
+**Running server (manual address)** explicitly. Addresses must be local loopback,
+usually `http://127.0.0.1:8188`; remote servers, credentials and paid partner nodes
+are not enabled. Older versions without model-folder selection must be started
+externally. Comfy Desktop's adopted-folder metadata is not auto-detected yet.
 
 ## Prepared Local Installation
 
 For this workstation, a separate optional installation was prepared at
 `D:\dev\mura\.cache\comfyui`, listening only on `127.0.0.1:8190`. The existing
-3DGenStudio installation was not modified. Use **Start prepared local ComfyUI**
-in AI connections, then **Apply**. This button starts the fixed local installation
-hidden, or reports an already available server. It does not install software.
-Custom nodes are disabled and offline mode is used. The server stays running
-after Mura closes so models can be reused. Startup failures name the log file
-at `.cache/comfyui/mura-server.log`; an existing server is never killed.
+3DGenStudio installation was not modified. Select **Mura local ComfyUI** in
+AI connections and press **Start ComfyUI**. It does not install software.
+Guided installation remains the next slice; no large downloads happen on launch.
 
 This local setup is ignored by Git and is not bundled with Mura. To reproduce it
 on another Windows checkout, create an isolated installation deliberately:
@@ -149,8 +164,13 @@ Opt-in live runs consume actual provider resources:
 ```powershell
 node scripts/verify-generation.cjs --live-codex --reference D:/path/to/reference.png
 node scripts/verify-generation.cjs --live-comfy --reference D:/path/to/reference.png
+node scripts/verify-generation.cjs --live-installation --reference D:/path/to/reference.png
 ```
 
 Live ComfyUI verification expects the prepared server on port 8190 and uses the
 included image-to-image workflow. See the [verification report](research/2026-11-15-generation-connectors.md)
 for actual evidence and limitations. No high-refresh/FPS guarantee was measured.
+`--live-installation` starts 3D Gen Studio's existing environment on port 8191 in
+an isolated profile, selects the built-in Qwen edit workflow, and checks its
+output and reopening. The harness stops only its own test-profile server after
+the native window closes, to release inherited Windows debugging handles.

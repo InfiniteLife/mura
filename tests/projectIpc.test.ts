@@ -4,6 +4,7 @@ import type { BrowserWindow } from 'electron'
 import { registerProjectIpc } from '../src/main/projectIpc'
 
 const ipc = vi.hoisted(() => ({ handlers: new Map<string, (...args: any[]) => any>(), message: vi.fn() }))
+vi.mock('../src/main/generation/ipc', () => ({ registerGenerationIpc: () => ({ shutdown: async () => {} }) }))
 vi.mock('electron', () => ({
   ipcMain: { handle: (name: string, handler: (...args: any[]) => any) => ipc.handlers.set(name, handler) },
   dialog: { showMessageBox: ipc.message },

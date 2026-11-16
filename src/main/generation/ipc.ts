@@ -18,7 +18,7 @@ export function registerGenerationIpc(window: BrowserWindow, userData: string, a
     if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('mura:comfy-status', comfy.status)
   })
   const jobs = new GenerationJobs(userData, { codex: runCodex, comfyui: async input => {
-    if (input.settings.comfyInstallationId) { input.progress('Starting ComfyUI...'); await comfy.start(input.settings) }
+    if (input.settings.comfyInstallationId) { input.progress('Starting ComfyUI...'); await comfy.start(input.settings, input.signal) }
     input.signal.throwIfAborted()
     return runComfy(input)
   } }, () => {
@@ -67,7 +67,9 @@ export function registerGenerationIpc(window: BrowserWindow, userData: string, a
     if (next.comfyInstallationId) await resolveComfyInstallation(locations, next.comfyInstallationId)
     if (comfy.status.state === 'starting' && (next.comfyInstallationId !== current.settings.comfyInstallationId || next.comfyUrl !== current.settings.comfyUrl)) throw new Error('Wait for ComfyUI startup to finish before changing its installation or address.')
     authorizeCodexPath(next.codexPath, current.settings.codexPath, chosenExecutable)
-    const saved = await writeGenerationSettings(userData, next); chosenExecutable = undefined; return saved
+    const saved = await writeGenerationSettings(userData, next); chosenExecutable = undefined
+    void comfy.check(saved)
+    return saved
   })
   handle('start-local-comfy', async () => comfy.start(await preferences()))
   void preferences().then(async settings => {

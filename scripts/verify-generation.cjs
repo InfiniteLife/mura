@@ -5,12 +5,35 @@ const { createServer } = require('node:http')
 const { once } = require('node:events')
 const { createHash } = require('node:crypto')
 const { tmpdir } = require('node:os')
-const { join } = require('node:path')
+const { join, basename, dirname, sep } = require('node:path')
+const { execFileSync } = require('node:child_process')
 const repo = join(__dirname, '..'), output = join(repo, 'output/playwright/generation')
-const live = process.argv.includes('--live-comfy') ? 'comfyui' : process.argv.includes('--live-codex') ? 'codex' : null
+const appRoot = process.env.MURA_CHECK_APP_ROOT || repo
+const liveInstallation = process.argv.includes('--live-installation')
+const live = process.argv.includes('--live-comfy') || liveInstallation ? 'comfyui' : process.argv.includes('--live-codex') ? 'codex' : null
 const referenceArg = process.argv.indexOf('--reference')
 let png
 let app, page, server, submitted, upload
+let ownedProfile
+function stopOwnedTestServer() {
+  if (!liveInstallation || !ownedProfile) return
+  assert.equal(basename(ownedProfile), 'profile')
+  assert.ok(basename(dirname(ownedProfile)).startsWith('mura-generation-ui-'))
+  // Windows child processes can retain Playwright's debug pipe after Electron exits.
+  // Stop only the server launched into this disposable profile, never an existing server.
+  execFileSync('powershell.exe', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "Name='python.exe'" | Where-Object {
+      $_.CommandLine -and $_.CommandLine.Contains($env:MURA_CHECK_OWNED_SERVER) -and $_.CommandLine -match '--port 8191( |$)'
+    } | ForEach-Object { Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }`], {
+    windowsHide: true, timeout: 15000, env: { ...process.env, MURA_CHECK_OWNED_SERVER: join(ownedProfile, 'comfy') + sep },
+  })
+}
+async function waitForNative(predicate, arg, timeout = 10000) {
+  const deadline = Date.now() + timeout
+  while (!await page.evaluate(predicate, arg)) {
+    assert.ok(Date.now() < deadline, 'Native operation did not reach its expected state')
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+}
 async function fixture() {
   const catalog = {
     Text: { input: { required: { text: ['STRING', { multiline: true }], seed: ['INT', { min: 0, max: 1000 }] } } },
@@ -21,7 +44,8 @@ async function fixture() {
   server = createServer(async (req, res) => {
     const chunks = []; for await (const chunk of req) chunks.push(chunk)
     const body = Buffer.concat(chunks), send = value => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(value)) }
-    if (req.url === '/object_info') send(catalog)
+    if (req.url === '/system_stats') send({ system: { comfyui_version: 'fixture', argv: ['fixture.py'] } })
+    else if (req.url === '/object_info') send(catalog)
     else if (req.url === '/upload/image') { upload = body; send({ name: 'uploaded.png', type: 'input', subfolder: '' }) }
     else if (req.url === '/prompt') { submitted = JSON.parse(body); started = Date.now(); send({ prompt_id: 'fixture-one' }) }
     else if (req.url === '/history/fixture-one') send(Date.now() - started < 3500 ? {} : { 'fixture-one': { status: { completed: true }, outputs: { save: { images: [{ filename: 'result.png', type: 'output' }] } } } })
@@ -33,7 +57,7 @@ async function fixture() {
 }
 async function launch(profile) {
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
-  app = await _electron.launch({ executablePath: require('electron'), args: [repo, `--user-data-dir=${profile}`, '--verify-board'], env })
+  app = await _electron.launch({ executablePath: require('electron'), args: [appRoot, `--user-data-dir=${profile}`, '--verify-board'], env })
   page = await app.firstWindow(); page.setDefaultTimeout(10000)
   page.on('pageerror', error => console.error('Renderer error:', error.message))
   await page.waitForFunction(() => window.trial)
@@ -42,6 +66,7 @@ async function close() {
   const closed = page.waitForEvent('close')
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
   await closed
+  stopOwnedTestServer()
   // The native close/save handshake finished; release Playwright's debugger transport.
   await app.close(); app = null
 }
@@ -69,9 +94,67 @@ async function waitForPaintedResult(jobId) {
 }
 async function run() {
   await mkdir(output, { recursive: true })
+  if (process.argv.includes('--reopen-result')) {
+    assert.ok(liveInstallation, 'Reopen verification currently targets the live installation result')
+    const result = JSON.parse(await readFile(join(output, 'live-comfyui-result.json'), 'utf8'))
+    ownedProfile = result.profile
+    stopOwnedTestServer()
+    await launch(result.profile)
+    assert.equal(await page.evaluate(id => window.trial.api.getSceneElements().filter(e => e.customData?.muraGenerationResult?.runId === id).length, result.job.id), 1)
+    assert.equal(JSON.parse(await readFile(join(result.profile, 'generation-jobs', result.job.id, 'job.json'), 'utf8')).job.status, 'imported')
+    await waitForPaintedResult(result.job.id)
+    await close()
+    console.log('PASS REAL ComfyUI saved output reopens exactly once; native close and owned test-server cleanup finish')
+    return
+  }
   const root = await mkdtemp(join(tmpdir(), 'mura-generation-ui-')), profile = join(root, 'profile'), project = join(root, 'Project')
+  ownedProfile = profile
   await mkdir(project)
   await launch(profile)
+  if (process.argv.includes('--status-ordering')) {
+    await app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler('mura:get-comfy-status')
+      ipcMain.handle('mura:get-comfy-status', () => ({ state: 'starting', message: 'Starting fixture', url: 'http://127.0.0.1:8188' }))
+      ipcMain.removeHandler('mura:list-comfy-installations')
+      ipcMain.handle('mura:list-comfy-installations', () => new Promise(resolve => { globalThis.finishTestDiscovery = resolve }))
+    })
+    await page.getByRole('button', { name: 'Open AI connections', exact: true }).click()
+    await app.evaluate(async ({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].webContents.send('mura:comfy-status', { state: 'ready', message: 'Ready after startup', url: 'http://127.0.0.1:8188' })
+      await new Promise(resolve => setTimeout(resolve, 100))
+      globalThis.finishTestDiscovery([])
+    })
+    const dialog = page.getByRole('dialog', { name: 'AI connections', exact: true })
+    await dialog.getByRole('status').filter({ hasText: 'Ready after startup' }).waitFor({ timeout: 2000 })
+    assert.equal(await dialog.getByRole('button', { name: 'Start ComfyUI', exact: true }).isEnabled(), true)
+    await dialog.getByRole('button', { name: 'Done', exact: true }).click()
+    await close()
+    console.log('PASS Newer ComfyUI status is not overwritten by delayed installation discovery')
+    return
+  }
+  await page.getByRole('button', { name: 'Open AI connections', exact: true }).click()
+  const connections = page.getByRole('dialog', { name: 'AI connections', exact: true })
+  assert.equal(await connections.getByLabel('Start automatically when Mura opens', { exact: true }).isChecked(), false)
+  await connections.getByLabel('ComfyUI installation', { exact: true }).waitFor()
+  await connections.getByRole('button', { name: 'Start ComfyUI', exact: true }).waitFor()
+  if (!live) {
+    const installation = join(root, 'Fixture ComfyUI')
+    await mkdir(join(installation, '.venv/Scripts'), { recursive: true })
+    await writeFile(join(installation, 'main.py'), '# UI registration fixture: never started')
+    await writeFile(join(installation, '.venv/Scripts/python.exe'), '')
+    await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }) }, installation)
+    await connections.getByRole('button', { name: 'Choose another installation...', exact: true }).click()
+    await waitForNative(async () => !!(await window.desktop.getGenerationSettings()).settings.comfyInstallationId)
+    await connections.getByLabel('Start automatically when Mura opens', { exact: true }).check()
+    await waitForNative(async () => (await window.desktop.getGenerationSettings()).settings.comfyAutoStart === true)
+    await connections.getByLabel('Start automatically when Mura opens', { exact: true }).uncheck()
+    await waitForNative(async () => (await window.desktop.getGenerationSettings()).settings.comfyAutoStart === false)
+    await connections.getByLabel('ComfyUI installation', { exact: true }).selectOption('')
+    await waitForNative(async () => (await window.desktop.getGenerationSettings()).settings.comfyInstallationId === '')
+    console.log('PASS Native installation choice and startup opt-in persist; turning startup off is saved immediately')
+  }
+  await connections.getByRole('button', { name: 'Done', exact: true }).click()
+  console.log('PASS ComfyUI setup is accessible without a node; startup is off by default')
   png = Buffer.from(await page.evaluate(() => {
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = 128
     const context = canvas.getContext('2d'); context.fillStyle = '#b89252'; context.fillRect(0, 0, 128, 128)
@@ -124,18 +207,46 @@ async function run() {
   const provider = live || 'comfyui'
   if (provider === 'comfyui') {
     await page.getByLabel('Provider', { exact: true }).selectOption('comfyui')
-    const url = live ? 'http://127.0.0.1:8190' : await fixture()
+    const url = liveInstallation ? 'http://127.0.0.1:8191' : live ? 'http://127.0.0.1:8190' : await fixture()
     await page.getByRole('button', { name: 'AI connections...', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: 'AI connections', exact: true })
+    if (liveInstallation) {
+      const installed = (await page.evaluate(() => window.desktop.listComfyInstallations())).find(entry => entry.name === '3D Gen Studio')
+      assert.ok(installed, '3D Gen Studio installation was not detected')
+      await dialog.getByLabel('ComfyUI installation', { exact: true }).selectOption(installed.id)
+      await waitForNative(async id => (await window.desktop.getGenerationSettings()).settings.comfyInstallationId === id, installed.id)
+      await dialog.getByText('Connection address', { exact: true }).click()
+    }
     await dialog.getByLabel('Local ComfyUI address', { exact: true }).fill(url)
-    await dialog.getByRole('button', { name: 'Apply', exact: true }).click(); await dialog.waitFor({ state: 'hidden' })
+    await dialog.getByRole('button', { name: 'Start ComfyUI', exact: true }).click()
+    await waitForNative(async () => {
+      const status = await window.desktop.getComfyStatus()
+      if (status.state === 'failed') throw new Error(status.message)
+      return status.state === 'ready'
+    }, undefined, 120000)
+    await dialog.getByRole('button', { name: 'Done', exact: true }).click(); await dialog.waitFor({ state: 'hidden' })
+    if (liveInstallation) {
+      await page.getByLabel('Workflow', { exact: true }).selectOption('qwen-image-edit')
+      await page.waitForFunction(() => window.trial.api.getSceneElements().find(e => e.customData?.muraGenerator)?.customData.muraGenerator.workflow?.libraryId === 'qwen-image-edit')
+      await page.getByText('Workflow settings', { exact: true }).click()
+      await page.getByLabel('KSampler / seed', { exact: true }).fill('43')
+      console.log('PASS Existing 3D Gen Studio started without downloads; named Qwen editing preset is bound automatically')
+    } else {
     const workflow = live ? join(repo, 'examples/generation/z-image-turbo-img2img-api.json') : join(root, 'fixture-api.json')
     if (!live) await writeFile(workflow, JSON.stringify({ prompt: { class_type: 'Text', inputs: { text: 'before', seed: 1 } }, reference: { class_type: 'LoadImage', inputs: { image: 'reference.png' } }, save: { class_type: 'SaveImage', inputs: { images: ['reference', 0], filename_prefix: 'mura' } } }))
     await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, workflow)
-    await page.getByRole('button', { name: 'Choose API workflow...', exact: true }).click()
+    await page.getByText('Advanced workflow', { exact: true }).click()
+    await page.getByRole('button', { name: 'Import custom workflow...', exact: true }).click()
+    await page.getByLabel('Workflow name', { exact: true }).fill('My image workflow')
+    await page.getByRole('button', { name: 'Save to library', exact: true }).click()
+    const saved = (await page.evaluate(() => window.desktop.listGenerationWorkflows())).entries.find(entry => entry.name === 'My image workflow')
+    assert.ok(saved)
+    await page.getByLabel('Workflow', { exact: true }).selectOption(saved.id)
+    await page.waitForFunction(id => window.trial.api.getSceneElements().find(e => e.customData?.muraGenerator).customData.muraGenerator.workflow.libraryId === id, saved.id)
     await page.getByText('Workflow settings', { exact: true }).click()
     await page.getByLabel(live ? 'KSampler / seed' : 'Text / seed', { exact: true }).fill('43')
     console.log('PASS Workflow bindings and editable parameters use the existing Details panel')
+    }
   }
   await assert.rejects(page.evaluate(() => window.desktop.setGenerationSettings({ codexPath: 'C:/Windows/System32/calc.exe', comfyUrl: 'http://127.0.0.1:8190' })), /native file chooser/)
   await page.getByRole('button', { name: 'Generate image', exact: true }).click()
@@ -199,6 +310,7 @@ run().catch(async error => {
       elements: window.trial?.api.getSceneElements().map(e => ({ id: e.id, type: e.type, config: e.customData?.muraGenerator })) })).catch(() => null))
   }
 }).finally(async () => {
+  stopOwnedTestServer()
   if (app) await app.evaluate(({ app }) => app.exit()).catch(() => {})
   if (server) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) }
 })

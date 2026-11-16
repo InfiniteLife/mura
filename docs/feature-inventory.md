@@ -77,6 +77,13 @@ design requirements. The initial implementation is documented in [workbench](wor
 
 ## Generation: First Slice
 
+- **Convenience follow-up:** Named workflow library with prebound Z-Image/Qwen
+  presets and saved custom workflows; advanced import remembers its folder.
+  Existing ComfyUI installations/models can be reused, including 3D Gen Studio.
+  AI connections is accessible in the header, with Start ComfyUI, Open ComfyUI,
+  progress/failure feedback, and opt-in startup (disabled by default). Guided
+  installation remains pending. No board-format migration.
+
 - **Implemented:** Compact generation nodes accept ordinary board text, notes,
   and images through explicit drag-to-connect handles; results are normal images
   that can feed another node. Ordinary dependency arrows do not execute work.

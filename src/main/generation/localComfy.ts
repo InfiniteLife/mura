@@ -28,6 +28,7 @@ function requireMatchingServer(current: { argv?: unknown[] }, entry: NativeComfy
 export class ComfyService {
   private value: ComfyStatus = { state: 'stopped', message: 'ComfyUI is not started.', url: '' }
   private pending?: { key: string; promise: Promise<ComfyStatus> }
+  private checkRevision = 0
   constructor(private readonly userData: string, private readonly installation: (id: string) => Promise<NativeComfyInstallation>, private readonly changed: () => void) {}
   get status() { return { ...this.value } }
   private set(state: ComfyStatus['state'], message: string, url: string) {
@@ -36,25 +37,39 @@ export class ComfyService {
   async check(settings: GenerationSettings): Promise<ComfyStatus> {
     if (this.pending) return this.status
     const { comfyUrl: url } = validateGenerationSettings(settings)
+    const revision = ++this.checkRevision
+    const publish = (state: ComfyStatus['state'], message: string) => revision === this.checkRevision && !this.pending ? this.set(state, message, url) : this.status
     try {
       const current = await probe(url)
       if (current) {
         if (settings.comfyInstallationId) requireMatchingServer(current, await this.installation(settings.comfyInstallationId), url)
-        return this.set('ready', 'ComfyUI is ready.', url)
+        return publish('ready', 'ComfyUI is ready.')
       }
       if (this.value.state === 'failed' && this.value.url === url) return this.status
-      return this.set('stopped', 'ComfyUI is stopped. Start it here or press Generate.', url)
-    } catch (error) { return this.set('failed', String(error), url) }
+      return publish('stopped', 'ComfyUI is stopped. Start it here or press Generate.')
+    } catch (error) { return publish('failed', String(error)) }
   }
   async autoStart(settings: GenerationSettings) {
     if (settings.comfyAutoStart) { try { await this.start(settings) } catch { /* The status remains visible; app startup must not fail. */ } }
   }
-  start(input: GenerationSettings): Promise<ComfyStatus> {
+  start(input: GenerationSettings, signal?: AbortSignal): Promise<ComfyStatus> {
+    if (signal) {
+      if (signal.aborted) return Promise.reject(signal.reason)
+      // A cancelled job stops waiting, not the shared server startup.
+      const starting = this.start(input)
+      return new Promise((resolve, reject) => {
+        const abort = () => { signal.removeEventListener('abort', abort); reject(signal.reason) }
+        signal.addEventListener('abort', abort, { once: true })
+        starting.then(value => { signal.removeEventListener('abort', abort); resolve(value) },
+          error => { signal.removeEventListener('abort', abort); reject(error) })
+      })
+    }
     const settings = validateGenerationSettings(input), key = `${settings.comfyInstallationId}|${settings.comfyUrl}`
     if (this.pending) {
       if (this.pending.key !== key) return Promise.reject(new Error('Wait for ComfyUI startup to finish before changing installations.'))
       return this.pending.promise
     }
+    this.checkRevision++
     this.set('starting', 'Starting ComfyUI...', settings.comfyUrl)
     const promise = this.launch(settings).catch(error => {
       this.set('failed', String(error), settings.comfyUrl); throw error

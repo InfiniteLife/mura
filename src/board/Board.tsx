@@ -16,6 +16,7 @@ import { addGenerator, isGenerator } from './generationElements'
 import { useGeneration } from './useGeneration'
 import { GenerationOverlay } from './GenerationOverlay'
 import { GenerationPanel } from './GenerationPanel'
+import { ComfyConnection } from './ComfyConnection'
 import './generation.css'
 
 declare const __MURA_EXCALIDRAW_REVISION__: string
@@ -129,6 +130,7 @@ export function Board() {
   return <div className="workspace" data-engine="excalidraw">
     <header className="app-header"><div className="brand"><span className="brand-mark">m</span><h1>mura<span> / </span></h1><span className="brand-caption">a workspace for making</span></div>
       <div className="project-controls"><button disabled={workspace.busy} onClick={() => void workspace.open()}>Open project</button>
+        <ComfyConnection />
         <button disabled={workspace.busy} onClick={() => setSettingsOpen(true)}>Settings</button>
         <button aria-label="Save project as..." title="Copy the current board into a new project folder" disabled={!api || workspace.busy} onClick={() => void workspace.saveAs()}>{workspace.project ? 'Copy board as project...' : 'Save project as...'}</button>
         <button className="primary save-button" disabled={!api || workspace.busy} onClick={() => void workspace.save()}><Icon name="save" size={15} />Save</button>

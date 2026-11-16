@@ -39,12 +39,12 @@ Interfaces: `ComfyInstallation` describes a native-authorized installation;
 `ComfyStatus` reports stopped/starting/ready/failed. `ComfyService.start(settings)`
 deduplicates starts; `autoStart(settings)` only acts when enabled.
 
-- [ ] Test legacy settings and autostart default; fake installation layouts,
+- [x] Test legacy settings and autostart default; fake installation layouts,
   missing interpreter, prepared launch paths, and concurrent/reused starts.
-- [ ] Implement bounded detection, native folder selection and persisted IDs.
-- [ ] Implement nonblocking startup/status; preserve manual URL usage and safe
+- [x] Implement bounded detection, native folder selection and persisted IDs.
+- [x] Implement nonblocking startup/status; preserve manual URL usage and safe
   provider cancellation. Logs and Mura-owned scratch files stay outside 3D Gen Studio.
-- [ ] Run focused tests and typecheck; commit this native slice.
+- [x] Run focused tests and typecheck; commit this native slice.
 
 ## Task 2: Named Workflow Library
 
@@ -55,12 +55,12 @@ Files: `src/main/generation/workflowLibrary.ts`,
 Interfaces: library summaries list stable ID/name/description/readiness;
 loading by ID returns a copied, validated `GenerationConfig.workflow`.
 
-- [ ] Test built-in bindings, saved custom workflows, unchanged node snapshots,
+- [x] Test built-in bindings, saved custom workflows, unchanged node snapshots,
   missing models/nodes, and remembered import directory.
-- [ ] Add curated Z-Image and Qwen presets using installed model filenames.
-- [ ] Implement local atomic library saves and bounded readiness checks against
+- [x] Add curated Z-Image and Qwen presets using installed model filenames.
+- [x] Implement local atomic library saves and bounded readiness checks against
   one server catalog per list request, not per board frame.
-- [ ] Run focused tests and typecheck; commit library support.
+- [x] Run focused tests and typecheck; commit library support.
 
 ## Task 3: Simple Controls And Verification
 
@@ -69,19 +69,22 @@ Files: `src/board/GenerationSettingsDialog.tsx`,
 `src/board/ComfyConnection.tsx`, `src/board/generation.css`,
 `scripts/verify-generation.cjs`, docs.
 
-- [ ] Add an accessible installation selector, Start ComfyUI, startup opt-in,
+- [x] Add an accessible installation selector, Start ComfyUI, startup opt-in,
   status, and access to connection settings without creating a node.
-- [ ] Replace primary API file picker with a named library; keep import/save and
+- [x] Replace primary API file picker with a named library; keep import/save and
   one-time binding configuration under Advanced. Preserve latest node edits.
-- [ ] Verify saved selection, disabled-by-default startup, named workflow loading,
+- [x] Verify saved selection, disabled-by-default startup, named workflow loading,
   exact input binding and output persistence in an isolated Electron profile.
-- [ ] Verify real startup of the existing 3D Gen Studio environment and one image
+- [x] Verify real startup of the existing 3D Gen Studio environment and one image
   job, with no dependency/model installation. Record limitations, run all tests
   and build, review the final diff, commit and push.
 
 ## Task 4: Guided Installation
 
-- [ ] After first-slice verification, inspect the supported local install path,
+- [x] After first-slice verification, inspect the supported local install path,
   official pinned downloads and hardware compatibility; scope an independent
   guided-setup implementation. Do not claim the overall convenience goal complete
   until this remaining step is implemented and verified or the user defers it.
+
+Scoped in `2026-11-16-comfy-guided-installation.md`; implementation remains open.
+First-slice evidence and limitations: `docs/research/2026-11-16-comfy-convenience.md`.

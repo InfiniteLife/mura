@@ -34,4 +34,22 @@
 .generation-overlay progress, .generation-details progress { accent-color: #d4b586; }
 .generation-pending { color: #d4b586; font-size: 11px; padding: 3px 6px; }
 .generation-selected .excalidraw .selected-shape-actions { display: none; }
+.comfy-connection { display: flex; align-items: center; gap: 7px; }
+.comfy-connection .status-dot.ready { background: #9aa88a; }
+.comfy-connection .status-dot.starting { background: #d4b586; }
+.comfy-connection .status-dot.stopped { background: #73767d; }
+.comfy-settings { max-height: 85vh; overflow-y: auto; }
+.comfy-settings select { width: 100%; padding: 9px; color: #e5e1d9; background: #1c1e22; border: 1px solid #42454b; border-radius: 5px; }
+.comfy-settings .comfy-autostart { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+.comfy-settings .comfy-autostart input { width: 16px; height: 16px; margin: 0; accent-color: #d4b586; }
+.comfy-path span { display: block; overflow-wrap: anywhere; color: #c5b79e; }
+.comfy-actions { display: flex; gap: 10px; margin: 20px 0 8px; }
+.comfy-settings details { border-top: 1px solid #383a3f; padding-top: 12px; margin-top: 16px; }
+.comfy-settings summary { cursor: pointer; color: #cbbca6; font-size: 12px; }
+.comfy-settings progress { width: 100%; height: 5px; accent-color: #d4b586; }
+.workflow-summary { padding: 10px 12px; border: 1px solid #3c3e43; border-radius: 6px; background: #24262a; margin-bottom: 10px; }
+.workflow-summary p { margin: 8px 0 0; }
+.workflow-badge { color: #b9bdc5; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; }
+.workflow-badge.ready { color: #acbd98; }
+.workflow-badge.missing-models, .workflow-badge.incompatible { color: #d4b586; }
 @media (max-width: 1000px) { .board-tools { gap: 2px; } .board-title .eyebrow { display: none; } }
