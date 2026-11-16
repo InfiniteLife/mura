@@ -36,8 +36,10 @@ Run `npm run setup:shortcuts` once on Windows. This adds **Mura** to the desktop
 and Start menu (search for Mura). Both shortcuts use this checkout, not a copied
 executable. The hidden launcher rebuilds the default Excalidraw app when source,
 patches or dependencies change, and reuses the last build only when its contents
-still match. First launch after an update takes longer; build failure shows an
-error rather than starting an old version. Details are in `.cache/desktop-launch.log`.
+still match. First launch after an update takes longer and shows a **Preparing
+Mura** window while it works; quick cached starts skip that window. Build failure
+shows an error rather than starting an old version. Details are in
+`.cache/desktop-launch.log` (including diagnostics from `.cache/desktop-launch-error.log`).
 
 An already open Mura window is brought forward without interrupting your work.
 Close it normally and click the icon again to apply updates. This does not pull

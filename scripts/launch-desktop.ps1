@@ -25,9 +25,8 @@ try {
         if ($Probe.ExitCode -eq 0) { exit 0 }
         if ($Probe.ExitCode -ne 10) { throw "Could not check whether Mura is open (exit $($Probe.ExitCode))." }
     }
-    $Node = (Get-Command node.exe -ErrorAction Stop).Source
-    & $Node (Join-Path $PSScriptRoot 'desktop-build.mjs') *> $Log
-    if ($LASTEXITCODE -ne 0) { throw "Mura could not build the latest version. No older version was started.`nSee $Log" }
+    $BuildExitCode = & (Join-Path $PSScriptRoot 'desktop-build-progress.ps1') -Repo $Repo -ShowProgress:(-not $PrepareOnly)
+    if ($BuildExitCode -ne 0) { throw "Mura could not build the latest version. No older version was started.`nSee $Log" }
     if (-not $PrepareOnly) {
         $Arguments = @('"' + $Repo + '"')
         if ($ProfileArgument) { $Arguments += $ProfileArgument }
