@@ -282,6 +282,14 @@ async function run() {
   await select(generatorId)
   await page.getByLabel('Additional prompt', { exact: true }).fill('Generate one painterly game environment concept image, without text.')
   console.log('PASS Real pointer drags connect both a note and an original image')
+  if (process.argv.includes('--generation-wires')) {
+    await require('./verify-generation-wires.cjs')(page, { noteId, imageId, generatorId })
+    await page.screenshot({ path: join(output, 'generation-wires.png') })
+    await close(); await launch(profile)
+    await page.waitForFunction(() => window.trial.api.getSceneElements().filter(e => e.customData?.muraLink === 'generation').every(e => e.locked && e.opacity === 0))
+    assert.equal(await page.locator('[data-generation-wire]').count(), 2)
+    await close(); return
+  }
   const provider = live || 'comfyui'
   if (provider === 'comfyui') {
     await page.getByLabel('Provider', { exact: true }).selectOption('comfyui')
@@ -412,12 +420,14 @@ async function run() {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     assert.equal(await page.evaluate(() => window.trial.api.getAppState().scrollX), sameView.scrollX, 'An editor dialog must block generation shortcuts')
     await page.keyboard.press('Escape')
-    await help.waitFor({ state: 'hidden' })
+    await help.waitFor({ state: 'detached' })
     const savedElements = await page.evaluate(() => window.trial.api.getSceneElements())
     await page.evaluate(id => {
       const api = window.trial.api
       api.updateScene({ elements: api.getSceneElements().filter(e => e.id !== id && !e.customData?.muraGenerationResult) })
     }, generatorId)
+    await page.waitForFunction(id => !window.trial.api.getSceneElements().some(e => e.id === id) && !document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]'), generatorId)
+    await page.locator('.excalidraw').focus()
     await page.keyboard.press('Alt+j')
     await page.getByRole('alert').filter({ hasText: /no longer on this board/ }).waitFor()
     await page.keyboard.press('Alt+ArrowLeft')

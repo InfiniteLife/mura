@@ -4,6 +4,7 @@ import type { BinaryFileData, ExcalidrawImperativeAPI } from '@excalidraw/excali
 import type { GenerationConfig, GenerationJob } from '../shared/generation'
 import type { ImageFile } from '../shared/project'
 import { layoutGenerationStrip, resultGroupId } from './generationLayout'
+import { isGenerationConnection } from './generationConnections'
 
 export const isGenerator = (element: ExcalidrawElement) => !!element.customData?.muraGenerator
 export const isGenerationSource = (element: ExcalidrawElement) => !isGenerator(element) && (element.type === 'image' || element.type === 'text' && !element.containerId || !!element.customData?.muraNote)
@@ -29,7 +30,7 @@ export function connectGeneration(api: ExcalidrawImperativeAPI, sourceId: string
   const x = source.x + source.width / 2, y = source.y + source.height + 8
   const dx = target.x + target.width / 2 - x, dy = target.y - 8 - y
   const [arrow] = convertToExcalidrawElements([{ type: 'arrow', x, y, points: [[0, 0], [dx * .15, dy * .45], [dx * .85, dy * .55], [dx, dy]],
-    roughness: 0, strokeWidth: 1, strokeColor: '#b8a788', roundness: { type: 2 }, endArrowhead: 'triangle',
+    roughness: 0, strokeWidth: 1, strokeColor: '#b8a788', roundness: { type: 2 }, endArrowhead: 'triangle', locked: true, opacity: 0,
     customData: { muraLink: 'generation' } }])
   if (arrow.type !== 'arrow') throw new Error('Could not create a generation connection.')
   const connected = newElementWith(arrow, { startBinding: { elementId: source.id, focus: 0, gap: 8 }, endBinding: { elementId: target.id, focus: 0, gap: 8 } })
@@ -38,6 +39,35 @@ export function connectGeneration(api: ExcalidrawImperativeAPI, sourceId: string
 export function disconnectGeneration(api: ExcalidrawImperativeAPI, arrowId: string) {
   api.updateScene({ elements: api.getSceneElements().map(e => e.id === arrowId ? newElementWith(e, { isDeleted: true }) :
     e.boundElements?.some(b => b.id === arrowId) ? newElementWith(e, { boundElements: e.boundElements.filter(b => b.id !== arrowId) }) : e), captureUpdate: CaptureUpdateAction.IMMEDIATELY })
+}
+export function reconnectGeneration(api: ExcalidrawImperativeAPI, id: string, end: 'start' | 'end', itemId?: string) {
+  const elements = api.getSceneElements(), link = elements.find(e => e.id === id)
+  if (!link || link.type !== 'arrow' || !isGenerationConnection(link)) return
+  if (!itemId) { disconnectGeneration(api, id); return }
+  if (itemId === (end === 'start' ? link.startBinding?.elementId : link.endBinding?.elementId)) return
+  const source = elements.find(e => e.id === (end === 'start' ? itemId : link.startBinding?.elementId))
+  const target = elements.find(e => e.id === (end === 'end' ? itemId : link.endBinding?.elementId))
+  if (!source || !target || !isGenerationSource(source) || !isGenerator(target)) throw new Error('Connect text, a note, or an image to a generation node.')
+  if (elements.some(e => e.id !== id && e.type === 'arrow' && isGenerationConnection(e) && e.startBinding?.elementId === source.id && e.endBinding?.elementId === target.id)) { disconnectGeneration(api, id); return }
+  const x = source.x + source.width / 2, y = source.y + source.height
+  const dx = target.x + target.width / 2 - x, dy = target.y - y
+  api.updateScene({ elements: elements.map(e => {
+    if (e.id === id) return newElementWith(link, { x, y, width: Math.abs(dx), height: Math.abs(dy), points: [[0, 0], [dx, dy]] as typeof link.points,
+      startBinding: { elementId: source.id, focus: 0, gap: 8 }, endBinding: { elementId: target.id, focus: 0, gap: 8 } })
+    const bound = e.boundElements?.filter(b => b.id !== id) || []
+    if (e.id === source.id || e.id === target.id) return newElementWith(e, { boundElements: [...bound, { type: 'arrow', id }] })
+    return bound.length !== e.boundElements?.length && e.boundElements ? newElementWith(e, { boundElements: bound }) : e
+  }), captureUpdate: CaptureUpdateAction.IMMEDIATELY })
+}
+export function protectGenerationConnections(elements: readonly ExcalidrawElement[]) {
+  // Only presentation flags: leave native bindings/history intact for item-deletion undo.
+  let changed = false
+  const next = elements.map(e => {
+    if (e.isDeleted) return e
+    if (isGenerationConnection(e) && (!e.locked || e.opacity !== 0)) { changed = true; return newElementWith(e, { locked: true, opacity: 0 }) }
+    return e
+  })
+  return changed ? next : null
 }
 export async function addGenerationResults(api: ExcalidrawImperativeAPI, job: GenerationJob, files: ImageFile[]) {
   const elements = api.getSceneElements(), generator = elements.find(e => e.id === job.generatorId)

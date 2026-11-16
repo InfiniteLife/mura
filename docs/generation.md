@@ -10,10 +10,12 @@ The board stays usable while a provider works.
 2. Add ordinary text, a note, or an image. Select inputs and click **Image
    generation** to create a connected node, or create the node first.
 3. To add another input, select it and drag its **+** handle onto the node.
-   Ordinary drawing arrows are not executable connections.
+   Dropping it on empty space cancels the unfinished wire. Ordinary drawing
+   arrows are not executable connections.
 4. Select the node to edit its provider, additional prompt, workflow bindings,
    and workflow settings in the existing **Details** panel. Remove connections
-   there or delete their arrows. Renaming an input does not break a connection.
+   there or right-click a wire and choose **Disconnect**. Renaming an input does
+   not break a connection.
 5. Press **Generate**. Text inputs are combined in connection order. Image inputs
    fill ComfyUI's selected image slots in that same order.
 6. Results appear in a compact image strip below the node. Each image retains
@@ -26,6 +28,13 @@ Settings changes never trigger generation. One job runs at a time across the
 app in this slice. Previously generated images are not replaced.
 New nodes use the selected compact pill design; existing node sizes and positions
 are preserved. The image strip is a normal Excalidraw group, not a new file format.
+
+Generation wires follow their connected items and cannot be moved, resized or
+box-selected independently. Hover to highlight a connection and its items. Drag
+either highlighted endpoint to a compatible item to reconnect it; drop on empty
+space to remove the connection. **Escape** cancels the drag, leaving an existing
+connection intact. Disconnect/reconnect actions support Undo. Existing saved
+connections get this behavior too; ordinary annotation arrows remain editable.
 
 ComfyUI supplies actual sampling progress when available. Queuing/model loading
 and Codex generation use an indeterminate bar, not invented percentages. Cancel
@@ -248,6 +257,9 @@ save failures, missing targets, editing guards, and exact camera restoration.
 `--unload-comfy` checks the memory-release button against an isolated server,
 including queued external work and stopped-server feedback. These checks do not
 unload models on your real server or measure GPU memory/performance.
+`--generation-wires` checks pointer reconnection, blank drops, Escape, context
+disconnect, undo, item movement/deletion, selection exclusion, panning, ordinary
+arrows and saved-board reopening without invoking a generation provider.
 
 Opt-in live runs consume actual provider resources:
 

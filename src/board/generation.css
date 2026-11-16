@@ -16,6 +16,13 @@
 .generation-source:hover { background: #514735; }
 .generation-wire { position: absolute; width: 1px; height: 1px; overflow: visible; }
 .generation-wire path { fill: none; stroke: #d4b586; stroke-width: 1.5; }
+.generation-connection-paths { position: absolute; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
+.generation-connection-paths path { fill: none; stroke: #aa9672; stroke-width: 1.4; }
+.generation-connection-paths .generation-connection-hit { stroke: transparent; stroke-width: calc(14px / var(--wire-zoom, 1)); }
+.generation-connection-paths .highlighted > path:not(.generation-connection-hit), .generation-connection-paths .generation-connection-preview { stroke: #e4c388; stroke-width: 2; }
+.generation-connection-paths .rewiring { opacity: 0; }
+.generation-connected-item { fill: none; stroke: #c7ac78; stroke-width: 1; stroke-dasharray: 4 4; opacity: .7; }
+.generation-endpoint { z-index: 3; box-shadow: 0 0 0 3px #171819; }
 .generation-results { position: absolute; border: 1px solid #555047; border-radius: 12px; }
 .generation-results-heading { position: absolute; left: 12px; right: 12px; top: 2px; height: 34px; display: flex; align-items: center; gap: 10px; color: #aaa69c; font-size: 11px; }
 .generation-results-heading button { pointer-events: auto; padding: 4px; font-size: 11px; }

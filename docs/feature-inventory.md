@@ -93,6 +93,9 @@ design requirements. The initial implementation is documented in [workbench](wor
 - Selected concept C: new pill nodes, curved connections, grouped multi-image
   strips, whole-strip input handles and undoable Expand to board. Original bytes
   and existing node geometry remain unchanged.
+- Generation wires are attached connections, not independently movable drawing
+  objects. Hover highlights their items; endpoint drags reconnect or disconnect
+  on an empty drop. Right-click Disconnect and Escape/Undo are supported.
 - Quiet bottom-bar progress/completion indicator; Alt+J visits the active/latest
   job and Alt+Left restores the previous board and exact view, including closed
   tabs in the open project. No completion pop-ups or automatic camera movement.

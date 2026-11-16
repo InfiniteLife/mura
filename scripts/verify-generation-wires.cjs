@@ -1,0 +1,95 @@
+const assert = require('node:assert/strict')
+
+module.exports = async function verifyWires(page, { noteId, imageId, generatorId }) {
+  const links = () => page.evaluate(() => window.trial.api.getSceneElements().filter(e => e.customData?.muraLink === 'generation'))
+  let wires = await links()
+  assert.ok(wires.every(e => e.locked && e.opacity === 0), 'Generation records must not remain editable canvas arrows')
+  const id = wires.find(e => e.startBinding.elementId === imageId).id
+  const path = () => page.locator(`[data-generation-wire="${id}"]`)
+  const midpoint = () => path().evaluate(path => {
+    const p = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM()); return { x: p.x, y: p.y }
+  })
+  const hover = async () => { const p = await midpoint(); await page.mouse.move(p.x, p.y); await page.getByRole('button', { name: 'Reconnect target', exact: true }).waitFor() }
+  const drag = async (label, point, cancel = false) => {
+    await hover()
+    const box = await page.getByRole('button', { name: label, exact: true }).boundingBox()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down()
+    await page.mouse.move(point.x, point.y, { steps: 8 })
+    if (cancel) await page.keyboard.press('Escape')
+    await page.mouse.up()
+  }
+  const undo = async () => { await page.locator('.excalidraw').focus(); await page.keyboard.press('Control+z'); await path().waitFor() }
+  await hover()
+  const versionBeforeClick = (await links()).find(e => e.id === id).version
+  await page.getByRole('button', { name: 'Reconnect target', exact: true }).click()
+  assert.equal((await links()).find(e => e.id === id).version, versionBeforeClick, 'Clicking a port without reconnecting must not create an edit')
+  await page.locator('.excalidraw').focus(); await page.keyboard.press('Control+a')
+  assert.equal(await page.evaluate(() => {
+    const api = window.trial.api; return api.getSceneElements().some(e => e.customData?.muraLink === 'generation' && api.getAppState().selectedElementIds[e.id])
+  }), false, 'Select all must exclude wires')
+  await page.evaluate(() => window.trial.api.updateScene({ appState: { selectedElementIds: {}, selectedGroupIds: {} } }))
+  let p = await midpoint()
+  await page.mouse.move(p.x, p.y); await page.mouse.down(); await page.mouse.move(p.x + 45, p.y + 25, { steps: 8 }); await page.mouse.up()
+  assert.deepEqual((await links()).map(e => [e.id, e.startBinding, e.endBinding]), wires.map(e => [e.id, e.startBinding, e.endBinding]), 'Dragging a wire body must not alter a connection')
+  p = await midpoint()
+  const beforePan = await page.evaluate(() => window.trial.api.getAppState().scrollX)
+  await page.mouse.move(p.x, p.y); await page.mouse.down({ button: 'middle' }); await page.mouse.move(p.x + 45, p.y, { steps: 8 }); await page.mouse.up({ button: 'middle' })
+  assert.notEqual(await page.evaluate(() => window.trial.api.getAppState().scrollX), beforePan, 'Wires must not block board panning')
+  const canvas = await page.locator('.board-canvas').boundingBox(), empty = { x: canvas.x + 65, y: canvas.y + canvas.height - 95 }
+  await drag('Reconnect target', empty, true)
+  assert.equal((await links()).length, 2, 'Escape must preserve the original connection')
+  await drag('Reconnect target', empty)
+  await path().waitFor({ state: 'hidden' })
+  assert.equal((await links()).length, 1, 'Dropping a disconnected endpoint must remove the wire')
+  await undo()
+  await page.evaluate(generatorId => {
+    const api = window.trial.api, node = api.getSceneElements().find(e => e.id === generatorId)
+    api.updateScene({ elements: [...api.getSceneElements(), ...window.trial.restoreElements([{ ...node, id: 'wire-test-node', x: node.x + 470, version: 1, boundElements: [] }], null)] })
+  }, generatorId)
+  await page.getByRole('button', { name: 'Fit board', exact: true }).click()
+  const node = await page.locator('[data-generator-id="wire-test-node"]').boundingBox()
+  await drag('Reconnect target', { x: node.x + node.width / 2, y: node.y + 5 })
+  assert.equal((await links()).find(e => e.id === id).endBinding.elementId, 'wire-test-node')
+  await drag('Reconnect source', empty)
+  await path().waitFor({ state: 'hidden' }); assert.equal((await links()).length, 1)
+  await undo()
+  await hover(); p = await midpoint(); await page.mouse.click(p.x, p.y, { button: 'right' })
+  await page.getByRole('menuitem', { name: 'Disconnect', exact: true }).click()
+  await path().waitFor({ state: 'hidden' }); assert.equal((await links()).length, 1)
+  await undo()
+  // A legacy link is protected on adoption, without changing its identity or bindings.
+  await page.evaluate(id => {
+    const api = window.trial.api
+    api.updateScene({ elements: api.getSceneElements().map(e => e.id === id ? { ...e, locked: false, opacity: 100, version: e.version + 1 } : e) })
+  }, id)
+  await page.waitForFunction(id => { const e = window.trial.api.getSceneElements().find(e => e.id === id); return e.locked && e.opacity === 0 }, id)
+  await page.evaluate(noteId => window.trial.api.updateScene({ appState: { selectedElementIds: { [noteId]: true }, selectedGroupIds: {} } }), noteId)
+  const port = await page.getByRole('button', { name: 'Drag generation connection', exact: true }).boundingBox()
+  await page.mouse.move(port.x + port.width / 2, port.y + port.height / 2); await page.mouse.down(); await page.mouse.move(empty.x, empty.y, { steps: 8 }); await page.mouse.up()
+  assert.equal((await links()).length, 2, 'An unfinished new connection must leave nothing behind')
+  assert.equal(await page.locator('.generation-wire path').getAttribute('d'), '')
+  await page.mouse.move(port.x + port.width / 2, port.y + port.height / 2); await page.mouse.down(); await page.mouse.move(empty.x, empty.y, { steps: 8 })
+  await page.keyboard.press('Escape'); await page.mouse.up()
+  assert.equal(await page.locator('.generation-wire path').getAttribute('d'), '', 'Escape must clear a new wire preview')
+  const previousPath = await path().getAttribute('d')
+  await page.evaluate(imageId => {
+    const api = window.trial.api
+    api.updateScene({ elements: api.getSceneElements().map(e => e.id === imageId ? { ...e, x: e.x + 80, version: e.version + 1 } : e) })
+  }, imageId)
+  await page.waitForFunction(({ id, previousPath }) => document.querySelector(`[data-generation-wire="${id}"]`).getAttribute('d') !== previousPath, { id, previousPath })
+  await page.evaluate(imageId => window.trial.api.updateScene({ appState: { selectedElementIds: { [imageId]: true }, selectedGroupIds: {} } }), imageId)
+  await page.locator('.excalidraw').focus(); await page.keyboard.press('Delete')
+  await path().waitFor({ state: 'hidden' })
+  await undo()
+  assert.equal((await links()).length, 2, 'Undoing an item deletion must restore its wire')
+  await page.evaluate(id => {
+    const api = window.trial.api, wire = api.getSceneElements().find(e => e.id === id)
+    api.updateScene({ elements: [...api.getSceneElements(), ...window.trial.restoreElements([{ ...wire, id: 'ordinary-wire-test', x: -400, y: 500, width: 200, height: 0, points: [[0, 0], [200, 0]], startBinding: null, endBinding: null, customData: null, opacity: 100, locked: false }], null)] })
+  }, id)
+  await page.locator('.excalidraw').focus(); await page.keyboard.press('Control+a')
+  assert.equal(await page.evaluate(() => window.trial.api.getAppState().selectedElementIds['ordinary-wire-test']), true, 'Ordinary arrows must remain selectable')
+  assert.equal(await page.evaluate(() => window.trial.api.getSceneElements().find(e => e.id === 'ordinary-wire-test').locked), false)
+  await page.evaluate(() => window.trial.api.updateScene({ appState: { selectedElementIds: {}, selectedGroupIds: {} } }))
+  await page.getByRole('button', { name: 'Fit board', exact: true }).click(); await hover()
+  console.log('PASS Wires resist body movement/selection, follow ports, preserve panning, reconnect, disappear on blank drops, cancel, undo and disconnect via context menu')
+}

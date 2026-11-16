@@ -3,15 +3,17 @@ import { CaptureUpdateAction, getSceneVersion, newElementWith, viewportCoordsToS
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { GenerationJob } from '../shared/generation'
-import { connectGeneration, isGenerator, isGenerationSource } from './generationElements'
+import { connectGeneration, isGenerator, isGenerationSource, protectGenerationConnections } from './generationElements'
 import { generationResultGroups } from './generationLayout'
+import { connectionTarget, isGenerationConnection } from './generationConnections'
+import { GenerationWires } from './GenerationWires'
 
 export function GenerationOverlay({ api, jobs, busy, run, cancel, details, error }: {
   api: ExcalidrawImperativeAPI; jobs: GenerationJob[]; busy: boolean
   run: (id: string) => void; cancel: (job: GenerationJob) => void; details: () => void; error: (message: string) => void
 }) {
   const layer = useRef<HTMLDivElement>(null), wire = useRef<SVGPathElement>(null)
-  const [items, setItems] = useState<{ nodes: readonly ExcalidrawElement[]; sources: readonly ExcalidrawElement[]; groups: ReturnType<typeof generationResultGroups<ExcalidrawElement>> }>({ nodes: [], sources: [], groups: [] })
+  const [items, setItems] = useState<{ elements: readonly ExcalidrawElement[]; nodes: readonly ExcalidrawElement[]; sources: readonly ExcalidrawElement[]; groups: ReturnType<typeof generationResultGroups<ExcalidrawElement>> }>({ elements: [], nodes: [], sources: [], groups: [] })
   const dragging = useRef<readonly ExcalidrawElement[]>([]), [connecting, setConnecting] = useState(false)
   const dragStart = useRef({ x: 0, y: 0 })
   useEffect(() => {
@@ -19,10 +21,17 @@ export function GenerationOverlay({ api, jobs, busy, run, cancel, details, error
     const sync: Parameters<ExcalidrawImperativeAPI['onChange']>[0] = (elements, state) => {
       // Camera changes update one transform, not React state or image data.
       if (layer.current) layer.current.style.transform = `translate(${state.scrollX * state.zoom.value}px, ${state.scrollY * state.zoom.value}px) scale(${state.zoom.value})`
+      layer.current?.style.setProperty('--wire-zoom', String(state.zoom.value))
       const next = `${getSceneVersion(elements)}:${Object.keys(state.selectedElementIds).filter(id => state.selectedElementIds[id]).join(',')}`
       if (next === key) return
       key = next
-      setItems({ nodes: elements.filter(e => !e.isDeleted && isGenerator(e)),
+      const protectedElements = protectGenerationConnections(elements)
+      const selectedWires = new Set(elements.filter(e => isGenerationConnection(e) && state.selectedElementIds[e.id]).map(e => e.id))
+      if (protectedElements || selectedWires.size) {
+        api.updateScene({ elements: protectedElements || elements, appState: selectedWires.size ? { selectedElementIds: Object.fromEntries(Object.entries(state.selectedElementIds).filter(([id]) => !selectedWires.has(id))) } : undefined, captureUpdate: CaptureUpdateAction.NEVER })
+        return
+      }
+      setItems({ elements, nodes: elements.filter(e => !e.isDeleted && isGenerator(e)),
         sources: elements.filter(e => !e.isDeleted && state.selectedElementIds[e.id] && isGenerationSource(e)), groups: generationResultGroups(elements) })
     }
     sync(api.getSceneElements(), api.getAppState(), api.getFiles())
@@ -33,14 +42,14 @@ export function GenerationOverlay({ api, jobs, busy, run, cancel, details, error
     if (wire.current) wire.current.setAttribute('d', '')
     if (!sources.length || busy) return
     const point = viewportCoordsToSceneCoords({ clientX, clientY }, api.getAppState())
-    const target = [...api.getSceneElements()].reverse().find(e => isGenerator(e) && point.x >= e.x - 20 && point.x <= e.x + e.width + 20 && point.y >= e.y - 20 && point.y <= e.y + e.height + 20)
+    const target = connectionTarget(api.getSceneElements(), 'end', point)
     if (!target) return
     try { for (const source of sources) connectGeneration(api, source.id, target.id) } catch (reason) { error(String(reason)) }
   }
   function handle(sources: readonly ExcalidrawElement[], x: number, y: number, label: string) {
     return <button className="generation-source" aria-label={label} title={sources.length > 1 ? `Drag all ${sources.length} images to a generation node` : 'Drag to a generation node'} disabled={busy}
       style={{ left: x - 9, top: y - 9 }}
-      onPointerDown={event => { if (event.button !== 0) return; event.preventDefault(); event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect(); dragStart.current = viewportCoordsToSceneCoords({ clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }, api.getAppState()); dragging.current = sources; setConnecting(true); event.currentTarget.setPointerCapture(event.pointerId) }}
+      onPointerDown={event => { if (event.button !== 0) return; event.preventDefault(); event.stopPropagation(); event.currentTarget.focus(); const rect = event.currentTarget.getBoundingClientRect(); dragStart.current = viewportCoordsToSceneCoords({ clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }, api.getAppState()); dragging.current = sources; setConnecting(true); event.currentTarget.setPointerCapture(event.pointerId) }}
       onPointerMove={event => {
         if (!dragging.current.length || !wire.current) return
         const point = viewportCoordsToSceneCoords(event, api.getAppState())
@@ -52,6 +61,7 @@ export function GenerationOverlay({ api, jobs, busy, run, cancel, details, error
   }
   return <div className={`generation-overlay ${connecting ? 'connecting' : ''}`}>
     <div ref={layer} className="generation-scene">
+      <GenerationWires api={api} elements={items.elements} busy={busy} error={error} />
       <svg className="generation-wire"><path ref={wire} /></svg>
       {items.groups.map(group => {
         const generator = items.nodes.find(node => node.id === group.generatorId)
