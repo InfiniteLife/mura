@@ -1,6 +1,6 @@
 import type { BoardSnapshot, ImageFile, ProjectChange, ProjectDocument } from './project'
 import type { CacheSettings } from './cacheSettings'
-import type { ComfyInstallation, ComfyStatus, ComfyWorkflow, GenerationJob, GenerationRequest, GenerationSettings, WorkflowImport } from './generation'
+import type { ComfyInstallation, ComfyStatus, ComfyWorkflow, GenerationJob, GenerationRequest, GenerationSettings, SavedWorkflow, WorkflowImport, WorkflowSummary } from './generation'
 
 export interface DesktopApi {
   getVersion(): Promise<string>
@@ -21,6 +21,9 @@ export interface DesktopApi {
   readGenerationOutput(token: string, jobId: string, outputId: string): Promise<ImageFile>
   acknowledgeGeneration(token: string, jobId: string): Promise<void>
   chooseGenerationWorkflow(): Promise<WorkflowImport | null>
+  listGenerationWorkflows(): Promise<{ entries: WorkflowSummary[]; warning?: string }>
+  loadGenerationWorkflow(id: string): Promise<SavedWorkflow>
+  saveGenerationWorkflow(name: string, workflow: SavedWorkflow, id?: string): Promise<WorkflowSummary>
   inspectGenerationWorkflow(graph: ComfyWorkflow, name: string): Promise<WorkflowImport>
   onGenerationChanged(callback: () => void): () => void
   restoreProject(): Promise<ProjectDocument | null>

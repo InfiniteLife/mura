@@ -1,17 +1,19 @@
 import { app, dialog, ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
-import { basename } from 'node:path'
+import { basename, dirname } from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import type { ProjectSession } from '../projectStore'
-import { validateComfyWorkflow, validateGenerationSettings, type ComfyWorkflow, type GenerationRequest } from '../../shared/generation'
+import { validateComfyWorkflow, validateGenerationSettings, type ComfyWorkflow, type GenerationRequest, type SavedWorkflow } from '../../shared/generation'
 import { GenerationJobs } from './jobs'
 import { runCodex } from './codex'
-import { inspectWorkflow, runComfy } from './comfyui'
+import { comfyCatalog, inspectWorkflow, runComfy } from './comfyui'
 import { authorizeCodexPath, readGenerationSettings, writeGenerationSettings } from './settings'
 import { ComfyService } from './localComfy'
 import { discoverComfyInstallations, rememberComfyFolder, resolveComfyInstallation } from './installations'
+import { WorkflowLibrary, workflowReadiness } from './workflowLibrary'
 
 export function registerGenerationIpc(window: BrowserWindow, userData: string, active: (token: string) => ProjectSession, assertTrusted: (event: IpcMainInvokeEvent) => void) {
   const locations = { appRoot: app.getAppPath(), appData: app.getPath('appData'), userData }
+  const library = new WorkflowLibrary(locations.appRoot, userData)
   const comfy = new ComfyService(userData, id => resolveComfyInstallation(locations, id), () => {
     if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('mura:comfy-status', comfy.status)
   })
@@ -39,6 +41,21 @@ export function registerGenerationIpc(window: BrowserWindow, userData: string, a
   })
   handle('get-comfy-status', async () => comfy.check(await preferences()))
   handle('open-comfy-ui', async () => shell.openExternal((await preferences()).comfyUrl))
+  handle('list-generation-workflows', async () => {
+    const entries = await library.entries()
+    let catalog: Record<string, any> | undefined, warning = ''
+    try { catalog = await comfyCatalog((await preferences()).comfyUrl) }
+    catch { warning = 'Start ComfyUI to check workflow availability. You can still choose a workflow now.' }
+    return { entries: entries.map(({ workflow, ...entry }) => ({ ...entry, readiness: catalog ? workflowReadiness(workflow.graph, catalog) : { state: 'unchecked' as const, message: warning } })), warning }
+  })
+  handle('load-generation-workflow', (id: string) => {
+    if (typeof id !== 'string' || id.length > 100) throw new Error('Invalid workflow selection.')
+    return library.load(id)
+  })
+  handle('save-generation-workflow', async (name: string, workflow: SavedWorkflow, id?: string) => {
+    const { workflow: _workflow, ...entry } = await library.save(name, workflow, id)
+    return { ...entry, readiness: { state: 'unchecked' as const, message: 'Saved to your workflow library.' } }
+  })
   let chosenExecutable: string | undefined
   handle('choose-codex-executable', async () => {
     const result = await dialog.showOpenDialog(window, { title: 'Choose your installed Codex executable', properties: ['openFile'], filters: [{ name: 'Codex executable', extensions: ['exe'] }] })
@@ -76,9 +93,10 @@ export function registerGenerationIpc(window: BrowserWindow, userData: string, a
     return inspectWorkflow((await preferences()).comfyUrl, validateComfyWorkflow(graph), name)
   })
   handle('choose-generation-workflow', async () => {
-    const choice = await dialog.showOpenDialog(window, { title: 'Choose a ComfyUI API-format workflow', filters: [{ name: 'ComfyUI API workflow', extensions: ['json'] }], properties: ['openFile'] })
+    const choice = await dialog.showOpenDialog(window, { title: 'Import a custom ComfyUI workflow', defaultPath: await library.importDirectory(), filters: [{ name: 'ComfyUI API workflow', extensions: ['json'] }], properties: ['openFile'] })
     const path = choice.filePaths[0]
     if (choice.canceled || !path) return null
+    await library.rememberDirectory(dirname(path))
     if ((await stat(path)).size > 4 * 1024 * 1024) throw new Error('Workflow is too large (maximum 4 MiB).')
     let graph: unknown
     try { graph = JSON.parse(await readFile(path, 'utf8')) } catch { throw new Error('The selected file is not readable workflow JSON.') }

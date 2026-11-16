@@ -24,6 +24,9 @@ const desktop: DesktopApi = {
   readGenerationOutput: (token, jobId, outputId) => ipcRenderer.invoke('mura:read-generation-output', token, jobId, outputId),
   acknowledgeGeneration: (token, jobId) => ipcRenderer.invoke('mura:acknowledge-generation', token, jobId),
   chooseGenerationWorkflow: () => ipcRenderer.invoke('mura:choose-generation-workflow'),
+  listGenerationWorkflows: () => ipcRenderer.invoke('mura:list-generation-workflows'),
+  loadGenerationWorkflow: id => ipcRenderer.invoke('mura:load-generation-workflow', id),
+  saveGenerationWorkflow: (name, workflow, id) => ipcRenderer.invoke('mura:save-generation-workflow', name, workflow, id),
   inspectGenerationWorkflow: (graph, name) => ipcRenderer.invoke('mura:inspect-generation-workflow', graph, name),
   onGenerationChanged: callback => {
     const listener = () => callback()

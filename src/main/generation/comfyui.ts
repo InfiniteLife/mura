@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { object, validateComfyWorkflow, validateGenerationSettings, type ComfyWorkflow, type WorkflowImport } from '../../shared/generation'
 import type { ProviderInput, ProviderResult } from './types'
 import { imageMime, responseBytes } from './images'
+import { workflowReadiness } from './workflowLibrary'
 
 async function json(url: string, path: string, options: RequestInit = {}): Promise<any> {
   const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000)
@@ -52,7 +53,9 @@ export async function runComfy(input: ProviderInput): Promise<ProviderResult> {
   if (!workflow) throw new Error('Choose an API-format ComfyUI workflow first.')
   if (input.references.length !== workflow.imageInputs.length) throw new Error(`This workflow has ${workflow.imageInputs.length} connected image input slots, but the node has ${input.references.length} reference images.`)
   const graph = validateComfyWorkflow(workflow.graph), url = input.settings.comfyUrl
-  const inspected = inspect(graph, workflow.name, await comfyCatalog(url, input.signal))
+  const catalog = await comfyCatalog(url, input.signal), readiness = workflowReadiness(graph, catalog)
+  if (readiness.state !== 'ready') throw new Error(readiness.message)
+  const inspected = inspect(graph, workflow.name, catalog)
   const bind = (binding: { nodeId: string; input: string }, kind: 'text' | 'image', value: string) => {
     if (!inspected.inputs.some(field => field.nodeId === binding.nodeId && field.input === binding.input && field.kind === kind)) throw new Error('A workflow input is no longer available. Re-select its binding in Details.')
     graph[binding.nodeId].inputs[binding.input] = value

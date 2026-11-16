@@ -5,8 +5,11 @@ export interface GenerationConfig {
   version: 1
   provider: GenerationProvider
   prompt: string
-  workflow?: { name: string; graph: ComfyWorkflow; promptInput?: WorkflowBinding; imageInputs: WorkflowBinding[] }
+  workflow?: { name: string; graph: ComfyWorkflow; promptInput?: WorkflowBinding; imageInputs: WorkflowBinding[]; libraryId?: string }
 }
+export type SavedWorkflow = NonNullable<GenerationConfig['workflow']>
+export interface WorkflowReadiness { state: 'ready' | 'missing-models' | 'incompatible' | 'unchecked'; message: string }
+export interface WorkflowSummary { id: string; name: string; description: string; source: 'built-in' | 'custom'; readiness: WorkflowReadiness }
 export interface GenerationReference { elementId: string; name: string; mimeType: string; dataURL: string }
 export interface GenerationRequest {
   generatorId: string
@@ -74,6 +77,10 @@ export function validateGenerationConfig(value: unknown): GenerationConfig {
       return { nodeId: input.nodeId, input: input.input }
     }
     config.workflow = { name: workflow.name, graph, imageInputs: workflow.imageInputs.map(binding) }
+    if (workflow.libraryId !== undefined) {
+      requireValue(typeof workflow.libraryId === 'string' && /^[a-z0-9-]{1,100}$/.test(workflow.libraryId), 'Invalid workflow library identity.')
+      config.workflow.libraryId = workflow.libraryId
+    }
     if (workflow.promptInput !== undefined) config.workflow.promptInput = binding(workflow.promptInput)
   }
   return config
