@@ -8,9 +8,10 @@ import { generationResultGroups } from './generationLayout'
 import { connectionTarget, isGenerationConnection } from './generationConnections'
 import { GenerationWires } from './GenerationWires'
 
-export function GenerationOverlay({ api, jobs, busy, run, cancel, details, error }: {
+export function GenerationOverlay({ api, jobs, busy, run, cancel, details, error, visitGenerator }: {
   api: ExcalidrawImperativeAPI; jobs: GenerationJob[]; busy: boolean
   run: (id: string) => void; cancel: (job: GenerationJob) => void; details: () => void; error: (message: string) => void
+  visitGenerator: (result: { generatorId: string; runId: string }) => void
 }) {
   const layer = useRef<HTMLDivElement>(null), wire = useRef<SVGPathElement>(null)
   const [items, setItems] = useState<{ elements: readonly ExcalidrawElement[]; nodes: readonly ExcalidrawElement[]; sources: readonly ExcalidrawElement[]; groups: ReturnType<typeof generationResultGroups<ExcalidrawElement>> }>({ elements: [], nodes: [], sources: [], groups: [] })
@@ -90,6 +91,8 @@ export function GenerationOverlay({ api, jobs, busy, run, cancel, details, error
         </div>
       })}
       {items.sources.length === 1 && handle(items.sources, items.sources[0].x + items.sources[0].width / 2, items.sources[0].y + items.sources[0].height + 10, 'Drag generation connection')}
+      {items.sources.length === 1 && items.sources[0].customData?.muraGenerationResult && <button className="generation-origin" aria-label="Jump to generator" title="Go to the producing generator. Alt+Left returns here." disabled={busy}
+        style={{ left: items.sources[0].x, top: items.sources[0].y + items.sources[0].height + 4 }} onClick={() => visitGenerator(items.sources[0].customData!.muraGenerationResult)}>Generator</button>}
     </div>
   </div>
 }

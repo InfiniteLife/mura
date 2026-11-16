@@ -5,6 +5,7 @@ import { addGenerationResults } from './generationElements'
 import type { useProject } from './useProject'
 import type { Snapshot } from './snapshot'
 import { submitGeneration } from './generationGraph'
+import { rememberEditingConfig } from './generationEditing'
 
 export function useGeneration(api: ExcalidrawImperativeAPI | null, workspace: ReturnType<typeof useProject>, importing: MutableRefObject<boolean>) {
   const [jobs, setJobs] = useState<GenerationJob[]>([]), [pending, setPending] = useState(false)
@@ -37,7 +38,14 @@ export function useGeneration(api: ExcalidrawImperativeAPI | null, workspace: Re
   async function run(generatorId: string) {
     await locked(async () => {
       await submitGeneration(api!.getSceneElements(), api!.getFiles(), generatorId,
-        () => workspace.flush(revision, snapshot()), request => window.desktop.startGeneration(project!.token, request))
+        () => workspace.flush(revision, snapshot()), async request => {
+          let warning = ''
+          try { if (request.references.length) rememberEditingConfig(request.config) }
+          catch (error) { warning = `Could not remember these editing settings: ${String(error)}` }
+          const job = await window.desktop.startGeneration(project!.token, request)
+          if (warning) workspace.setError(warning)
+          return job
+        })
       setJobs(await window.desktop.listGenerations(project!.token))
     })
   }

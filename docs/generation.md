@@ -36,6 +36,32 @@ space to remove the connection. **Escape** cancels the drag, leaving an existing
 connection intact. Disconnect/reconnect actions support Undo. Existing saved
 connections get this behavior too; ordinary annotation arrows remain editable.
 
+### Reuse And Edit
+
+- Select inputs and their generator, then use **Ctrl+C / Ctrl+V**, **Ctrl+D**,
+  **Alt+drag**, or the context-menu copy/duplicate actions. Internal connections
+  travel with the selection and bind to the copied items, not the originals.
+  Connections to unselected items are not added to the copied setup.
+- **Connected inputs** in Details labels each Prompt and Image slot and shows
+  the destination workflow input. Use **Up / Down** to reorder images or prompt
+  fragments without disconnecting. The additional prompt comes first.
+- Right-click an image and choose **Edit with AI**, or use its Details button.
+  Mura creates a connected generator and focuses the instruction field. It reuses
+  the last image-capable settings chosen on an image-connected node or used for
+  a run on this computer. With no previous editing settings, it starts with
+  Codex. Previous instructions are cleared; nothing runs until **Generate**.
+- Select a generated image and click its small **Generator** button, or **Go to
+  producing generator** in Details/context menu. **Alt+Left** returns to the
+  previous view. A result copied to another board can still visit its original
+  producer while that job is available in this project's local history.
+  Copies keep the true run's provenance, not a claim that a copied node ran it.
+  Missing producers are reported without discarding the current board.
+
+Input order remains the existing arrow order in board JSON. No migration or
+second graph store is introduced. Last editing settings are a local preference,
+not a change to other existing nodes. **Drawing actions...** retains access to
+the editor's other context-menu operations.
+
 ComfyUI supplies actual sampling progress when available. Queuing/model loading
 and Codex generation use an indeterminate bar, not invented percentages. Cancel
 targets only Mura's own Codex process or the exact ComfyUI job ID. Older ComfyUI
@@ -262,6 +288,10 @@ disconnect, undo, item movement/deletion, selection exclusion, panning, ordinary
 arrows and saved-board reopening without invoking a generation provider.
 It samples wire endpoints during held-pointer drags of images, notes and
 generators, rather than only checking their positions after mouse-up.
+`--generation-editing` checks native Alt+drag/context duplication, Ctrl+D,
+clipboard internal bindings, undo, image editing defaults/focus, input ordering,
+same/cross-board result navigation and restart. It uses a disposable HTTP fixture
+and an in-window clipboard stub, not real generation or the user's clipboard.
 
 Opt-in live runs consume actual provider resources:
 

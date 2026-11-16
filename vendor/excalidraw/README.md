@@ -63,6 +63,14 @@ permanently needed or universally compatible.
   retaining decoded images. The public API is unchanged; native image/scene
   loading remains disabled/intercepted by Mura. Recheck these handoffs and the
   built workbench's delayed-paste/camera tests when updating upstream.
+- `0006-generation-selection.patch`: include Mura generation arrows only at
+  clipboard/duplication entry points when both endpoints are selected. This allows native Copy,
+  Duplicate and Alt+drag to remap the full internal graph, while wires stay
+  locked and out of ordinary selection. Preserve the result-strip prefix when
+  native duplication assigns fresh group IDs. Public APIs and board schemas are
+  unchanged. Locking and stacking use the unchanged ordinary selection helper.
+  Recheck native duplication, partial selections, undo, locking, stacking and ordinary
+  wire dragging with the generation editing/wire harnesses on upstream updates.
 
 Image fitting, import ownership, wheel zoom and adaptive grid live in `src/board/`
 and use public SDK APIs. Prefer this separation for new work. Patch files are

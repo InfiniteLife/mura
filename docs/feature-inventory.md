@@ -96,6 +96,10 @@ design requirements. The initial implementation is documented in [workbench](wor
 - Generation wires are attached connections, not independently movable drawing
   objects. Hover highlights their items; endpoint drags reconnect or disconnect
   on an empty drop. Right-click Disconnect and Escape/Undo are supported.
+- Connected setups copy/duplicate with internal wires, including native Alt+drag.
+  Details labels Prompt/Image slots and reorders inputs without reconnecting.
+  Image context actions create an edit node with remembered editing settings;
+  result images can visit their producing generator and return with Alt+Left.
 - Quiet bottom-bar progress/completion indicator; Alt+J visits the active/latest
   job and Alt+Left restores the previous board and exact view, including closed
   tabs in the open project. No completion pop-ups or automatic camera movement.

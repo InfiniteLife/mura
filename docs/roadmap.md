@@ -103,6 +103,12 @@ cached memory release from an idle ComfyUI server without shutting it down.
 These changes do not migrate boards, add automatic execution, or increase the
 existing single-job/eight-output limits.
 
+Connected-setup reuse now preserves native copy/duplicate bindings; Details
+exposes ordered input slots. Edit with AI creates a connected node from an image
+using remembered local settings, and result-to-producer navigation reuses the
+same cross-board return action. These convenience checks use simulated providers,
+not additional model loading or performance claims.
+
 The user subsequently authorized a bounded generation slice and delegated review
 while away. Compact board nodes now connect ordinary notes/text/images to a
 separate Codex session or local ComfyUI API workflow. Editable settings stay in

@@ -3,10 +3,11 @@ import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { BinaryFiles } from '@excalidraw/excalidraw/types'
 import { Icon } from './Icon'
 
-export function ItemDetails({ elements, files, close, copy, rename, busy, content }: {
+export function ItemDetails({ elements, files, close, copy, rename, busy, content, editImage, visitGenerator }: {
   elements: readonly ExcalidrawElement[]; files: BinaryFiles; close: () => void; copy: () => void
   rename: (id: string, name: string) => boolean; busy: boolean
   content?: ReactNode
+  editImage: (id: string) => void; visitGenerator: (result: { generatorId: string; runId: string }) => void
 }) {
   const item = elements.length === 1 ? elements[0] : null, file = item?.type === 'image' && item.fileId ? files[item.fileId] : undefined
   const format = (n: number) => Number.isInteger(n) ? String(n) : n.toFixed(1)
@@ -26,6 +27,8 @@ export function ItemDetails({ elements, files, close, copy, rename, busy, conten
         <dt>Opacity</dt><dd>{item.opacity}%</dd>
       </dl>
       {file?.mimeType === 'image/png' && <button className="details-copy" onClick={copy}>Copy original PNG</button>}
+      {file && <button className="details-copy" disabled={busy} onClick={() => editImage(item.id)}>Edit with AI</button>}
+      {item.customData?.muraGenerationResult && <button className="details-copy" disabled={busy} title="Visit the generator. Alt+Left returns to this view." onClick={() => visitGenerator(item.customData!.muraGenerationResult)}>Go to producing generator</button>}
       <div className="details-tip">{file ? 'Resizing on the board never reduces the resolution of your original image.' : 'Double-click text to edit. Drag the item to arrange it on the board.'}</div>
       <details className="technical-details"><summary>Item identity</summary><code>{item.id}</code></details>
     </div>)}

@@ -374,6 +374,17 @@ async function run() {
   await page.getByRole('button', { name: 'Fit board', exact: true }).click()
   await waitForPaintedResult(jobId)
   await page.screenshot({ path: join(output, `${provider}-completed.png`) })
+  if (process.argv.includes('--generation-editing')) {
+    assert.equal(live, null, 'Editing checks must use the fixture, never a real provider')
+    await require('./verify-generation-editing.cjs')(page, { noteId, imageId, generatorId, jobId })
+    assert.equal((await require('node:fs/promises').readdir(jobRoot)).length, 1, 'Editing, copying and navigation must not start additional jobs')
+    await page.screenshot({ path: join(output, 'generation-editing.png') })
+    const before = await page.evaluate(() => window.trial.api.getSceneElements().filter(e => e.customData?.muraLink === 'generation').map(e => [e.id, e.startBinding?.elementId, e.endBinding?.elementId]))
+    await close(); await launch(profile)
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('mura-last-image-edit')).workflow.graph.prompt.inputs.seed), 43, 'Last editing settings must survive restart')
+    assert.deepEqual(await page.evaluate(() => window.trial.api.getSceneElements().filter(e => e.customData?.muraLink === 'generation').map(e => [e.id, e.startBinding?.elementId, e.endBinding?.elementId])), before)
+    await close(); console.log('PASS Editing setup and reordered wires persist through restart'); return
+  }
   if (quiet) {
     await page.locator('.generation-results').waitFor()
     assert.equal(new Set(generated.map(e => e.y)).size, 1, 'A batch must form one aligned strip')

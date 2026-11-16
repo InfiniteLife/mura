@@ -7,10 +7,13 @@ import { GenerationSettingsDialog } from './GenerationSettingsDialog'
 import { mergeChosenWorkflow } from './generationGraph'
 import { WorkflowLibraryPicker } from './WorkflowLibraryPicker'
 import { useComfyStatus } from './useComfyStatus'
+import { inputAssignments, moveInput, rememberEditingConfig } from './generationEditing'
+import { CaptureUpdateAction } from '@excalidraw/excalidraw'
 
 interface PanelProps {
   api: ExcalidrawImperativeAPI; item: ExcalidrawElement; job?: GenerationJob; busy: boolean
   run: (id: string) => void; cancel: (job: GenerationJob) => void; importResult: (job: GenerationJob) => void
+  focusPrompt?: boolean; promptFocused?: () => void
 }
 export function GenerationPanel(props: PanelProps) {
   let config: GenerationConfig
@@ -18,7 +21,9 @@ export function GenerationPanel(props: PanelProps) {
   catch (error) { return <div className="details-body" role="alert">{String(error)}</div> }
   return <GenerationPanelBody {...props} config={config} />
 }
-function GenerationPanelBody({ api, item, job, busy, run, cancel, importResult, config }: PanelProps & { config: GenerationConfig }) {
+function GenerationPanelBody({ api, item, job, busy, run, cancel, importResult, config, focusPrompt, promptFocused }: PanelProps & { config: GenerationConfig }) {
+  const prompt = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => { if (focusPrompt) { prompt.current?.focus(); promptFocused?.() } }, [focusPrompt])
   const [connectionSettings, setConnectionSettings] = useState(false), [inspection, setInspection] = useState<WorkflowImport | null>(null)
   const [error, setError] = useState(''), [loading, setLoading] = useState(false), [inputsVersion, setInputsVersion] = useState(0)
   const [libraryRevision, setLibraryRevision] = useState(0), [inspectionRevision, setInspectionRevision] = useState(0), [workflowName, setWorkflowName] = useState('')
@@ -47,7 +52,11 @@ function GenerationPanelBody({ api, item, job, busy, run, cancel, importResult, 
       if (next !== key) { key = next; setInputsVersion(n => n + 1) }
     })
   }, [api, item.id])
-  const update = (next: GenerationConfig) => { try { configureGenerator(api, item.id, validateGenerationConfig(next)); setError('') } catch (error) { setError(String(error)) } }
+  const update = (next: GenerationConfig) => { try {
+    configureGenerator(api, item.id, validateGenerationConfig(next))
+    if ((next.provider !== config.provider || next.workflow !== config.workflow) && inputAssignments(api.getSceneElements(), item.id).some(a => a.kind === 'image')) rememberEditingConfig(next)
+    setError('')
+  } catch (error) { setError(String(error)) } }
   const chooseWorkflow = (chosen: SavedWorkflow) => {
     if (!active.current) return
     const live = api.getSceneElements().find(element => element.id === item.id && !element.isDeleted)
@@ -71,22 +80,28 @@ function GenerationPanelBody({ api, item, job, busy, run, cancel, importResult, 
       }
     } catch (error) { if (active.current) setError(String(error)) } finally { if (active.current) setLoading(false) }
   }
-  const elements = api.getSceneElements(), links = elements.filter(e => e.type === 'arrow' && e.customData?.muraLink === 'generation' && e.endBinding?.elementId === item.id)
+  const elements = api.getSceneElements(), inputs = inputAssignments(elements, item.id)
   const bound = (nodeId: string, input: string) => workflow?.promptInput?.nodeId === nodeId && workflow.promptInput.input === input || workflow?.imageInputs.some(b => b.nodeId === nodeId && b.input === input)
   return <div className="details-body generation-details" role="region" aria-label="Generation settings" data-input-version={inputsVersion}>
     <span className="eyebrow">GENERATION NODE</span><h2>Make something new</h2>
     <label>Provider<select aria-label="Provider" value={config.provider} disabled={busy || job?.status === 'running'} onChange={event => update({ ...config, provider: event.target.value as GenerationConfig['provider'] })}><option value="codex">Codex</option><option value="comfyui">ComfyUI</option></select></label>
     <button className="generation-connection-settings" onClick={() => setConnectionSettings(true)}>AI connections...</button>
     {connectionSettings && <GenerationSettingsDialog close={() => setConnectionSettings(false)} />}
-    <label>Additional prompt<textarea aria-label="Additional prompt" rows={4} value={config.prompt} disabled={busy} placeholder="Or connect text directly from your board" onChange={event => update({ ...config, prompt: event.target.value })} /></label>
+    <label>Additional prompt<textarea ref={prompt} aria-label="Additional prompt" rows={4} value={config.prompt} disabled={busy} placeholder="Or connect text directly from your board" onChange={event => update({ ...config, prompt: event.target.value })} /></label>
     <section className="generation-inputs"><h3>Connected inputs</h3>
-      {!links.length && <p>Select text, a note, or an image and drag its + handle onto this node.</p>}
-      {links.map(link => {
-        const source = link.type === 'arrow' ? elements.find(e => e.id === link.startBinding?.elementId) : undefined
+      {!inputs.length && <p>Select text, a note, or an image and drag its + handle onto this node.</p>}
+      {inputs.map(({ link, source, slot, kind, index }) => {
         const label = source?.type === 'text' ? source.text : source?.customData?.name || (source?.customData?.muraNote ? 'Note' : source?.type === 'image' ? 'Image' : 'Missing input')
-        return <div className="generation-input-row" key={link.id}><span title={label}>{label}</span><button disabled={busy} aria-label={`Disconnect ${label}`} onClick={() => disconnectGeneration(api, link.id)}>Remove</button></div>
+        const binding = kind === 'image' ? workflow?.imageInputs[index] : workflow?.promptInput
+        const destination = config.provider === 'codex' ? kind === 'image' ? 'Reference image' : 'Combined prompt'
+          : binding ? `${workflow?.graph[binding.nodeId]?._meta?.title || binding.nodeId} / ${binding.input}` : 'Not mapped to workflow'
+        const reorder = (direction: -1 | 1) => api.updateScene({ elements: moveInput(api.getSceneElements(), item.id, link.id, direction), captureUpdate: CaptureUpdateAction.IMMEDIATELY })
+        return <div className="generation-input-row" key={link.id} data-input-id={source?.id}><span title={label}><strong>{slot}</strong>{label}<small>{destination}</small></span>
+          <button disabled={busy || index === 0} aria-label={`Move ${slot} up`} onClick={() => reorder(-1)}>Up</button>
+          <button disabled={busy || index === inputs.filter(a => a.kind === kind).length - 1} aria-label={`Move ${slot} down`} onClick={() => reorder(1)}>Down</button>
+          <button disabled={busy} aria-label={`Disconnect ${label}`} onClick={() => disconnectGeneration(api, link.id)}>Remove</button></div>
       })}
-      {links.length > 0 && <p>Text is combined in connection order. Images fill the workflow image slots in that same order.</p>}
+      {inputs.length > 0 && <p>Additional prompt comes first, then connected prompts in order. Image numbers match the workflow slots. Up/Down changes order without disconnecting.</p>}
     </section>
     {config.provider === 'comfyui' && <section><h3>Workflow library</h3>
       <WorkflowLibraryPicker workflow={workflow} disabled={busy || loading} revision={libraryRevision} choose={chooseWorkflow} />

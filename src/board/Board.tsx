@@ -19,6 +19,8 @@ import { GenerationPanel } from './GenerationPanel'
 import { ComfyConnection } from './ComfyConnection'
 import { GenerationActivity } from './GenerationActivity'
 import { useGenerationNavigation } from './useGenerationNavigation'
+import { useGenerationEditing } from './useGenerationEditing'
+import { lastEditingConfig } from './generationEditing'
 import './generation.css'
 
 declare const __MURA_EXCALIDRAW_REVISION__: string
@@ -42,10 +44,19 @@ export function Board() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [unloadingModels, setUnloadingModels] = useState(false)
   const [focusGenerator, setFocusGenerator] = useState<string | null>(null)
+  const [promptFocus, setPromptFocus] = useState<string | null>(null)
   const applied = useRef({ mount: 0, revision: 0 })
   const navigation = useGenerationNavigation(api, workspace, generation, importing, () => applied.current.mount === workspace.mount && applied.current.revision === workspace.revision)
   const boardBusy = workspace.busy || generation.pending || navigation.busy
   const { initial, message, error, setMessage, setError } = workspace
+  const editing = useGenerationEditing(api, container, boardBusy, editImage, navigation.visitGenerator, setError)
+  function editImage(id: string) {
+    if (!api || boardBusy) return
+    try {
+      const node = addGenerator(api, lastEditingConfig(), [id])
+      toggleDetails(true); setFocusGenerator(node); setPromptFocus(node)
+    } catch (error) { setError(String(error)) }
+  }
   const activeBoard = initial ? workspace.project?.project.boards.find(b => b.id === workspace.project?.boardId) : undefined
   useEffect(() => { if (!initial) { setApi(null); setSelected([]); selectionKey.current = ''; setCount(0) } }, [initial])
   const initialState = useMemo(() => {
@@ -191,10 +202,12 @@ export function Board() {
           if (key !== selectionKey.current) { selectionKey.current = key; setSelected(chosen) }
           workspace.changed(applied.current.revision, elements, state, files)
         }} validateEmbeddable={() => false} />}
-      {initial && api && <GenerationOverlay key={`generation-${workspace.revision}`} api={api} jobs={boardJobs} busy={boardBusy} run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} details={() => toggleDetails(true)} error={setError} />}
+      {initial && api && <GenerationOverlay key={`generation-${workspace.revision}`} api={api} jobs={boardJobs} busy={boardBusy} run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} details={() => toggleDetails(true)} error={setError} visitGenerator={navigation.visitGenerator} />}
+      {editing.menu}
     </main>
-    {details && <ItemDetails key={workspace.revision} elements={selected} files={api?.getFiles() || {}} close={() => toggleDetails(false)} copy={() => void run(copyOriginal)} rename={renameImage} busy={boardBusy}
+    {details && <ItemDetails key={workspace.revision} elements={selected} files={api?.getFiles() || {}} close={() => toggleDetails(false)} copy={() => void run(copyOriginal)} rename={renameImage} busy={boardBusy} editImage={editImage} visitGenerator={navigation.visitGenerator}
       content={api && selected.length === 1 && isGenerator(selected[0]) ? <GenerationPanel key={selected[0].id} api={api} item={selected[0]} job={boardJobs.find(job => job.generatorId === selected[0].id)} busy={boardBusy}
+        focusPrompt={promptFocus === selected[0].id} promptFocused={() => setPromptFocus(null)}
         run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} importResult={job => void generation.importResult(job)} /> : undefined} />}
     </div>
     <footer className="bottom-bar"><div className="save-status"><span className={`status-dot ${error ? 'failed' : ''}`} /><span role="status">{message}</span></div>

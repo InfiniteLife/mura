@@ -14,6 +14,7 @@
 .connecting .generation-input { box-shadow: 0 0 0 7px #d4b58633; }
 .generation-source { position: absolute; width: 18px; height: 18px; border-radius: 50%; background: #292a2c; color: #d4b586; font-size: 14px; line-height: 16px; padding: 0; border: 1px solid #d4b586; pointer-events: auto; cursor: crosshair; touch-action: none; }
 .generation-source:hover { background: #514735; }
+.generation-origin { position: absolute; pointer-events: auto; padding: 3px 6px; color: #d4b586; background: #292a2c; border: 1px solid #555047; border-radius: 4px; font-size: 10px; }
 .generation-wire { position: absolute; width: 1px; height: 1px; overflow: visible; }
 .generation-wire path { fill: none; stroke: #d4b586; stroke-width: 1.5; }
 .generation-connection-paths { position: absolute; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
@@ -42,6 +43,9 @@
 .generation-input-row { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid #36383c; }
 .generation-input-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
 .generation-input-row button { font-size: 10px; color: #a7a9ae; padding: 4px; }
+.generation-input-row strong, .generation-input-row small { display: block; overflow: hidden; text-overflow: ellipsis; }
+.generation-input-row strong { color: #d4b586; font-weight: 500; margin-bottom: 4px; }
+.generation-input-row small { color: #92969e; margin-top: 4px; }
 .generation-details .generation-check { display: flex; align-items: center; }
 .generation-check input, .generation-details input[type=checkbox] { width: 14px; }
 .workflow-parameters { margin-top: 20px; border-top: 1px solid #36383c; padding-top: 14px; }

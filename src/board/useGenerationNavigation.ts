@@ -4,9 +4,10 @@ import type { AppState, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/t
 import type { GenerationJob } from '../shared/generation'
 import type { useProject } from './useProject'
 import type { useGeneration } from './useGeneration'
+import { boardShortcutBlocked } from './boardShortcuts'
 
 interface Bookmark { root: string; boardId: string; scrollX: number; scrollY: number; zoom: AppState['zoom'] }
-interface Visit { root: string; boardId: string; job?: GenerationJob; view?: Bookmark; from?: Bookmark }
+interface Visit { root: string; boardId: string; job?: GenerationJob; generatorId?: string; view?: Bookmark; from?: Bookmark }
 
 export function useGenerationNavigation(api: ExcalidrawImperativeAPI | null, workspace: ReturnType<typeof useProject>, generation: ReturnType<typeof useGeneration>, importing: MutableRefObject<boolean>, editorReady: () => boolean) {
   const [request, setRequest] = useState<Visit | null>(null), [previous, setPrevious] = useState<Bookmark | null>(null)
@@ -29,6 +30,13 @@ export function useGenerationNavigation(api: ExcalidrawImperativeAPI | null, wor
     }
   }
   const visit = () => { if (job && project) void navigate({ root: project.root, boardId: job.boardId, job, from: capture() }) }
+  const visitGenerator = (result: { generatorId: string; runId: string }) => {
+    if (!project || !api) return
+    const local = api.getSceneElements().some(e => e.id === result.generatorId && e.customData?.muraGenerator)
+    const origin = generation.jobs.find(job => job.id === result.runId && job.generatorId === result.generatorId)
+    if (!local && !origin) { workspace.setError('The producing generator is unavailable in this project. Your current view was kept.'); return }
+    void navigate({ root: project.root, boardId: local ? project.boardId : origin!.boardId, generatorId: result.generatorId, from: capture() })
+  }
   const back = () => { if (previous) void navigate({ ...previous, view: previous }) }
   useEffect(() => {
     if (!request || active.current !== request || processing.current || !api || !project || request.root !== project.root || request.boardId !== project.boardId || workspace.busy || generation.pending || importing.current || !workspace.isCurrent(revision) || !editorReady()) return
@@ -39,6 +47,10 @@ export function useGenerationNavigation(api: ExcalidrawImperativeAPI | null, wor
         if (request.view) {
           api.updateScene({ appState: { scrollX: request.view.scrollX, scrollY: request.view.scrollY, zoom: request.view.zoom }, captureUpdate: CaptureUpdateAction.NEVER })
           setPrevious(null)
+        } else if (request.generatorId) {
+          const target = api.getSceneElements().find(e => e.id === request.generatorId && e.customData?.muraGenerator)
+          if (!target) throw new Error('The producing generator is no longer on its board. Use Back to return.')
+          api.scrollToContent([target], { fitToViewport: true, viewportZoomFactor: .8, maxZoom: 1, animate: false })
         } else if (request.job) {
           const current = generation.jobs.find(job => job.id === request.job!.id) || request.job
           if (current.status === 'completed' && !await generation.importResult(current)) return
@@ -54,8 +66,7 @@ export function useGenerationNavigation(api: ExcalidrawImperativeAPI | null, wor
   }, [request, api, project, revision, workspace.busy, generation.pending, generation.jobs])
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
-      const element = event.target as HTMLElement | null
-      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]') || element?.isContentEditable || element?.closest('input, textarea, select, [role="textbox"]')) return
+      if (!api || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat || boardShortcutBlocked(api, event.target)) return
       if (event.code !== 'KeyJ' && event.code !== 'ArrowLeft') return
       if (event.code === 'KeyJ' ? !job : !previous) return
       event.preventDefault(); event.stopImmediatePropagation()
@@ -64,5 +75,5 @@ export function useGenerationNavigation(api: ExcalidrawImperativeAPI | null, wor
     window.addEventListener('keydown', shortcut, true)
     return () => window.removeEventListener('keydown', shortcut, true)
   })
-  return { job, visit, back, busy: !!request, canReturn: !!previous }
+  return { job, visit, visitGenerator, back, busy: !!request, canReturn: !!previous }
 }
