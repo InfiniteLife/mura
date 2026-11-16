@@ -92,8 +92,9 @@ frameworks for them in M1.
 
 Convenience follow-up: installation selection, named workflow presets/custom
 library, explicit Start ComfyUI, and opt-in automatic startup are implemented.
-Existing models stay in place. Guided installation for new users is the next
-independent slice; full embedded workflow editing is still deferred.
+Existing models stay in place. Guided installation for new Windows/NVIDIA users
+now offers the reviewed official portable package and Z-Image starter models,
+with checked downloads and model reuse. Full embedded workflow editing is deferred.
 
 The user subsequently authorized a bounded generation slice and delegated review
 while away. Compact board nodes now connect ordinary notes/text/images to a

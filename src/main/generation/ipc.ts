@@ -10,10 +10,12 @@ import { authorizeCodexPath, readGenerationSettings, writeGenerationSettings } f
 import { ComfyService } from './localComfy'
 import { discoverComfyInstallations, rememberComfyFolder, resolveComfyInstallation } from './installations'
 import { WorkflowLibrary, workflowReadiness } from './workflowLibrary'
+import { registerComfySetupIpc } from './setupIpc'
 
 export function registerGenerationIpc(window: BrowserWindow, userData: string, active: (token: string) => ProjectSession, assertTrusted: (event: IpcMainInvokeEvent) => void) {
   const locations = { appRoot: app.getAppPath(), appData: app.getPath('appData'), userData }
   const library = new WorkflowLibrary(locations.appRoot, userData)
+  const setup = registerComfySetupIpc(window, locations, assertTrusted)
   const comfy = new ComfyService(userData, id => resolveComfyInstallation(locations, id), () => {
     if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('mura:comfy-status', comfy.status)
   })
@@ -104,5 +106,5 @@ export function registerGenerationIpc(window: BrowserWindow, userData: string, a
     try { graph = JSON.parse(await readFile(path, 'utf8')) } catch { throw new Error('The selected file is not readable workflow JSON.') }
     return inspectWorkflow((await preferences()).comfyUrl, validateComfyWorkflow(graph), basename(path))
   })
-  return jobs
+  return { shutdown: async () => { await setup.cancel(); await jobs.shutdown() } }
 }

@@ -2,6 +2,10 @@
 
 ## Delivered Slice
 
+Follow-up: the [guided installer](2026-11-16-comfy-installer.md) is now implemented
+and verified. The results below describe the earlier existing-installation slice.
+The deferred wrong-address HTML error below is also fixed in that follow-up.
+
 Existing-installation selection, named workflow library, custom workflow saves,
 Start ComfyUI, Open ComfyUI, and opt-in automatic startup. Automatic startup is
 off by default, including for old preferences. No board-format migration, model
@@ -67,8 +71,7 @@ branch per repository instructions, without merging or publishing a release.
 Their costs are respectively different bookkeeping, installation still required
 for new users, no legacy cleanup, and no main-branch/release delivery claim.
 
-Guided installation is scoped in the next plan but is not implemented. Automatic
+At this slice's delivery, guided installation was scoped but not implemented. Automatic
 Comfy Desktop adopted-folder detection, universal GPU/runtime compatibility,
 packaged distribution, full graph editing and FPS guarantees are not claimed.
-The overall convenience goal remains active until the guided installer is done
-or explicitly deferred by the user.
+The overall convenience goal remained active until the guided installer follow-up.

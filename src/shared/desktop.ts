@@ -1,5 +1,6 @@
 import type { BoardSnapshot, ImageFile, ProjectChange, ProjectDocument } from './project'
 import type { CacheSettings } from './cacheSettings'
+import type { ComfySetupState } from './comfySetup'
 import type { ComfyInstallation, ComfyStatus, ComfyWorkflow, GenerationJob, GenerationRequest, GenerationSettings, SavedWorkflow, WorkflowImport, WorkflowSummary } from './generation'
 
 export interface DesktopApi {
@@ -14,6 +15,12 @@ export interface DesktopApi {
   getComfyStatus(): Promise<ComfyStatus>
   onComfyStatusChanged(callback: (status: ComfyStatus) => void): () => void
   openComfyUI(): Promise<void>
+  getComfySetup(): Promise<ComfySetupState>
+  chooseComfySetup(): Promise<ComfySetupState | null>
+  installComfySetup(planId: string): Promise<ComfySetupState>
+  cancelComfySetup(): Promise<ComfySetupState>
+  openComfySetupSource(index: number): Promise<void>
+  onComfySetupChanged(callback: (state: ComfySetupState) => void): () => void
   startGeneration(token: string, request: GenerationRequest): Promise<GenerationJob>
   chooseCodexExecutable(): Promise<string | null>
   listGenerations(token: string): Promise<GenerationJob[]>

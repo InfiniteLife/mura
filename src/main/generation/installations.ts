@@ -11,7 +11,8 @@ async function isFile(path: string) { try { return (await stat(path)).isFile() }
 export async function detectComfyFolder(folder: string): Promise<NativeComfyInstallation> {
   const root = resolve(folder)
   const directory = await isFile(join(root, 'main.py')) ? root
-    : await isFile(join(root, 'ComfyUI/main.py')) ? join(root, 'ComfyUI') : ''
+    : await isFile(join(root, 'ComfyUI/main.py')) ? join(root, 'ComfyUI')
+    : await isFile(join(root, 'ComfyUI_windows_portable/ComfyUI/main.py')) ? join(root, 'ComfyUI_windows_portable/ComfyUI') : ''
   if (!directory) throw new Error('This folder does not contain ComfyUI. Choose the folder containing main.py, or its portable installation folder.')
   const parent = dirname(directory)
   const candidates = [join(directory, '.venv/Scripts/python.exe'), join(parent, '.venv/Scripts/python.exe'),
@@ -20,8 +21,9 @@ export async function detectComfyFolder(folder: string): Promise<NativeComfyInst
   for (const path of candidates) if (await isFile(path)) { python = path; break }
   if (!python) throw new Error('ComfyUI was found, but its Python environment was not. Use a venv or portable installation, or connect to its running server instead.')
   const studio = basename(parent).toLowerCase() === '3dgenstudio' && python === join(parent, 'comfy-venv/Scripts/python.exe')
+  const mura = basename(parent).toLowerCase() === 'muracomfyui' || basename(parent) === 'ComfyUI_windows_portable' && basename(dirname(parent)).toLowerCase() === 'muracomfyui'
   return { id: `local-${createHash('sha256').update(directory.toLowerCase()).digest('hex').slice(0, 20)}`,
-    name: studio ? '3D Gen Studio' : basename(root), directory, python, suggestedUrl: 'http://127.0.0.1:8188',
+    name: studio ? '3D Gen Studio' : mura ? 'Mura ComfyUI' : basename(root), directory, python, suggestedUrl: `http://127.0.0.1:${mura ? 8190 : 8188}`,
     modelDirectory: studio ? join(parent, 'comfy-data/models') : join(directory, 'models') }
 }
 

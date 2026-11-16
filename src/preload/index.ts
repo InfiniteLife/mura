@@ -12,6 +12,16 @@ const desktop: DesktopApi = {
   chooseComfyInstallation: () => ipcRenderer.invoke('mura:choose-comfy-installation'),
   getComfyStatus: () => ipcRenderer.invoke('mura:get-comfy-status'),
   openComfyUI: () => ipcRenderer.invoke('mura:open-comfy-ui'),
+  getComfySetup: () => ipcRenderer.invoke('mura:get-comfy-setup'),
+  chooseComfySetup: () => ipcRenderer.invoke('mura:choose-comfy-setup'),
+  installComfySetup: id => ipcRenderer.invoke('mura:install-comfy-setup', id),
+  cancelComfySetup: () => ipcRenderer.invoke('mura:cancel-comfy-setup'),
+  openComfySetupSource: index => ipcRenderer.invoke('mura:open-comfy-setup-source', index),
+  onComfySetupChanged: callback => {
+    const listener = (_event: Electron.IpcRendererEvent, state: Parameters<typeof callback>[0]) => callback(state)
+    ipcRenderer.on('mura:comfy-setup', listener)
+    return () => ipcRenderer.removeListener('mura:comfy-setup', listener)
+  },
   onComfyStatusChanged: callback => {
     const listener = (_event: Electron.IpcRendererEvent, status: Parameters<typeof callback>[0]) => callback(status)
     ipcRenderer.on('mura:comfy-status', listener)

@@ -13,7 +13,9 @@ async function probe(url: string): Promise<{ argv?: unknown[] } | null> {
     throw new Error(`ComfyUI is not responding at ${url}. Check the address or its owning application. ${error.message}`)
   }
   if (!response.ok) throw new Error(`Another service, or an unhealthy ComfyUI, is using ${url}. Choose a different address in AI connections.`)
-  const value = await response.json() as { system?: { comfyui_version?: string; argv?: unknown[] } }
+  let value: { system?: { comfyui_version?: string; argv?: unknown[] } }
+  try { value = await response.json() }
+  catch { throw new Error(`${url} is not a ComfyUI server. Change the address in AI connections.`) }
   if (typeof value.system?.comfyui_version !== 'string') throw new Error(`${url} is not a ComfyUI server. Change the address in AI connections.`)
   return value.system
 }
@@ -70,7 +72,7 @@ export class ComfyService {
       return this.pending.promise
     }
     this.checkRevision++
-    this.set('starting', 'Starting ComfyUI...', settings.comfyUrl)
+    this.set('starting', 'Starting ComfyUI. A first start can take several minutes; your board stays available.', settings.comfyUrl)
     const promise = this.launch(settings).catch(error => {
       this.set('failed', String(error), settings.comfyUrl); throw error
     }).finally(() => { this.pending = undefined })
@@ -99,7 +101,7 @@ export class ComfyService {
     })
     child.unref()
     try {
-      const deadline = Date.now() + 90000
+      const deadline = Date.now() + 5 * 60 * 1000
       while (!failure && !exited && Date.now() < deadline) {
         const available = await probe(url)
         if (available) {
@@ -109,7 +111,7 @@ export class ComfyService {
         }
         await delay(500)
       }
-      throw new Error(failure || 'Startup exceeded 90 seconds.')
+      throw new Error(failure || 'Startup exceeded five minutes.')
     } catch (error) {
       if (!exited) child.kill()
       throw new Error(`ComfyUI did not start: ${String(error)} See ${logPath}. Existing servers were not stopped.`)

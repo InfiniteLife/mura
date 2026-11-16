@@ -1,8 +1,9 @@
-# Guided ComfyUI Installation: Next Slice
+# Guided ComfyUI Installation
 
 This continues the approved convenience goal after installation selection and
-the workflow library. It is not implemented yet. No downloads are authorized
-merely by opening the setup screen.
+the workflow library. Implementation, focused/live verification, and fresh review
+are complete. No downloads are authorized merely by
+opening the setup screen.
 
 ## Intended User Flow
 
@@ -68,3 +69,29 @@ full native path without another large workstation download. An isolated app
 check verifies the setup review/progress/error screens and default-off startup.
 Do not call the installer ready from mock UI alone: verify the actual portable
 archive/extractor contract and record any untested hardware boundaries.
+
+## Execution Evidence
+
+- Native fixture checks cover reused/missing models, bad checksums, active
+  cancellation, existing destination/extraction ownership, low space, plan IDs
+  and registration only after extraction. Full suite: 19 files / 107 tests passed.
+- Isolated setup UI checks review before download, one confirmation button,
+  real progress-state rendering and default-off installation selection.
+- The official 2,071,479,423-byte archive was downloaded and verified, then
+  extracted with Windows system tar. Extracted runtime: 4,549,125,960 bytes;
+  reserve 6 GiB for extraction plus another 1 GiB for temporary space.
+- All three existing starter models were verified and referenced in place.
+  Fresh portable runtime startup and one real Z-Image generation passed without
+  dependency installation. After review, the final nested portable layout was
+  installed again from the verified cache and generated successfully (12.47
+  seconds server execution, not a startup or performance benchmark).
+- Review fixes: publish the intact portable tree with one rename, check hard-link
+  support before downloads, and retain setup failure diagnostics. Each has a
+  failing-before/passing-after regression. No unresolved Critical/Important finding.
+- A real cold start exceeded the earlier 90-second bound. Startup now allows five
+  minutes with visible background status; a regression crosses the former cutoff
+  without restarting the child. Final real runtime verification passed, and
+  cancelling a generation still stops its wait immediately.
+- Typecheck, isolated build, setup UI, and original generation UI passed after
+  the final changes. See the [verification report](../../research/2026-11-16-comfy-installer.md)
+  for the completion audit and explicit hardware/recovery boundaries.

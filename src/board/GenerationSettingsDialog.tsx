@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { defaultGenerationSettings, type ComfyInstallation, type GenerationSettings } from '../shared/generation'
 import { useComfyStatus } from './useComfyStatus'
+import { ComfySetup } from './ComfySetup'
 
 export function GenerationSettingsDialog({ close }: { close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null), [value, setValue] = useState(defaultGenerationSettings)
@@ -48,7 +49,11 @@ export function GenerationSettingsDialog({ close }: { close: () => void }) {
         await save({ ...value, comfyInstallationId: entry.id, comfyUrl: entry.suggestedUrl })
       })}>Choose another installation...</button>
       {selected && <p className="comfy-path">Models stay in <span>{selected.modelDirectory}</span></p>}
-      {!installations.length && <p>No supported installation found. Choose an existing ComfyUI folder, or connect to a running server. Guided installation is the next setup step.</p>}
+      {!installations.length && <p>No supported installation found. Choose an existing ComfyUI folder or install one below.</p>}
+      <ComfySetup disabled={disabled} useInstallation={entry => perform(async () => {
+        setInstallations(await window.desktop.listComfyInstallations())
+        await save({ ...value, comfyInstallationId: entry.id, comfyUrl: entry.suggestedUrl, comfyAutoStart: false })
+      })} />
       <div className="comfy-actions"><button type="button" className="primary" disabled={disabled} onClick={() => void perform(async () => {
         await save(value); await window.desktop.startLocalComfy()
       })}>{starting ? 'Starting ComfyUI...' : 'Start ComfyUI'}</button>

@@ -39,6 +39,8 @@ user to review another document.
 
 ## Next Slice
 
+Implemented and verified in the [guided installation follow-up](../../research/2026-11-16-comfy-installer.md).
+
 Guided installation is separate from the above: offer setup if no usable
 installation exists; show destination, exact missing downloads, disk requirements,
 and progress before installing. Reuse existing model files. Do not install or

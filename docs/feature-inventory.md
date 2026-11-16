@@ -1,6 +1,6 @@
 # Mura Feature Inventory
 
-Updated 2026-11-15. This records ideas, not a commitment to implement everything.
+Updated 2026-11-16. This records ideas, not a commitment to implement everything.
 Only the first development slice is planned in detail. Revisit priorities as the app is used.
 
 ## Purpose And Decisions
@@ -82,7 +82,8 @@ design requirements. The initial implementation is documented in [workbench](wor
   Existing ComfyUI installations/models can be reused, including 3D Gen Studio.
   AI connections is accessible in the header, with Start ComfyUI, Open ComfyUI,
   progress/failure feedback, and opt-in startup (disabled by default). Guided
-  installation remains pending. No board-format migration.
+  installation adds a reviewed, pinned Windows/NVIDIA portable package and
+  Z-Image starter models, reusing existing matching files. No board-format migration.
 
 - **Implemented:** Compact generation nodes accept ordinary board text, notes,
   and images through explicit drag-to-connect handles; results are normal images

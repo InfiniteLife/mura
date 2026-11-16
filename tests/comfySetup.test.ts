@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -94,6 +94,17 @@ test('a different running server is not mistaken for the selected installation o
   } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())) }
 })
 
+test('an occupied web endpoint gives connection guidance rather than a JSON parser error', async () => {
+  const root = await fixture(), server = httpServer((_request, response) => response.end('<html>Other local app</html>')).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const settings = { codexPath: '', comfyUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}` }
+  const service = new ComfyService(root, async () => { throw new Error('Unused') }, () => {})
+  try {
+    await expect(service.start(settings)).rejects.toThrow(/not a ComfyUI server.*address/i)
+    expect((await fetch(settings.comfyUrl)).ok).toBe(true)
+  } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())) }
+})
+
 test('an older health check cannot overwrite a newer startup status', async () => {
   const root = await fixture(), responses: import('node:http').ServerResponse[] = []
   const server = httpServer((_request, response) => { responses.push(response) }).listen(0, '127.0.0.1')
@@ -163,6 +174,42 @@ test('failed owned startup stops its child process tree, not just the launcher',
     expect(() => process.kill(pid, 0)).toThrow()
   } finally {
     if (pid) { try { process.kill(pid) } catch { /* Already stopped by the service. */ } }
+    await new Promise(resolve => setTimeout(resolve, 200))
+  }
+}, 15000)
+
+test('a live cold startup can become ready after the old ninety-second cutoff without being restarted', async () => {
+  const root = await fixture(), portProbe = createServer().listen(0, '127.0.0.1')
+  await once(portProbe, 'listening')
+  const port = (portProbe.address() as { port: number }).port
+  await new Promise<void>(resolve => portProbe.close(() => resolve()))
+  await file(root, 'comfy/cli_args.py'); await writeFile(join(root, 'comfy/cli_args.py'), '# --models-directory')
+  await writeFile(join(root, 'main.py'), `
+    const fs = require('node:fs'), path = require('node:path');
+    fs.writeFileSync(path.join(__dirname, 'pid'), String(process.pid));
+    const timer = setInterval(() => {
+      if (!fs.existsSync(path.join(__dirname, 'ready'))) return;
+      clearInterval(timer);
+      require('node:http').createServer((_req, res) => res.end(JSON.stringify({ system: { comfyui_version: 'test', argv: process.argv.slice(1) } }))).listen(${port}, '127.0.0.1');
+    }, 10);
+  `)
+  const service = new ComfyService(join(root, 'profile'), async () => ({ id: 'cold', name: 'Cold fixture', directory: root, python: process.execPath, modelDirectory: join(root, 'models'), suggestedUrl: '' }), () => {})
+  const starting = service.start({ codexPath: '', comfyUrl: `http://127.0.0.1:${port}`, comfyInstallationId: 'cold' })
+  let pid = 0, clock: ReturnType<typeof vi.spyOn> | undefined
+  try {
+    const deadline = Date.now() + 4000
+    while (!pid && Date.now() < deadline) {
+      try { pid = Number(await readFile(join(root, 'pid'), 'utf8')) } catch { await new Promise(resolve => setTimeout(resolve, 10)) }
+    }
+    expect(pid).toBeGreaterThan(0)
+    const later = Date.now() + 100000
+    clock = vi.spyOn(Date, 'now').mockReturnValue(later)
+    await writeFile(join(root, 'ready'), '')
+    expect((await starting).state).toBe('ready')
+    expect(Number(await readFile(join(root, 'pid'), 'utf8'))).toBe(pid)
+  } finally {
+    clock?.mockRestore(); await starting.catch(() => {})
+    if (pid) { try { process.kill(pid) } catch { /* Already stopped on failure. */ } }
     await new Promise(resolve => setTimeout(resolve, 200))
   }
 }, 15000)

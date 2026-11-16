@@ -58,6 +58,9 @@ Details. Preferences are stored locally on this computer, not in the project.
    installation. **Start automatically when Mura opens** is optional and **off
    by default**, including for existing users. Changing this checkbox saves it
    immediately. Startup runs in the background; you can close the dialog.
+   A cold first start can take several minutes; Mura allows up to five minutes
+   before reporting a startup failure. Cancelling a generation stops its wait
+   immediately without interrupting another job's shared server startup.
 3. Pick a named **Workflow** in the node's Details and Generate. Built-in inputs
    are already connected to the appropriate text/image fields:
    - **Create image - fast**: Z-Image Turbo text to image, 768 x 768, 8 steps.
@@ -97,7 +100,54 @@ For this workstation, a separate optional installation was prepared at
 `D:\dev\mura\.cache\comfyui`, listening only on `127.0.0.1:8190`. The existing
 3DGenStudio installation was not modified. Select **Mura local ComfyUI** in
 AI connections and press **Start ComfyUI**. It does not install software.
-Guided installation remains the next slice; no large downloads happen on launch.
+Alternatively, use guided installation below. No large downloads happen on launch.
+
+## Guided Installation
+
+In **AI connections**, click **Install ComfyUI...**, then choose its location.
+Review the exact package/model list, reused files, total download size, available
+space, and source/license links. **Download and install** is the confirmation;
+there is no extra approval checkbox. Reuse an existing installation instead when
+one is already configured. The initial starter pair is Z-Image Turbo image
+creation and image variation; Qwen presets still require their separate models.
+
+The guided package currently targets Windows x64 with an NVIDIA RTX GPU and a
+CUDA 13-compatible driver (580 series or newer). Other environments can still
+use a separately configured ComfyUI server. Model memory/performance depends on
+hardware and working resolution; the installer does not claim a universal VRAM
+minimum. Windows' system `tar.exe` must support the official 7z package.
+
+Setup uses the pinned official ComfyUI 0.45.0 portable package (2.07 GB), verifies
+SHA256 checksums, and reuses matching starter models from detected/previously
+chosen installations. Missing models need about 12.17 GB of downloads. Existing
+model files are referenced in place, never moved or rewritten. Installer-owned
+downloaded models and their cache share storage through hard links on the chosen
+drive. A new `MuraComfyUI` directory is required; existing folders are not replaced.
+Setup checks that the chosen location supports writable hard links before any
+download. Use a writable NTFS drive if this check fails. The complete portable
+tree is published together under `MuraComfyUI/ComfyUI_windows_portable`.
+
+Progress appears in the dialog and top bar. You can close the dialog and keep
+working. **Cancel installation**, or closing Mura, cancels unfinished work and
+retains completed downloads in `.mura-comfy-downloads` for another attempt.
+Partials from a handled cancellation/failure and this run's extraction folder
+are removed. A hard process/system crash can leave temporary files; these are
+not treated as a completed installation or deleted silently on restart. A failure
+during final registration may leave the completed folder available to choose
+manually, rather than deleting installed files. Handled setup failures and
+cancellations retain their latest diagnostic record in the local Mura profile's
+`comfy-setup-last.json`; the message shows its full path.
+
+After completion, **Use this installation** selects it with automatic startup
+**off**. Start ComfyUI or Generate when ready. The installer never adds custom
+nodes, upgrades another application's packages, or starts ComfyUI automatically.
+It suggests port 8190 to avoid the usual external ComfyUI port 8188; an occupied
+port still needs an explicit connection-address change.
+
+The verified package, reuse, cancellation and runtime evidence is recorded in
+[the installer report](research/2026-11-16-comfy-installer.md).
+
+### Manual Reproduction Of The Earlier Prepared Installation
 
 This local setup is ignored by Git and is not bundled with Mura. To reproduce it
 on another Windows checkout, create an isolated installation deliberately:
