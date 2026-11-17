@@ -34,7 +34,7 @@ async function fixture() {
     api.updateScene({ elements: window.trial.restoreElements([
       { id: 'a', x: 120, y: 140 }, { id: 'b', x: 420, y: 220 },
       { id: 'c', x: 700, y: 140, groupIds: ['pair'] }, { id: 'd', x: 700, y: 340, groupIds: ['pair'] },
-    ].map(e => ({ type: 'image', width: 160, height: 100, fileId: 'original', status: 'saved', scale: [1, 1], ...e })), null),
+    ].map(e => ({ type: 'image', width: 160, height: 100, fileId: 'original', status: 'saved', scale: [1, 1], customData: { name: e.id === 'a' ? 'hero.v2.png' : 'No extension' }, ...e })), null),
     appState: { selectedElementIds: {}, selectedGroupIds: {}, editingGroupId: null, scrollX: 0, scrollY: 0, zoom: { value: 1 } }, captureUpdate: 'NEVER' })
     api.history.clear(); document.querySelector('.excalidraw').focus()
   })
@@ -160,11 +160,61 @@ async function snappingCheck() {
   await page.screenshot({ path: join(__dirname, '../.cache/board-controls-compact.png') })
   console.log('PASS Footer controls stay inside the minimum-width window')
 }
+async function renameCheck() {
+  await fixture()
+  await page.evaluate(() => {
+    const api = window.trial.api
+    api.updateScene({ appState: { selectedElementIds: { a: true } }, captureUpdate: 'NEVER' })
+    api.history.clear()
+  })
+  const files = await page.evaluate(() => window.trial.api.getFiles())
+  const input = page.getByRole('textbox', { name: 'Image name', exact: true })
+  await page.keyboard.press('F2'); await input.waitFor()
+  assert.deepEqual(await input.evaluate(e => [document.activeElement === e, e.selectionStart, e.selectionEnd]), [true, 0, 7], 'F2 opens Details and selects the basename, leaving .png unselected')
+  await page.keyboard.insertText('Portrait'); await page.keyboard.press('Enter')
+  await page.waitForFunction(() => window.trial.api.getSceneElements().find(e => e.id === 'a').customData.name === 'Portrait.png')
+  await page.keyboard.press('Control+z')
+  await page.waitForFunction(() => window.trial.api.getSceneElements().find(e => e.id === 'a').customData.name === 'hero.v2.png')
+  await page.keyboard.press('Control+Shift+z')
+  await page.waitForFunction(() => window.trial.api.getSceneElements().find(e => e.id === 'a').customData.name === 'Portrait.png')
+  await page.keyboard.press('F2'); await input.waitFor(); await input.fill('Discard.png')
+  await page.keyboard.press('F2')
+  assert.equal(await input.inputValue(), 'Discard.png', 'F2 in the field must not reset the draft')
+  await page.keyboard.press('Tab'); await page.keyboard.press('F2')
+  assert.equal(await input.inputValue(), 'Discard.png', 'F2 from a rename button preserves the in-progress draft')
+  assert.deepEqual(await input.evaluate(e => [document.activeElement === e, e.selectionStart, e.selectionEnd]), [true, 0, 7], 'F2 refocuses the existing rename field')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Rename image')
+  await page.keyboard.press('F2'); await input.waitFor()
+  assert.equal(await input.inputValue(), 'Portrait.png', 'F2 can reopen from Details after cancel')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Rename image')
+  await page.evaluate(() => {
+    window.trial.api.updateScene({ appState: { selectedElementIds: { b: true } }, captureUpdate: 'NEVER' })
+    document.querySelector('.excalidraw').focus()
+  })
+  await page.getByRole('button', { name: 'Rename image', exact: true }).getByText('No extension', { exact: true }).waitFor()
+  await page.keyboard.press('F2'); await input.waitFor()
+  assert.deepEqual(await input.evaluate(e => [e.selectionStart, e.selectionEnd]), [0, 12], 'Names without an extension select the whole name')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Rename image')
+  await page.evaluate(() => {
+    window.trial.api.updateScene({ appState: { selectedElementIds: { a: true, b: true } }, captureUpdate: 'NEVER' })
+    document.querySelector('.excalidraw').focus()
+  })
+  await page.keyboard.press('F2')
+  assert.equal(await input.count(), 0, 'Multiple selected images must not rename an arbitrary image')
+  assert.deepEqual(await page.evaluate(() => window.trial.api.getFiles()), files)
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  console.log('PASS F2 focuses image rename, selects only the basename, supports cancel/undo/redo and preserves original files')
+}
 async function run() {
   temp = await mkdtemp(join(tmpdir(), 'mura-board-controls-'))
   await launch()
-  if (!process.argv.includes('--snapping-only')) await selectionCheck()
-  if (!process.argv.includes('--selection-only')) await snappingCheck()
+  const only = process.argv.find(arg => arg.endsWith('-only'))
+  if (!only || only === '--rename-only') await renameCheck()
+  if (!only || only === '--selection-only') await selectionCheck()
+  if (!only || only === '--snapping-only') await snappingCheck()
   assert.deepEqual(errors, [])
   await close()
 }

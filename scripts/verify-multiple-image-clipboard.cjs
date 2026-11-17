@@ -3,18 +3,34 @@ const assert = require('node:assert/strict')
 const { _electron } = require('playwright')
 const { mkdtemp, readFile } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
-const { join } = require('node:path')
+const { basename, join } = require('node:path')
 const { fileURLToPath } = require('node:url')
 const { execFileSync } = require('node:child_process')
 let app, page
 const native = process.argv.includes('--native')
-const count = native ? 2 : 3
+const count = 4
 async function run() {
   const profile = await mkdtemp(join(tmpdir(), 'mura-multi-copy-'))
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
   app = await _electron.launch({ executablePath: require('electron'), args: [process.env.MURA_CHECK_APP_ROOT || join(__dirname, '..'), `--user-data-dir=${profile}`, '--verify-board'], env })
   page = await app.firstWindow(); page.setDefaultTimeout(10000)
   await page.waitForFunction(() => window.trial)
+  if (process.argv.includes('--inspect')) {
+    console.log(JSON.stringify(await app.evaluate(async ({ clipboard }) => {
+      const result = []
+      for (const item of await clipboard.read()) {
+        const entry = { types: item.types }
+        if (item.types.includes('text/uri-list')) entry.uris = await (await item.getType('text/uri-list')).text()
+        for (const type of item.types.filter(type => type.startsWith('web ') && type.includes('mura'))) {
+          const scene = JSON.parse(await (await item.getType(type)).text())
+          entry.images = scene.elements?.map(e => ({ id: e.id, name: e.customData?.name, fileId: e.fileId }))
+        }
+        result.push(entry)
+      }
+      return result
+    }), null, 2))
+    return
+  }
   await app.evaluate(async ({ clipboard, ClipboardItem, BrowserWindow }, native) => {
     globalThis.testClipboard = { native, write: clipboard.write.bind(clipboard), read: clipboard.read.bind(clipboard), items: [] }
     if (native) {
@@ -32,7 +48,11 @@ async function run() {
         await BrowserWindow.getAllWindows()[0].webContents.executeJavaScript('window.copyPending = true')
         await new Promise(resolve => { globalThis.testClipboard.release = resolve })
       }
-      if (native) await globalThis.testClipboard.write(items)
+      if (native) {
+        await globalThis.testClipboard.write(items)
+        const actual = (await globalThis.testClipboard.read()).find(item => item.types.includes('text/uri-list'))
+        globalThis.testClipboard.ownedUris = actual && (await (await actual.getType('text/uri-list')).text()).trim()
+      }
       globalThis.testClipboard.items = items
       await BrowserWindow.getAllWindows()[0].webContents.executeJavaScript('window.clipboardType = "files"')
     }
@@ -44,15 +64,37 @@ async function run() {
     const api = window.trial.api, images = [], files = []
     for (let i = 0; i < count; i++) {
       const c = document.createElement('canvas'); c.width = 120 + i * 10; c.height = 80 + i * 10
-      const ctx = c.getContext('2d'); ctx.fillStyle = ['#fc6471', '#396d93', '#f1c876'][i]; ctx.fillRect(0, 0, c.width, c.height)
+      const ctx = c.getContext('2d'); ctx.fillStyle = ['#fc6471', '#396d93', '#f1c876', '#7ac2a3'][i]; ctx.fillRect(0, 0, c.width, c.height)
       const mimeType = i === 1 ? 'image/jpeg' : 'image/png', id = `file-${i}`
       files.push({ id, dataURL: c.toDataURL(mimeType), mimeType, created: 1 })
       images.push({ id: `image-${i}`, type: 'image', x: 320 + i * 160, y: 180, width: 120, height: 80, angle: i / 10, fileId: id, scale: [1, 1], status: 'saved', customData: { name: i === 1 ? '../CON.jpg' : 'Study.png', sourceWidth: c.width, sourceHeight: c.height } })
     }
     api.addFiles(files)
-    api.updateScene({ elements: window.trial.restoreElements(images, null), appState: { selectedElementIds: Object.fromEntries(images.map(e => [e.id, true])) }, captureUpdate: 'NEVER' })
+    api.updateScene({ elements: window.trial.restoreElements(images, null), appState: { selectedElementIds: {} }, captureUpdate: 'NEVER' })
     api.history.clear(); document.querySelector('.excalidraw').focus()
   }, count)
+  const renamePoint = await page.evaluate(() => {
+    const api = window.trial.api, e = api.getSceneElements()[3], s = api.getAppState()
+    return { x: s.offsetLeft + (e.x + e.width / 2 + s.scrollX) * s.zoom.value, y: s.offsetTop + (e.y + e.height / 2 + s.scrollY) * s.zoom.value }
+  })
+  await page.mouse.click(renamePoint.x, renamePoint.y); await page.keyboard.press('F2')
+  await page.getByRole('textbox', { name: 'Image name', exact: true }).fill('Renamed study.png')
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => window.trial.api.getSceneElements()[3].customData.name === 'Renamed study.png')
+  await page.getByRole('button', { name: 'Details', exact: true }).click()
+  await page.evaluate(() => window.trial.api.updateScene({ appState: { selectedElementIds: {} }, captureUpdate: 'NEVER' }))
+  await page.waitForFunction(() => Object.keys(window.trial.api.getAppState().selectedElementIds).length === 0)
+  const modifier = process.argv.includes('--shift') ? 'Shift' : 'Control'
+  await page.keyboard.down(modifier)
+  for (let i = 0; i < count; i++) {
+    const point = await page.evaluate(i => {
+      const api = window.trial.api, e = api.getSceneElements()[i], s = api.getAppState()
+      return { x: s.offsetLeft + (e.x + e.width / 2 + s.scrollX) * s.zoom.value, y: s.offsetTop + (e.y + e.height / 2 + s.scrollY) * s.zoom.value }
+    }, i)
+    await page.mouse.click(point.x, point.y)
+  }
+  await page.keyboard.up(modifier)
+  assert.equal(await page.evaluate(() => Object.values(window.trial.api.getAppState().selectedElementIds).filter(Boolean).length), count, `Holding ${modifier} and clicking four images must retain all four for copying`)
   await page.waitForFunction(count => Object.keys(window.trial.api.getAppState().selectedElementIds).length === count, count)
   const originals = await page.evaluate(() => window.trial.read())
   await page.keyboard.press('Control+c')
@@ -78,6 +120,7 @@ async function run() {
   assert.ok(copied.types.includes('text/uri-list')); assert.ok(!copied.types.includes('text/plain'))
   const paths = copied.data['text/uri-list'].trim().split(/\r?\n/).map(uri => fileURLToPath(uri))
   assert.equal(paths.length, count); assert.equal(new Set(paths).size, count)
+  assert.deepEqual(paths.map(path => basename(path)), ['Study.png', 'Image-CON.jpg', 'Study (2).png', 'Renamed study.png'], 'Exports keep names edited in Mura, only sanitizing invalid names and disambiguating duplicates')
   if (native) {
     const dropList = JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', 'Add-Type -AssemblyName System.Windows.Forms\n[System.Windows.Forms.Clipboard]::GetFileDropList() | ConvertTo-Json -Compress'], { encoding: 'utf8', windowsHide: true }))
     assert.deepEqual(dropList, paths, 'Independent Windows API must see a real multi-file clipboard list')
@@ -149,9 +192,8 @@ run().catch(error => { console.error(error); process.exitCode = 1 }).finally(asy
   const restored = await app.evaluate(async ({ clipboard }) => {
     const state = globalThis.testClipboard
     if (!state?.native || !state.previous) return
-    const expected = state.items[0]
     const current = (await state.read()).find(item => item.types.includes('text/uri-list'))
-    if (expected && current && (await (await expected.getType('text/uri-list')).text()).trim() === (await (await current.getType('text/uri-list')).text()).trim()) {
+    if (state.ownedUris && current && state.ownedUris === (await (await current.getType('text/uri-list')).text()).trim()) {
       if (state.previous.length) await state.write(state.previous)
       else clipboard.clear()
       return true

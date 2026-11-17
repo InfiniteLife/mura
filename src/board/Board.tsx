@@ -52,6 +52,7 @@ export function Board() {
   const [unloadingModels, setUnloadingModels] = useState(false)
   const [focusGenerator, setFocusGenerator] = useState<string | null>(null)
   const [promptFocus, setPromptFocus] = useState<string | null>(null)
+  const [nameFocus, setNameFocus] = useState<string | null>(null)
   const applied = useRef({ mount: 0, revision: 0 })
   const navigation = useGenerationNavigation(api, workspace, generation, importing, () => applied.current.mount === workspace.mount && applied.current.revision === workspace.revision)
   const boardBusy = workspace.busy || generation.pending || navigation.busy
@@ -206,7 +207,15 @@ export function Board() {
     <input ref={input} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" onChange={event => {
       const files = Array.from(event.target.files || []); event.target.value = ''; void run(() => addImages(files))
     }} />
-    <div className="canvas-and-details">
+    <div className="canvas-and-details" onKeyDownCapture={event => {
+      if (event.key !== 'F2' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || !api || boardBusy || importing.current || boardShortcutBlocked(api, event.target)) return
+      const state = api.getAppState()
+      if (state.cursorButton === 'down' || state.croppingElementId) return
+      const images = api.getSceneElements().filter(item => state.selectedElementIds[item.id])
+      if (images.length !== 1 || images[0].type !== 'image') return
+      event.preventDefault(); event.stopPropagation()
+      if (!event.repeat) { toggleDetails(true); setNameFocus(images[0].id) }
+    }}>
     <main className={`board-canvas ${selected.length === 1 && isGenerator(selected[0]) ? 'generation-selected' : ''}`} ref={container} onKeyDownCapture={event => {
       const grid = (event.ctrlKey || event.metaKey) && event.code === 'Quote'
       const objects = event.altKey && event.code === 'KeyS' && !event.ctrlKey && !event.metaKey
@@ -270,6 +279,7 @@ export function Board() {
       {editing.menu}
     </main>
     {details && <ItemDetails key={workspace.revision} elements={selected} files={api?.getFiles() || {}} close={() => toggleDetails(false)} copy={() => void run(copyOriginal)} rename={renameImage} busy={boardBusy} editImage={editImage} visitGenerator={navigation.visitGenerator}
+      renameTarget={nameFocus} renameOpened={() => setNameFocus(null)}
       content={api && selected.length === 1 && isGenerator(selected[0]) ? <GenerationPanel key={selected[0].id} api={api} item={selected[0]} job={boardJobs.find(job => job.generatorId === selected[0].id)} busy={boardBusy}
         focusPrompt={promptFocus === selected[0].id} promptFocused={() => setPromptFocus(null)}
         run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} importResult={job => void generation.importResult(job)} /> : undefined} />}

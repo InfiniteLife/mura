@@ -35,6 +35,9 @@ version-1 project format remain intact. No user-data migration is performed.
   are limited to 255 characters. Renames use ordinary board undo/redo and autosave.
   Originals, asset filenames, and other placements of the same image are unchanged;
   this edits the existing item metadata, not the project storage format.
+- F2 with exactly one image selected opens Details and focuses the rename field.
+  The name before the final extension is selected; extensionless names are selected
+  in full. F2 does not reset a draft being typed or rename a multi-selection.
 - Adaptive dots are the default. Fixed dots and Off remain available. Adaptive
   snapping changes the underlying step with zoom; dot painting is a separate
   narrow source patch. Grid mode and Details visibility are local preferences.
@@ -118,12 +121,20 @@ This is interaction/visual evidence, not a new frame-rate or large-board benchma
 preservation, tab renaming, Close others/all, empty/partial tab restart, reopening
 saved content, and saving/canceling unsaved drafts. It does not change user projects.
 
-`node scripts/verify-board-controls.cjs` checks Ctrl-click selection, grouped images,
+`node scripts/verify-board-controls.cjs` checks F2 rename focus/basename selection,
+cancel and undo/redo, Ctrl-click selection, grouped images,
 native gestures, grid/free movement, object alignment and guide state, combined
 snapping, preferences across board switching/restart, and minimum-width controls.
 It uses generated images and a disposable profile/project without providers or
 clipboard writes. `MURA_CHECK_APP_ROOT` can point at an isolated build wrapper to
 avoid rebuilding or launching the user's running app.
+
+`verify-multiple-image-clipboard.cjs` selects four generated images through real
+Ctrl-clicks (`--shift` uses Shift-clicks), renames one, and verifies all file names,
+original bytes and Mura paste metadata. `verify-image-clipboard.cjs` checks the
+single-image PNG path. Both intercept clipboard writes by default; `--native`
+requires explicit user agreement to temporarily replace the Windows clipboard,
+and restores its captured contents if the test still owns the clipboard.
 
 Verified on 2026-11-15: 36 unit tests, 9 workbench, 10 board and 9 project checks
 passed; type checking/default build and a development-renderer smoke passed.

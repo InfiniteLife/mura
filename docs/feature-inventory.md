@@ -63,7 +63,8 @@ design requirements. The initial implementation is documented in [workbench](wor
 - A right-hand details panel shows information about the selected item, such as
   source image dimensions versus its displayed size. Exact fields remain open.
 - Rename image items from the details panel, preserving original files and image
-  quality. Names are saved with the board and support undo/redo.
+  quality. F2 on one selected image opens that field and selects the name without
+  its extension. Names are saved with the board and support undo/redo.
 - A visible Details toggle in the bottom bar shows or hides that panel, allowing
   more canvas space when details are not needed.
 - Prefer the second concept's subtle dotted grid over the third concept's solid
@@ -74,8 +75,12 @@ design requirements. The initial implementation is documented in [workbench](wor
 
 - Board layers for doodles/annotations that can be hidden or removed together
   without affecting reference images. Requested 2026-11-17; not implemented.
-  Start by considering an annotations layer; general layer ordering, locking,
-  selection and saved-state behavior need a separate design.
+  **Approved UI 2026-11-17:** [Layers tab concept](designs/layers-concept-2026-11-17.png):
+  Layers shares the right panel with Details; active Annotations layer, separate
+  Board content, per-layer visibility/lock, actions for rename/hide/lock/clear,
+  and a visible drawing destination. This is visual approval, not a storage-format
+  decision. General layer ordering, selection and saved-state behavior need a
+  separate implementation design.
 - Preview 3D meshes and characters, animations, and video.
 - Tabs for small playable prototypes or mini-games, then move successful ideas into Unreal.
 - Tabs for other development tools. Embedding arbitrary native applications is not promised.

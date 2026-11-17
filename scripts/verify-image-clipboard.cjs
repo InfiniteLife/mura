@@ -1,28 +1,40 @@
-// Captures ClipboardItems in this disposable renderer without overwriting the OS clipboard.
+// Captures ClipboardItems without OS writes by default; --native tests Windows and restores its clipboard.
 const assert = require('node:assert/strict')
 const { _electron } = require('playwright')
 const { mkdtemp } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 let app, page
+const native = process.argv.includes('--native')
 async function run() {
   const profile = await mkdtemp(join(tmpdir(), 'mura-image-clipboard-'))
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
   app = await _electron.launch({ executablePath: require('electron'), args: [process.env.MURA_CHECK_APP_ROOT || join(__dirname, '..'), `--user-data-dir=${profile}`, '--verify-board'], env })
   page = await app.firstWindow(); page.setDefaultTimeout(10000)
   await page.waitForFunction(() => window.trial)
-  await page.evaluate(() => {
+  if (native) await app.evaluate(async ({ clipboard, ClipboardItem }) => {
+    globalThis.previousClipboard = []
+    for (const item of await clipboard.read()) {
+      const data = {}
+      for (const type of item.types) data[type] = await item.getType(type)
+      globalThis.previousClipboard.push(new ClipboardItem(data))
+    }
+  })
+  await page.evaluate(native => {
     window.copied = []
-    Object.defineProperty(navigator.clipboard, 'write', { value: async items => { window.copied = items }, configurable: true })
+    const write = navigator.clipboard.write.bind(navigator.clipboard)
+    Object.defineProperty(navigator.clipboard, 'write', { value: async items => { if (native) await write(items); window.ownedCopy = items; window.copied = items }, configurable: true })
     Object.defineProperty(navigator.clipboard, 'writeText', { value: async text => { window.copied = [new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }) })] }, configurable: true })
-    Object.defineProperty(navigator.clipboard, 'read', { value: async () => window.copied, configurable: true })
-    Object.defineProperty(navigator.clipboard, 'readText', { value: async () => window.copied[0]?.types.includes('text/plain') ? (await window.copied[0].getType('text/plain')).text() : '', configurable: true })
+    if (!native) {
+      Object.defineProperty(navigator.clipboard, 'read', { value: async () => window.copied, configurable: true })
+      Object.defineProperty(navigator.clipboard, 'readText', { value: async () => window.copied[0]?.types.includes('text/plain') ? (await window.copied[0].getType('text/plain')).text() : '', configurable: true })
+    }
     const api = window.trial.api, c = document.createElement('canvas'); c.width = 800; c.height = 1200
     const ctx = c.getContext('2d'); ctx.fillStyle = '#ac8849'; ctx.fillRect(0, 0, c.width, c.height)
     api.addFiles([{ id: 'original', dataURL: c.toDataURL(), mimeType: 'image/png', created: 1 }])
     api.updateScene({ elements: window.trial.restoreElements([{ id: 'image', type: 'image', x: 320, y: 140, width: 160, height: 240, angle: 0.2, scale: [-1, 1], fileId: 'original', status: 'saved', customData: { name: 'Reference.png', sourceWidth: 800, sourceHeight: 1200, muraGenerationResult: { generatorId: 'origin', runId: 'run' } } }], null), appState: { selectedElementIds: { image: true } }, captureUpdate: 'NEVER' })
     api.history.clear(); document.querySelector('.excalidraw').focus()
-  })
+  }, native)
   await page.waitForFunction(() => window.trial.api.getAppState().selectedElementIds.image)
   await page.keyboard.press('Control+c')
   await page.waitForFunction(() => window.copied.length)
@@ -41,7 +53,8 @@ async function run() {
   console.log('PASS Single-image Ctrl+C offers full-resolution PNG without JSON text')
   const bounds = await page.locator('canvas.interactive').boundingBox()
   await page.mouse.move(bounds.x + bounds.width - 100, bounds.y + bounds.height - 120)
-  await page.evaluate(async () => {
+  if (native) await page.keyboard.press('Control+v')
+  else await page.evaluate(async () => {
     const data = new DataTransfer(); data.items.add(new File([await window.copied[0].getType('image/png')], 'image.png', { type: 'image/png' }))
     document.querySelector('.excalidraw').focus()
     document.querySelector('canvas.interactive').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
@@ -100,6 +113,18 @@ async function run() {
 }
 run().catch(error => { console.error(error); process.exitCode = 1 }).finally(async () => {
   if (!app) return
+  if (native) {
+    const type = 'web application/vnd.mura.image+json'
+    const expected = await page.evaluate(async type => window.ownedCopy?.[0]?.types.includes(type) ? (await window.ownedCopy[0].getType(type)).text() : null, type)
+    const restored = await app.evaluate(async ({ clipboard }, { type, expected }) => {
+      const item = (await clipboard.read()).find(item => item.types.includes(type))
+      if (!expected || !item || await (await item.getType(type)).text() !== expected || !globalThis.previousClipboard) return false
+      if (globalThis.previousClipboard.length) await clipboard.write(globalThis.previousClipboard)
+      else clipboard.clear()
+      return true
+    }, { type, expected })
+    console.log(restored ? 'PASS Previous Windows clipboard contents restored' : 'Clipboard changed externally or no test copy completed; left current contents untouched')
+  }
   const closed = page.waitForEvent('close')
   await app.evaluate(({ BrowserWindow, dialog }) => { dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false }); BrowserWindow.getAllWindows()[0].close() })
   await closed; await app.close()
