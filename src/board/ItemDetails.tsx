@@ -29,7 +29,7 @@ export function ItemDetails({ elements, files, close, copy, rename, busy, conten
       {file?.mimeType === 'image/png' && <button className="details-copy" onClick={copy}>Copy original PNG</button>}
       {file && <button className="details-copy" disabled={busy} onClick={() => editImage(item.id)}>Edit with AI</button>}
       {item.customData?.muraGenerationResult && <button className="details-copy" disabled={busy} title="Visit the generator. Alt+Left returns to this view." onClick={() => visitGenerator(item.customData!.muraGenerationResult)}>Go to producing generator</button>}
-      <div className="details-tip">{file ? 'Resizing on the board never reduces the resolution of your original image.' : 'Double-click text to edit. Drag the item to arrange it on the board.'}</div>
+      <div className="details-tip">{file ? 'Alt+click an image to pick its displayed size. Select other images and press Alt+R to fit them inside that size without stretching. Original resolution is unchanged.' : 'Double-click text to edit. Drag the item to arrange it on the board.'}</div>
       <details className="technical-details"><summary>Item identity</summary><code>{item.id}</code></details>
     </div>)}
   </aside>

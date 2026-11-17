@@ -140,6 +140,17 @@ design requirements. The initial implementation is documented in [workbench](wor
 
 ## Experience And Constraints
 
+- Image size picker: Alt+click samples displayed width/height in board units;
+  Alt+R fits each selected unlocked image inside that size, preserving its current
+  proportions, center, crop, rotation and original asset. The session-only size
+  buffer works across boards. Alt-drag still duplicates; resizing and attached
+  arrows undo together. The Details panel explains these shortcuts.
+- Single-image Ctrl+C offers a full-resolution PNG to external apps rather than
+  plain-text board JSON. Private clipboard data preserves its geometry, name and
+  generation provenance when pasted into Mura. Multi-item/connected-setup copying
+  retains native scene semantics. JPEG/WebP clipboard images convert to PNG at
+  source resolution without replacing the stored original.
+
 - Previously considered Excalidraw, Konva, and Kanvaz. Kanvaz is the application, not the Konva library.
 - The user's [Kanvaz feedback](https://github.com/p4inz-code/kanvaz/issues/18) documents blur, flicker, PureRef import trouble, and the overlay idea.
 - The user also found copying images out inadequate. These are acceptance concerns, not proof of an Electron limitation.

@@ -25,8 +25,10 @@ do not reset or delete it blindly.
 The published npm SDK remains installed for matching public API declarations and
 runtime dependencies; its compiled editor is not used by the main app. Our Vite
 resolver uses that package's dependency tree, including nested dependencies,
-rather than the legacy tldraw tree. The patches do not change public APIs.
-Changing public APIs would require generating and consuming new declarations.
+rather than the legacy tldraw tree. Existing public API calls remain compatible.
+The binding-helper re-export uses the matching upstream declaration through
+`src/board/excalidrawBindings.d.ts`; a new or changed signature would require
+generating and consuming new declarations.
 
 Build tools are pinned in Mura's lockfile. The original release's esbuild/Sass
 plugin versions conflict with our Vite version, so this build uses compatible
@@ -71,6 +73,21 @@ permanently needed or universally compatible.
   unchanged. Locking and stacking use the unchanged ordinary selection helper.
   Recheck native duplication, partial selections, undo, locking, stacking and ordinary
   wire dragging with the generation editing/wire harnesses on upstream updates.
+
+- `0007-host-resize-bindings.patch`: re-export upstream's existing
+  `updateBoundElements` helper. Public
+  `updateScene` alone leaves ordinary arrow endpoints behind after host resizing.
+  Mura updates detached bound arrows/labels and captures them with image geometry
+  in one undo entry. Pass its explicit element map through native elbow routing
+  instead of requiring a registered live scene; otherwise detached elbows develop
+  diagonal segments. Existing callers retain their defaults. The added internal
+  map option is not used through Mura's published API declarations.
+  Run `node scripts/verify-image-size.cjs` on updates.
+- `0008-image-clipboard-priority.patch`: prefer host-restored scene elements over
+  the PNG flavor in a combined clipboard item. This lets single-image Ctrl+C
+  offer a real image to other apps and private board properties to Mura. Keyboard
+  and context-menu paste use the same host hook; run
+  `node scripts/verify-image-clipboard.cjs` on updates.
 
 Image fitting, import ownership, wheel zoom and adaptive grid live in `src/board/`
 and use public SDK APIs. Prefer this separation for new work. Patch files are

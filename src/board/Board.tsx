@@ -21,6 +21,9 @@ import { GenerationActivity } from './GenerationActivity'
 import { useGenerationNavigation } from './useGenerationNavigation'
 import { useGenerationEditing } from './useGenerationEditing'
 import { lastEditingConfig } from './generationEditing'
+import { useImageSizePicker } from './useImageSizePicker'
+import { copyImage, readImageScene } from './imageClipboard'
+import { boardShortcutBlocked } from './boardShortcuts'
 import './generation.css'
 
 declare const __MURA_EXCALIDRAW_REVISION__: string
@@ -50,6 +53,7 @@ export function Board() {
   const boardBusy = workspace.busy || generation.pending || navigation.busy
   const { initial, message, error, setMessage, setError } = workspace
   const editing = useGenerationEditing(api, container, boardBusy, editImage, navigation.visitGenerator, setError)
+  useImageSizePicker(api, container, workspace.revision, () => !boardBusy && !importing.current && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision && workspace.isCurrent(workspace.revision), setMessage)
   function editImage(id: string) {
     if (!api || boardBusy) return
     try {
@@ -176,10 +180,16 @@ export function Board() {
       event.preventDefault(); event.stopPropagation()
       if (workspace.busy) return
       void run(() => addImages(Array.from(event.dataTransfer.files), { clientX: event.clientX, clientY: event.clientY }))
-    }} onPasteCapture={event => {
-      if (!api || !event.clipboardData.files.length) return
+    }} onCopyCapture={event => {
+      if (!api || boardBusy || boardShortcutBlocked(api, event.target)) return
+      const selected = api.getSceneElements().filter(element => api.getAppState().selectedElementIds[element.id])
+      if (selected.length !== 1 || selected[0].type !== 'image') return
+      const image = selected[0], file = image.fileId && api.getFiles()[image.fileId]
       event.preventDefault(); event.stopPropagation()
-      if (!workspace.busy) void run(() => addImages(Array.from(event.clipboardData.files)))
+      void run(async () => {
+        if (!file) throw new Error('The original image is unavailable. Reopen the board before copying.')
+        await copyImage(image, file); setMessage('Image copied at original resolution')
+      })
     }}>
       {!initial && !workspace.busy && <div className="canvas-empty"><h2>{workspace.closed ? 'No board open' : 'Your saved files are unchanged.'}</h2>
         <p>{workspace.project ? 'Choose a board from the sidebar, or create a new one. Your boards are saved.' : 'Open a project above, or start a separate unsaved board.'}</p>
@@ -187,12 +197,21 @@ export function Board() {
       {initial && count === 0 && <div className="canvas-welcome"><span className="eyebrow">SPACE TO EXPLORE</span><h2>Every game starts<br />with an idea.</h2><p>Drop your references here, or add a note.<br />Arrange freely. Keep the originals.</p></div>}
       {initial && <Excalidraw key={workspace.mount} excalidrawAPI={value => { applied.current = { mount: workspace.mount, revision: workspace.revision }; setApi(value) }} initialData={{ ...initial, appState: initialState }} UIOptions={options} autoFocus theme="dark"
         viewModeEnabled={workspace.busy || navigation.busy}
-        onPaste={async (_data, event) => {
-          // Context-menu paste calls the SDK directly, without a DOM paste event.
+        onPaste={async (data, event) => {
+          // Keyboard and context-menu paste share the original-preserving importer.
           const files = Array.from(event?.clipboardData?.files || [])
           if (!files.length) return true
-          if (workspace.busy) return false
-          await run(() => addImages(files)); return false
+          if (workspace.busy || importing.current) return false
+          const revision = workspace.revision
+          importing.current = true
+          try {
+            const scene = await readImageScene(files)
+            if (!workspace.isCurrent(revision)) return false
+            if (scene) { Object.assign(data, scene); return true }
+            setMessage('Importing originals...'); await importImages(api!, files)
+          } catch (error) { setError(String(error)) }
+          finally { importing.current = false }
+          return false
         }}
         onChange={(elements, state, files) => {
           if (applied.current.mount !== workspace.mount || applied.current.revision !== workspace.revision || !workspace.isCurrent(applied.current.revision)) return
