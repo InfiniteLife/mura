@@ -26,7 +26,7 @@ test('imported history advertises only real remaining images, not missing or unv
   const imported = { ...job, status: 'imported' as const, outputs: [{ id: 'output', name: '', mimeType: 'image/png', bytes: 1 }] }
   const image = { id: 'image', type: 'image', customData: { muraGenerationResult: { runId: job.id } } } as unknown as ExcalidrawElement
   const targets = new Map([['board', generationTargets([image, { ...image, id: 'deleted', isDeleted: true }, { ...image, id: 'not-image', type: 'rectangle' } as ExcalidrawElement])]])
-  expect(generationActivity([imported], ['board'], targets)).toEqual({ job: imported, outputCount: 1 })
+  expect(generationActivity([imported], ['board'], targets)).toEqual({ job: imported, visitJob: imported, outputCount: 1 })
   expect(generationActivity([imported], [], targets).job).toBeUndefined()
   expect(generationActivity([imported], ['board'], new Map()).job).toBeUndefined()
   targets.set('board', generationTargets([]))
@@ -37,4 +37,24 @@ test('imported history advertises only real remaining images, not missing or unv
   for (const status of ['failed', 'interrupted', 'cancelled'] as const) {
     expect(generationActivity([{ ...job, status }], ['board'], targets).job).toBeUndefined()
   }
+})
+
+test('viewed completions leave the activity indicator but remain reachable by shortcut', () => {
+  const completed = { ...job, status: 'completed' as const, outputs: [{ id: 'output', name: '', mimeType: 'image/png', bytes: 1 }] }
+  const unseen = { ...completed, id: 'unseen' }
+  const targets = new Map([['board', { generators: ['node'], results: { run: 1 } }]])
+  const viewed = new Set(['run'])
+  for (const status of ['completed', 'imported'] as const) {
+    const seen = { ...completed, status }
+    const activity = generationActivity([seen], ['board'], targets, viewed)
+    expect(activity.job).toBeUndefined()
+    expect(activity.outputCount).toBe(0)
+    expect(activity.visitJob).toEqual(seen)
+    expect(generationActivity([seen, unseen], ['board'], targets, viewed).job).toBeUndefined()
+    expect(generationActivity([unseen, seen], ['board'], targets, viewed).job).toEqual(unseen)
+  }
+  expect(generationActivity([job, unseen], ['board'], targets, viewed).job).toEqual(job)
+  const back = renderToStaticMarkup(createElement(GenerationActivity, { busy: false, canReturn: true, visit: () => {}, back: () => {} }))
+  expect(back).toContain('Return to previous view')
+  expect(back).not.toContain('images ready')
 })

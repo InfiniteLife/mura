@@ -13,12 +13,15 @@ export function generationTargets(elements: readonly ExcalidrawElement[]): Gener
   return { generators, results }
 }
 
-export function generationActivity(jobs: GenerationJob[], boards: string[], targets: ReadonlyMap<string, GenerationTargets>) {
+export function generationActivity(jobs: GenerationJob[], boards: string[], targets: ReadonlyMap<string, GenerationTargets>, viewed: ReadonlySet<string> = new Set()) {
   const available = jobs.filter(job => boards.includes(job.boardId))
-  const job = available.find(job => job.status === 'running') || available.find(job => {
+  const ready = (job: GenerationJob) => {
     if (job.status === 'completed') return job.outputs.length > 0
     if (job.status === 'imported') return (targets.get(job.boardId)?.results[job.id] || 0) > 0
     return false // Finished failures are notifications, not ongoing activity.
-  })
-  return { job, outputCount: job?.status === 'imported' ? targets.get(job.boardId)!.results[job.id] : job?.outputs.length || 0 }
+  }
+  const visitJob = available.find(job => job.status === 'running') || available.find(ready)
+  // Keep the existing latest-job policy; dismissal must not replay older history.
+  const job = visitJob && (visitJob.status === 'running' || !viewed.has(visitJob.id)) ? visitJob : undefined
+  return { job, visitJob, outputCount: job?.status === 'imported' ? targets.get(job.boardId)!.results[job.id] : job?.outputs.length || 0 }
 }

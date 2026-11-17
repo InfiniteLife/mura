@@ -72,7 +72,7 @@ Mura never falls back to interrupting all work on the server.
 
 ### Quiet Progress And Navigation
 
-The bottom bar shows the active job, or the latest available job in the open project. Its
+The bottom bar shows the active job, or the latest available result until viewed. Its
 circle fills with real reported progress; unknown-duration stages show activity
 instead. Finished images remain available without sounds, completion pop-ups,
 or moving your current view. A failed run ends its activity indicator and does
@@ -83,12 +83,18 @@ switches or app restart, and the node remains ready for a deliberate retry.
 
 Click the indicator or press **Alt+J** to visit the job's images (or its node
 while running). Mura saves first and opens the originating board, even if its
-tab was closed. **Alt+Left**, or **Back** beside the indicator, restores the exact
+tab was closed. A successful visit to finished images clears their ready indicator;
+visiting a running node or a failed navigation does not mark the result as viewed.
+Viewed job IDs are remembered in local UI preferences, including across restart,
+without changing board files or generation history. Dismissal does not replay
+older completion history; new jobs still notify.
+**Alt+J** can revisit the latest available result after its indicator clears.
+**Alt+Left**, or **Back** beside the indicator, restores the exact
 previous board position and zoom. Shortcuts leave text fields and open dialogs
 alone. The return point lasts for this session and resets on a project change;
 this is not general navigation history. The ready count tracks images still on
 the board; deleting the last result removes the ready indicator, even if its
-generator remains. Undo restores the indicator with the images. Previously
+generator remains. Undo restores the indicator only for unviewed results. Previously
 imported history on other boards is not advertised on restart until those boards
 have been visited; new pending outputs remain available across boards. No image
 files are reloaded just to update the indicator. These controls do not create a batch queue;
@@ -299,6 +305,8 @@ It does not consume provider usage or download models.
 `node scripts/verify-generation.cjs --quiet-generation` additionally checks four
 outputs, strip connections/ungrouping, jump/return across boards and closed tabs,
 save failures, missing targets, editing guards, and exact camera restoration.
+`--generation-notifications` checks click-to-dismiss, failed visits, Back and
+Alt+J, fresh-job notifications, and viewed-state persistence across restart.
 `--unload-comfy` checks the memory-release button against an isolated server,
 including queued external work, harmless stopped-server handling, notification
 dismissal/timeout and retained diagnostic details. These checks do not

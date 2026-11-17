@@ -9,10 +9,19 @@ import { generationActivity, generationTargets, type GenerationTargets } from '.
 
 interface Bookmark { root: string; boardId: string; scrollX: number; scrollY: number; zoom: AppState['zoom'] }
 interface Visit { root: string; boardId: string; job?: GenerationJob; generatorId?: string; view?: Bookmark; from?: Bookmark }
+const viewedPreference = 'mura-viewed-generations'
 
 export function useGenerationNavigation(api: ExcalidrawImperativeAPI | null, workspace: ReturnType<typeof useProject>, generation: ReturnType<typeof useGeneration>, importing: MutableRefObject<boolean>, editorReady: () => boolean) {
   const [request, setRequest] = useState<Visit | null>(null), [previous, setPrevious] = useState<Bookmark | null>(null)
   const active = useRef<Visit | null>(null), processing = useRef(false)
+  const [viewed, setViewed] = useState<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    try {
+      const ids: unknown = JSON.parse(localStorage.getItem(viewedPreference) || '[]')
+      if (!Array.isArray(ids) || !ids.every(id => typeof id === 'string')) throw new Error('Invalid viewed-generation preference')
+      setViewed(new Set(ids))
+    } catch (error) { workspace.setError(`Could not restore viewed generation notifications: ${String(error)}`) }
+  }, [])
   const { project, revision } = workspace
   const [known, setKnown] = useState<{ root?: string; boards: Map<string, GenerationTargets> }>({ boards: new Map() })
   // Keep only small target summaries for visited boards, never their images. Old imported
@@ -36,7 +45,7 @@ export function useGenerationNavigation(api: ExcalidrawImperativeAPI | null, wor
     }
     update(); return api.onChange(update)
   }, [api, project?.root, project?.boardId, revision, workspace.closed])
-  const { job, outputCount } = generationActivity(generation.jobs, project?.project.boards.map(board => board.id) || [], known.root === project?.root ? known.boards : new Map())
+  const { job, outputCount, visitJob } = generationActivity(generation.jobs, project?.project.boards.map(board => board.id) || [], known.root === project?.root ? known.boards : new Map(), viewed)
   useEffect(() => { active.current = null; setRequest(null); setPrevious(null) }, [project?.root])
   function capture(): Bookmark | undefined {
     if (!api || !project || workspace.closed || !editorReady()) return
@@ -52,7 +61,7 @@ export function useGenerationNavigation(api: ExcalidrawImperativeAPI | null, wor
       if (!success && active.current === target) { active.current = null; setRequest(null) }
     }
   }
-  const visit = () => { if (job && project) void navigate({ root: project.root, boardId: job.boardId, job, from: capture() }) }
+  const visit = () => { if (visitJob && project) void navigate({ root: project.root, boardId: visitJob.boardId, job: visitJob, from: capture() }) }
   const visitGenerator = (result: { generatorId: string; runId: string }) => {
     if (!project || !api) return
     const local = api.getSceneElements().some(e => e.id === result.generatorId && e.customData?.muraGenerator)
@@ -82,6 +91,12 @@ export function useGenerationNavigation(api: ExcalidrawImperativeAPI | null, wor
           const target = results.length ? results : elements.filter(e => e.id === current.generatorId)
           if (!target.length) { workspace.setMessage('These generation items were removed. Use Back to return.'); return }
           api.scrollToContent(target, { fitToViewport: true, viewportZoomFactor: .8, maxZoom: 1, animate: false })
+          if (results.length && (current.status === 'completed' || current.status === 'imported') && !viewed.has(current.id)) {
+            const next = new Set(viewed).add(current.id)
+            setViewed(next)
+            try { localStorage.setItem(viewedPreference, JSON.stringify([...next])) }
+            catch (error) { workspace.setError(`Could not remember viewed generation notifications: ${String(error)}`) }
+          }
         }
       } catch (error) { workspace.setError(String(error)) }
       finally { processing.current = false; if (active.current === request) { active.current = null; setRequest(null) } }
@@ -91,7 +106,7 @@ export function useGenerationNavigation(api: ExcalidrawImperativeAPI | null, wor
     const shortcut = (event: KeyboardEvent) => {
       if (!api || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat || boardShortcutBlocked(api, event.target)) return
       if (event.code !== 'KeyJ' && event.code !== 'ArrowLeft') return
-      if (event.code === 'KeyJ' ? !job : !previous) return
+      if (event.code === 'KeyJ' ? !visitJob : !previous) return
       event.preventDefault(); event.stopImmediatePropagation()
       if (event.code === 'KeyJ') visit(); else back()
     }

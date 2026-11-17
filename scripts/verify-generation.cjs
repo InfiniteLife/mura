@@ -11,8 +11,10 @@ const repo = join(__dirname, '..'), output = join(repo, 'output/playwright/gener
 const appRoot = process.env.MURA_CHECK_APP_ROOT || repo
 const liveInstallation = process.argv.includes('--live-installation')
 const quiet = process.argv.includes('--quiet-generation'), outputCount = quiet ? 4 : 1
+const notifications = process.argv.includes('--generation-notifications')
 const live = process.argv.includes('--live-comfy') || liveInstallation ? 'comfyui' : process.argv.includes('--live-codex') ? 'codex' : null
 if (process.argv.includes('--generation-failure')) assert.equal(live, null, 'Failure checks must not use a real provider')
+if (notifications) assert.equal(live, null, 'Notification checks must not use a real provider')
 const referenceArg = process.argv.indexOf('--reference')
 let png
 let app, page, server, submitted, upload, freed
@@ -404,6 +406,10 @@ async function run() {
     return
   }
   await page.getByRole('button', { name: 'Cancel generation', exact: true }).waitFor()
+  if (notifications) {
+    await page.getByRole('button', { name: 'Go to generation', exact: true }).click()
+    await page.getByRole('button', { name: 'Go to generation', exact: true }).waitFor()
+  }
   if (quiet) await page.getByRole('button', { name: 'Go to generation', exact: true }).waitFor()
   await page.screenshot({ path: join(output, `${provider}-running.png`) })
   await page.getByRole('tab', { name: 'Second', exact: true }).click()
@@ -441,6 +447,34 @@ async function run() {
   await page.getByRole('button', { name: 'Fit board', exact: true }).click()
   await waitForPaintedResult(jobId)
   await page.screenshot({ path: join(output, `${provider}-completed.png`) })
+  if (notifications) {
+    const ready = page.getByRole('button', { name: 'Go to generation', exact: true })
+    await ready.filter({ hasText: '1 image ready' }).waitFor()
+    await page.getByRole('tab', { name: 'Second', exact: true }).click()
+    await page.waitForFunction(() => window.trial.api.getSceneElements().length === 0)
+    const before = await setView({ scrollX: 1400, scrollY: -600, zoom: .7 })
+    await app.evaluate(({ ipcMain }) => {
+      globalThis.originalSaveHandler = ipcMain._invokeHandlers.get('mura:save-project')
+      ipcMain.removeHandler('mura:save-project')
+      ipcMain.handle('mura:save-project', () => { throw new Error('Fixture save denied') })
+    })
+    await ready.click()
+    await page.getByRole('alert').filter({ hasText: 'Fixture save denied' }).waitFor()
+    assert.equal(await ready.isVisible(), true, 'A failed visit must not dismiss an unread completion')
+    await app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler('mura:save-project'); ipcMain.handle('mura:save-project', globalThis.originalSaveHandler)
+    })
+    await ready.click()
+    await page.waitForFunction(id => window.trial.api.getSceneElements().some(e => e.customData?.muraGenerationResult?.runId === id), jobId)
+    await ready.waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: 'Return to previous view', exact: true }).click()
+    await page.waitForFunction(view => { const s = window.trial.api.getAppState(); return s.scrollX === view.scrollX && s.scrollY === view.scrollY && s.zoom.value === view.zoom }, before)
+    assert.equal(await ready.count(), 0, 'Back must not resurrect the viewed notification')
+    await page.locator('.excalidraw').focus(); await page.keyboard.press('Alt+j')
+    await page.waitForFunction(id => window.trial.api.getSceneElements().some(e => e.customData?.muraGenerationResult?.runId === id), jobId)
+    await ready.waitFor({ state: 'hidden' })
+    console.log('PASS Completion clears after a successful visit, not on running visits or failed saves; Back and Alt+J still work')
+  }
   if (process.argv.includes('--generation-editing')) {
     assert.equal(live, null, 'Editing checks must use the fixture, never a real provider')
     await require('./verify-generation-editing.cjs')(page, { noteId, imageId, generatorId, jobId })
@@ -468,19 +502,20 @@ async function run() {
     await page.keyboard.press('Alt+j')
     await page.getByRole('alert').filter({ hasText: 'Fixture save denied' }).waitFor()
     assert.equal(await page.getByRole('tab', { name: 'Second', exact: true }).getAttribute('aria-selected'), 'true', 'A failed save must keep the current board')
-    await page.waitForFunction(() => !document.querySelector('button[aria-label="Go to generation"]').disabled)
+    await page.waitForFunction(() => !document.querySelector('[role=tab][aria-selected=true]').disabled)
     await app.evaluate(({ ipcMain }) => {
       ipcMain.removeHandler('mura:save-project'); ipcMain.handle('mura:save-project', globalThis.originalSaveHandler)
     })
     await page.getByRole('button', { name: 'Close board: Main board', exact: true }).click()
     await page.getByRole('tab', { name: 'Main board', exact: true }).waitFor({ state: 'hidden' })
-    await page.getByRole('button', { name: 'Go to generation', exact: true }).click()
+    await page.locator('.excalidraw').focus(); await page.keyboard.press('Alt+j')
     await page.locator('.generation-results').waitFor()
     await page.getByRole('tab', { name: 'Main board', exact: true }).waitFor()
-    await page.waitForFunction(() => !document.querySelector('button[aria-label="Go to generation"]').disabled)
+    await page.getByRole('button', { name: 'Go to generation', exact: true }).waitFor({ state: 'hidden' })
+    await page.waitForFunction(() => !document.querySelector('button[aria-label="Return to previous view"]').disabled)
     const sameView = await setView({ scrollX: -2400, scrollY: 900, zoom: .8 })
     await page.keyboard.press('Alt+j')
-    await page.waitForFunction(() => window.trial.api.getAppState().scrollX !== -2400 && !document.querySelector('button[aria-label="Go to generation"]').disabled)
+    await page.waitForFunction(() => window.trial.api.getAppState().scrollX !== -2400 && !document.querySelector('button[aria-label="Return to previous view"]').disabled)
     await page.keyboard.press('Alt+ArrowLeft')
     await page.waitForFunction(view => { const s = window.trial.api.getAppState(); return Math.abs(s.scrollX - view.scrollX) < .001 && Math.abs(s.scrollY - view.scrollY) < .001 && s.zoom.value === view.zoom }, sameView)
     await select(generatorId)
@@ -506,7 +541,7 @@ async function run() {
       api.updateScene({ elements: api.getSceneElements().filter(e => !e.customData?.muraGenerationResult || !kept && (kept = true)), captureUpdate: 'NEVER' })
       api.history.clear()
     })
-    await page.getByRole('button', { name: 'Go to generation', exact: true }).filter({ hasText: '1 image ready' }).waitFor()
+    await page.getByRole('button', { name: 'Go to generation', exact: true }).waitFor({ state: 'hidden' })
     await page.evaluate(() => {
       const api = window.trial.api
       api.updateScene({ elements: api.getSceneElements().filter(e => !e.customData?.muraGenerationResult), captureUpdate: 'IMMEDIATELY' })
@@ -515,7 +550,7 @@ async function run() {
     assert.equal(await page.locator(`[data-generator-id="${generatorId}"]`).count(), 1, 'A surviving generator must not advertise deleted images')
     await page.locator('.excalidraw').focus()
     await page.keyboard.press('Control+z')
-    await page.getByRole('button', { name: 'Go to generation', exact: true }).filter({ hasText: '1 image ready' }).waitFor()
+    await page.getByRole('button', { name: 'Go to generation', exact: true }).waitFor({ state: 'hidden' })
     await page.keyboard.press('Control+Shift+z')
     await page.getByRole('button', { name: 'Go to generation', exact: true }).waitFor({ state: 'hidden' })
     await page.evaluate(id => {
@@ -536,7 +571,7 @@ async function run() {
       window.trial.api.updateScene({ elements, captureUpdate: 'NEVER' })
       window.trial.api.history.clear()
     }, savedElements)
-    await page.getByRole('button', { name: 'Go to generation', exact: true }).filter({ hasText: '4 images ready' }).waitFor()
+    await page.getByRole('button', { name: 'Go to generation', exact: true }).waitFor({ state: 'hidden' })
     await page.getByRole('button', { name: 'Fit board', exact: true }).click()
     await select(null)
     await page.getByRole('button', { name: 'Image generation', exact: true }).click()
@@ -560,7 +595,7 @@ async function run() {
     await page.locator('.generation-results').waitFor()
     await page.keyboard.press('Control+Shift+z')
     await page.locator('.generation-results').waitFor({ state: 'hidden' })
-    console.log('PASS Quiet completion, same/cross-board jump, closed tabs, exact return, save failures, live image counts/deleted targets, editing guards, all-image connections and undo')
+    console.log('PASS Quiet completion, same/cross-board jump, closed tabs, exact return, save failures, deleted/restored targets stay read, editing guards, all-image connections and undo')
   }
   await writeFile(join(output, `${live ? 'live-' : 'fixture-'}${provider}-result.json`), JSON.stringify({ root, profile, project, job, hash: asset.hash }, null, 2))
   if (!live) {
@@ -572,11 +607,23 @@ async function run() {
       return images.every((a, index) => images.slice(index + 1).every(b => a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y))
     }), true, 'Repeated generation must not cover previous output')
     await page.waitForFunction(() => document.querySelector('[role=status]')?.textContent === 'Generated images added and saved')
+    if (notifications) {
+      const ready = page.getByRole('button', { name: 'Go to generation', exact: true })
+      await ready.filter({ hasText: '1 image ready' }).waitFor()
+      await ready.click(); await ready.waitFor({ state: 'hidden' })
+      await page.getByRole('button', { name: 'Fit board', exact: true }).click()
+    }
     console.log('PASS Reruns keep earlier results visible; renderer cannot substitute a native executable')
   }
   await close(); await launch(profile)
   assert.equal(await page.evaluate(id => window.trial.api.getSceneElements().filter(e => e.customData?.muraGenerationResult?.runId === id).length, jobId), outputCount)
   assert.equal(JSON.parse(await readFile(join(jobRoot, jobId, 'job.json'), 'utf8')).job.status, 'imported')
+  if (notifications) {
+    await select(generatorId)
+    await page.locator('.generation-details').getByText('Added to board', { exact: true }).waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Go to generation', exact: true }).count(), 0, 'Viewed results must stay dismissed after restart')
+    console.log('PASS Fresh jobs notify again; viewed completions stay dismissed after restart')
+  }
   await waitForPaintedResult(jobId)
   console.log(`PASS ${live ? 'REAL' : 'Fixture'} ${provider}: connected inputs, board switching, original output hash, autosave, and duplicate-free restart`)
   await close()
