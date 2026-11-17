@@ -64,7 +64,8 @@ design requirements. The initial implementation is documented in [workbench](wor
   source image dimensions versus its displayed size. Exact fields remain open.
 - Rename image items from the details panel, preserving original files and image
   quality. F2 on one selected image opens that field and selects the name without
-  its extension. Names are saved with the board and support undo/redo.
+  its extension. Enter, Save name, or clicking away commits; Escape/Cancel discards.
+  Names are saved with the board and support undo/redo.
 - A visible Details toggle in the bottom bar shows or hides that panel, allowing
   more canvas space when details are not needed.
 - Prefer the second concept's subtle dotted grid over the third concept's solid

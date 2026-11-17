@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { BinaryFiles } from '@excalidraw/excalidraw/types'
 import { Icon } from './Icon'
 
 export function ItemDetails({ elements, files, close, copy, rename, busy, content, editImage, visitGenerator, renameTarget, renameOpened }: {
   elements: readonly ExcalidrawElement[]; files: BinaryFiles; close: () => void; copy: () => void
-  rename: (id: string, name: string) => boolean; busy: boolean
+  rename: (id: string, name: string, restoreFocus?: boolean) => boolean; busy: boolean
   content?: ReactNode
   renameTarget?: string | null; renameOpened?: () => void
   editImage: (id: string) => void; visitGenerator: (result: { generatorId: string; runId: string }) => void
@@ -17,7 +17,7 @@ export function ItemDetails({ elements, files, close, copy, rename, busy, conten
     {content || (!item ? <div className="details-empty"><Icon name="details" size={32} /><h2>{elements.length ? `${elements.length} items selected` : 'A closer look'}</h2><p>{elements.length ? 'Select one item to inspect its properties.' : 'Select an image or a note to see its details here.'}</p></div> : <div className="details-body">
       <span className="eyebrow">{item.customData?.muraNote ? 'NOTE CARD' : item.type.toUpperCase()}</span>
       {file && <div className="asset-preview"><img src={file.dataURL} alt={item.customData?.name || 'Selected reference'} /></div>}
-      {item.type === 'image' ? <ImageName key={item.id} name={item.customData?.name || 'Untitled image'} busy={busy} rename={name => rename(item.id, name)} requested={renameTarget === item.id} opened={renameOpened} />
+      {item.type === 'image' ? <ImageName key={item.id} name={item.customData?.name || 'Untitled image'} busy={busy} rename={(name, restoreFocus) => rename(item.id, name, restoreFocus)} requested={renameTarget === item.id} opened={renameOpened} />
         : <h2>{item.customData?.name || (item.customData?.muraNote ? 'Note' : item.type === 'text' ? 'Text' : 'Selected item')}</h2>}
       {item.type === 'text' && <p className="note-excerpt">{item.text}</p>}
       <dl>
@@ -35,9 +35,26 @@ export function ItemDetails({ elements, files, close, copy, rename, busy, conten
     </div>)}
   </aside>
 }
-function ImageName({ name, rename, busy, requested, opened }: { name: string; rename: (name: string) => boolean; busy: boolean; requested?: boolean; opened?: () => void }) {
+function ImageName({ name, rename, busy, requested, opened }: { name: string; rename: (name: string, restoreFocus?: boolean) => boolean; busy: boolean; requested?: boolean; opened?: () => void }) {
   const [editing, setEditing] = useState(false), [draft, setDraft] = useState(name)
   const input = useRef<HTMLInputElement>(null), button = useRef<HTMLButtonElement>(null)
+  const form = useRef<HTMLFormElement>(null)
+  const clickAway = useEffectEvent((event: Event) => {
+    if (!form.current || !(event.target instanceof Node) || form.current.contains(event.target)) return
+    if (!commit(false)) { event.preventDefault(); event.stopImmediatePropagation() }
+    // Keep controls below the form in place between pointerdown and pointerup.
+    else if (event.type === 'click') close(false)
+  })
+  useEffect(() => {
+    if (!editing) return
+    // Commit before canvas selection or a tab switch can unmount this image's form.
+    document.addEventListener('pointerdown', clickAway, true)
+    document.addEventListener('click', clickAway, true)
+    return () => {
+      document.removeEventListener('pointerdown', clickAway, true)
+      document.removeEventListener('click', clickAway, true)
+    }
+  }, [editing])
   useEffect(() => {
     if (!requested || busy) return
     if (editing) focusName()
@@ -53,15 +70,19 @@ function ImageName({ name, rename, busy, requested, opened }: { name: string; re
     field.setSelectionRange(0, dot > 0 && dot < field.value.length - 1 ? dot : field.value.length)
   }
   function close(restoreFocus = true) { setEditing(false); if (restoreFocus) requestAnimationFrame(() => button.current?.focus()) }
+  function commit(restoreFocus = true) {
+    input.current?.setCustomValidity(draft.trim() ? '' : 'Enter an image name.')
+    return !busy && !!input.current?.reportValidity() && rename(draft, restoreFocus)
+  }
   if (!editing) return <h2><button ref={button} className="image-name" aria-label="Rename image" title="Rename image (F2)" disabled={busy}
     onClick={() => { setDraft(name); setEditing(true) }}><span>{name}</span><Icon name="edit" size={15} /></button></h2>
-  return <form className="image-name-form" onSubmit={event => {
-    event.preventDefault(); if (rename(draft)) close(false)
+  return <form ref={form} className="image-name-form" onSubmit={event => {
+    event.preventDefault(); if (commit()) close(false)
   }} onKeyDown={event => {
     event.stopPropagation()
     if (event.key === 'Escape') { event.preventDefault(); close() }
   }}>
-    <label>Image name<input ref={input} value={draft} required maxLength={255} disabled={busy} onChange={event => setDraft(event.target.value)} /></label>
+    <label>Image name<input ref={input} value={draft} required maxLength={255} disabled={busy} onChange={event => { event.target.setCustomValidity(''); setDraft(event.target.value) }} /></label>
     <p>Name on this board. The original file is unchanged.</p>
     <div><button type="button" disabled={busy} onClick={() => close()}>Cancel</button><button className="primary" disabled={busy || !draft.trim()}>Save name</button></div>
   </form>

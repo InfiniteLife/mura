@@ -30,8 +30,10 @@ version-1 project format remain intact. No user-data migration is performed.
 - Bottom Details toggle opens/closes the right panel. Images show filename,
   source dimensions, displayed board size, format, position, rotation, opacity
   and original-PNG copy. Other elements show their applicable properties.
-- Click an image's name/pencil in Details to rename that board item. Enter or
-  Save name applies; Escape/Cancel discards. Blank names are rejected, and names
+- Click an image's name/pencil in Details to rename that board item. Enter,
+  Save name, or clicking outside the form applies; Escape/Cancel discards.
+  Selecting another image, closing Details, or switching boards commits the name
+  to the original item first. Blank names keep the form open, and names
   are limited to 255 characters. Renames use ordinary board undo/redo and autosave.
   Originals, asset filenames, and other placements of the same image are unchanged;
   this edits the existing item metadata, not the project storage format.
@@ -122,7 +124,8 @@ preservation, tab renaming, Close others/all, empty/partial tab restart, reopeni
 saved content, and saving/canceling unsaved drafts. It does not change user projects.
 
 `node scripts/verify-board-controls.cjs` checks F2 rename focus/basename selection,
-cancel and undo/redo, Ctrl-click selection, grouped images,
+click-away saves across image/tab switches and restart, invalid names, cancel and
+undo/redo, Ctrl-click selection, grouped images,
 native gestures, grid/free movement, object alignment and guide state, combined
 snapping, preferences across board switching/restart, and minimum-width controls.
 It uses generated images and a disposable profile/project without providers or

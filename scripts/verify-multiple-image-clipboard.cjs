@@ -79,9 +79,8 @@ async function run() {
   })
   await page.mouse.click(renamePoint.x, renamePoint.y); await page.keyboard.press('F2')
   await page.getByRole('textbox', { name: 'Image name', exact: true }).fill('Renamed study.png')
-  await page.keyboard.press('Enter')
-  await page.waitForFunction(() => window.trial.api.getSceneElements()[3].customData.name === 'Renamed study.png')
   await page.getByRole('button', { name: 'Details', exact: true }).click()
+  await page.waitForFunction(() => window.trial.api.getSceneElements()[3].customData.name === 'Renamed study.png')
   await page.evaluate(() => window.trial.api.updateScene({ appState: { selectedElementIds: {} }, captureUpdate: 'NEVER' }))
   await page.waitForFunction(() => Object.keys(window.trial.api.getAppState().selectedElementIds).length === 0)
   const modifier = process.argv.includes('--shift') ? 'Shift' : 'Control'

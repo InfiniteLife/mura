@@ -168,7 +168,7 @@ export function Board() {
       }
     } finally { copyingImages.current = false }
   }
-  function renameImage(id: string, name: string) {
+  function renameImage(id: string, name: string, restoreFocus = true) {
     if (!api || workspace.busy) return false
     const value = name.trim(), elements = api.getSceneElements()
     const image = elements.find(element => element.id === id && element.type === 'image')
@@ -178,7 +178,7 @@ export function Board() {
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     })
     // The SDK handles undo only while its editor has keyboard focus.
-    container.current?.querySelector<HTMLElement>('.excalidraw')?.focus()
+    if (restoreFocus) container.current?.querySelector<HTMLElement>('.excalidraw')?.focus()
     return true
   }
   return <div className="workspace" data-engine="excalidraw">
