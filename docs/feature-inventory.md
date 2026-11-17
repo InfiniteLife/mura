@@ -1,6 +1,6 @@
 # Mura Feature Inventory
 
-Updated 2026-11-16. This records ideas, not a commitment to implement everything.
+Updated 2026-11-17. This records ideas, not a commitment to implement everything.
 Only the first development slice is planned in detail. Revisit priorities as the app is used.
 
 ## Purpose And Decisions
@@ -40,7 +40,11 @@ Only the first development slice is planned in detail. Revisit priorities as the
   Project autosave is on by default, and pending edits save before a tab closes.
 - Inactive boards may remain unloaded. Hundreds of high-resolution images do not all have to be resident at once.
 - Dark appearance, with Kanvaz's style preferred over tldraw's default white appearance.
-- Grid snapping/alignment for images is a useful convenience, not a first-slice prerequisite.
+- Visible independent Grid snap and Object snap toggles in the bottom panel.
+  Object alignment uses native guide lines while dragging. Preferences are local
+  and survive tab switches/restart; dotted alignment guides remain a possible refinement.
+- Ctrl+left-click adds/removes individual images from a multi-selection, including
+  grouped output images. Ordinary dragging moves that selection together.
 - Zoom-dependent snapping is requested for evaluation: finer steps when zoomed in, coarser when zoomed out, not merely hiding grid lines.
 
 ## Interface Direction
@@ -68,6 +72,10 @@ design requirements. The initial implementation is documented in [workbench](wor
 
 ## Future Possibilities
 
+- Board layers for doodles/annotations that can be hidden or removed together
+  without affecting reference images. Requested 2026-11-17; not implemented.
+  Start by considering an annotations layer; general layer ordering, locking,
+  selection and saved-state behavior need a separate design.
 - Preview 3D meshes and characters, animations, and video.
 - Tabs for small playable prototypes or mini-games, then move successful ideas into Unreal.
 - Tabs for other development tools. Embedding arbitrary native applications is not promised.

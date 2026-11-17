@@ -22,6 +22,7 @@ import { useGenerationNavigation } from './useGenerationNavigation'
 import { useGenerationEditing } from './useGenerationEditing'
 import { lastEditingConfig } from './generationEditing'
 import { useImageSizePicker } from './useImageSizePicker'
+import { useImageSelection } from './useImageSelection'
 import { copyImage, readImageScene } from './imageClipboard'
 import { boardShortcutBlocked } from './boardShortcuts'
 import { Notifications } from './Notifications'
@@ -38,6 +39,8 @@ export function Board() {
   const [count, setCount] = useState(0), [gridMode, setGridMode] = useState(() => {
     const saved = localStorage.getItem('mura-grid-mode'); return saved && ['off', 'fixed', 'adaptive'].includes(saved) ? saved : 'adaptive'
   }), [gridSize, setGridSize] = useState(20)
+  const lastGridMode = useRef(localStorage.getItem('mura-last-grid-mode') === 'fixed' ? 'fixed' : 'adaptive')
+  const [objectSnap, setObjectSnap] = useState(() => localStorage.getItem('mura-object-snap') === 'true')
   const [details, setDetails] = useState(() => localStorage.getItem('mura-details') === 'true'), [selected, setSelected] = useState<readonly ExcalidrawElement[]>([])
   const selectionKey = useRef(''), [zoom, setZoom] = useState(1)
   const input = useRef<HTMLInputElement>(null), container = useRef<HTMLElement>(null), importing = useRef(false), copyingImages = useRef(false)
@@ -55,6 +58,7 @@ export function Board() {
   const { initial, message, error, setMessage, setError } = workspace
   const editing = useGenerationEditing(api, container, boardBusy, editImage, navigation.visitGenerator, setError, () => void run(copySelectedImages))
   useImageSizePicker(api, container, workspace.revision, () => !boardBusy && !importing.current && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision && workspace.isCurrent(workspace.revision), setMessage)
+  useImageSelection(api, container, workspace.revision, () => !boardBusy && !importing.current && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision && workspace.isCurrent(workspace.revision))
   function editImage(id: string) {
     if (!api || boardBusy) return
     try {
@@ -66,9 +70,9 @@ export function Board() {
   useEffect(() => { if (!initial) { setApi(null); setSelected([]); selectionKey.current = ''; setCount(0) } }, [initial])
   const initialState = useMemo(() => {
     const { scrollX, scrollY, zoom, theme, viewBackgroundColor } = restoreAppState(initial?.appState, null)
-    return { scrollX, scrollY, zoom, theme, viewBackgroundColor, gridModeEnabled: gridMode !== 'off',
+    return { scrollX, scrollY, zoom, theme, viewBackgroundColor, gridModeEnabled: gridMode !== 'off', objectsSnapModeEnabled: objectSnap,
       gridSize: gridMode === 'adaptive' ? 20 * 2 ** Math.round(Math.log2(1 / zoom.value)) : 20 }
-  }, [initial, gridMode])
+  }, [initial, gridMode, objectSnap])
   useLayoutEffect(() => {
     if (!api || !initial || applied.current.mount !== workspace.mount || applied.current.revision === workspace.revision) return
     // Reset history and selection, but retain the SDK's decoded images. Ignore transitional onChange events.
@@ -95,7 +99,11 @@ export function Board() {
     api.refresh(); focus()
     return unsubscribe
   }, [api, focusGenerator, details])
-  useEffect(() => { localStorage.setItem('mura-grid-mode', gridMode) }, [gridMode])
+  useEffect(() => {
+    localStorage.setItem('mura-grid-mode', gridMode)
+    if (gridMode !== 'off') { lastGridMode.current = gridMode; localStorage.setItem('mura-last-grid-mode', gridMode) }
+  }, [gridMode])
+  useEffect(() => { localStorage.setItem('mura-object-snap', String(objectSnap)) }, [objectSnap])
   const read = (): Snapshot => {
     const { scrollX, scrollY, zoom, theme, viewBackgroundColor } = api!.getAppState()
     return { elements: api!.getSceneElements(), files: api!.getFiles(), appState: { scrollX, scrollY, zoom, theme, viewBackgroundColor } }
@@ -111,13 +119,13 @@ export function Board() {
       const size = gridMode === 'adaptive' ? 20 * 2 ** Math.round(Math.log2(1 / zoom.value)) : 20
       setGridSize(size)
       const state = api.getAppState()
-      if (state.gridSize !== size || state.gridModeEnabled !== (gridMode !== 'off')) api.updateScene({
-        appState: { gridSize: size, gridModeEnabled: gridMode !== 'off' }, captureUpdate: CaptureUpdateAction.NEVER,
+      if (state.gridSize !== size || state.gridModeEnabled !== (gridMode !== 'off') || state.objectsSnapModeEnabled !== objectSnap) api.updateScene({
+        appState: { gridSize: size, gridModeEnabled: gridMode !== 'off', objectsSnapModeEnabled: objectSnap }, captureUpdate: CaptureUpdateAction.NEVER,
       })
     }
     syncGrid(0, 0, api.getAppState().zoom)
     return api.onScrollChange(syncGrid)
-  }, [api, gridMode])
+  }, [api, gridMode, objectSnap])
   async function run(action: () => Promise<void>) { setError(''); try { await action() } catch (e) { setError(String(e)) } }
   async function addImages(files: File[], point?: { clientX: number; clientY: number }) {
     if (importing.current) throw new Error('Wait for the current image import to finish.')
@@ -199,7 +207,18 @@ export function Board() {
       const files = Array.from(event.target.files || []); event.target.value = ''; void run(() => addImages(files))
     }} />
     <div className="canvas-and-details">
-    <main className={`board-canvas ${selected.length === 1 && isGenerator(selected[0]) ? 'generation-selected' : ''}`} ref={container} onDragOver={event => event.preventDefault()} onDropCapture={event => {
+    <main className={`board-canvas ${selected.length === 1 && isGenerator(selected[0]) ? 'generation-selected' : ''}`} ref={container} onKeyDownCapture={event => {
+      const grid = (event.ctrlKey || event.metaKey) && event.code === 'Quote'
+      const objects = event.altKey && event.code === 'KeyS' && !event.ctrlKey && !event.metaKey
+      if (!grid && !objects) return
+      // The SDK shortcuts otherwise bypass controlled props and disable the other mode.
+      event.stopPropagation()
+      if (!api || boardShortcutBlocked(api, event.target)) return
+      event.preventDefault()
+      if (event.repeat) return
+      if (grid) setGridMode(mode => mode === 'off' ? lastGridMode.current : 'off')
+      else setObjectSnap(value => !value)
+    }} onDragOver={event => event.preventDefault()} onDropCapture={event => {
       if (!api || !event.dataTransfer.files.length) return
       event.preventDefault(); event.stopPropagation()
       if (workspace.busy) return
@@ -220,6 +239,7 @@ export function Board() {
         {!workspace.project && <button onClick={workspace.startBlank}>Start a blank unsaved board</button>}</div>}
       {initial && count === 0 && <div className="canvas-welcome"><span className="eyebrow">SPACE TO EXPLORE</span><h2>Every game starts<br />with an idea.</h2><p>Drop your references here, or add a note.<br />Arrange freely. Keep the originals.</p></div>}
       {initial && <Excalidraw key={workspace.mount} excalidrawAPI={value => { applied.current = { mount: workspace.mount, revision: workspace.revision }; setApi(value) }} initialData={{ ...initial, appState: initialState }} UIOptions={options} autoFocus theme="dark"
+        gridModeEnabled={gridMode !== 'off'} objectsSnapModeEnabled={objectSnap}
         viewModeEnabled={workspace.busy || navigation.busy}
         onPaste={async (data, event) => {
           // Keyboard and context-menu paste share the original-preserving importer.
@@ -270,7 +290,12 @@ export function Board() {
         if (waiting.boardId !== workspace.project?.boardId || workspace.closed) void workspace.switchBoard(waiting.boardId)
         else void generation.importResult(waiting)
       }}>{waiting.boardId === workspace.project?.boardId ? 'Add waiting results' : 'Results on another board'}</button>}
-      <span className="item-count">{count} items</span><div className="view-controls"><label>Grid <select aria-label="Grid mode" value={gridMode} onChange={event => setGridMode(event.target.value)}><option value="off">Off</option><option value="fixed">Fixed dots</option><option value="adaptive">Adaptive dots</option></select></label><span className="grid-step" data-testid="grid-size">{gridSize} units</span><span className="zoom-value">{Math.round(zoom * 100)}%</span><button className={`details-toggle ${details ? 'active' : ''}`} aria-pressed={details} onClick={() => toggleDetails()}><Icon name="details" size={16} />Details</button></div>
+      <span className="item-count">{count} items</span><div className="view-controls">
+        <button className="snap-toggle" aria-label="Grid snap" aria-pressed={gridMode !== 'off'} title="Toggle dotted grid and grid snapping (Ctrl+'). Restores your last fixed/adaptive mode." onClick={() => setGridMode(gridMode === 'off' ? lastGridMode.current : 'off')}>Grid snap <span>{gridMode !== 'off' ? 'On' : 'Off'}</span></button>
+        <label><select aria-label="Grid mode" value={gridMode} onChange={event => setGridMode(event.target.value)}><option value="off">Off</option><option value="fixed">Fixed dots</option><option value="adaptive">Adaptive dots</option></select></label>
+        <span className="grid-step" data-testid="grid-size">{gridSize} units</span>
+        <button className="snap-toggle" aria-label="Object snap" aria-pressed={objectSnap} title="Align edges and centers with other images/items while dragging, with alignment guides (Alt+S)." onClick={() => setObjectSnap(value => !value)}>Object snap <span>{objectSnap ? 'On' : 'Off'}</span></button>
+        <span className="zoom-value">{Math.round(zoom * 100)}%</span><button className={`details-toggle ${details ? 'active' : ''}`} aria-pressed={details} onClick={() => toggleDetails()}><Icon name="details" size={16} />Details</button></div>
     </footer>
     </section>
     </div>

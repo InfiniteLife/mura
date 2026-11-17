@@ -38,6 +38,17 @@ version-1 project format remain intact. No user-data migration is performed.
 - Adaptive dots are the default. Fixed dots and Off remain available. Adaptive
   snapping changes the underlying step with zoom; dot painting is a separate
   narrow source patch. Grid mode and Details visibility are local preferences.
+- Bottom **Grid snap** toggles the grid and its snapping, restoring the last
+  fixed/adaptive setting when enabled again. **Object snap** independently enables
+  native edge/center alignment and guide lines while dragging images or other
+  items. Both preferences survive board switches and restart locally, not in
+  project JSON. These reuse the SDK snapping implementation, not another per-frame
+  geometry scan. Ctrl+' toggles grid snapping; Alt+S toggles object snapping.
+  Guides currently use the SDK's solid lines, not dotted lines.
+- Ctrl+left-click adds/removes individual images from the selection, including
+  images in grouped outputs. Ordinary dragging moves the selected images together;
+  Shift-click, Alt size picking/duplication and native Ctrl-drag box selection remain
+  unchanged. Selection changes do not alter original assets or group membership.
 - Fit board frames current content. Original image pixels are never resized by
   this display operation. Existing wheel/fine-wheel and clipboard behavior remain.
 
@@ -106,6 +117,13 @@ This is interaction/visual evidence, not a new frame-rate or large-board benchma
 `check:tabs` checks pending-edit close, adjacent selection, save/load failure
 preservation, tab renaming, Close others/all, empty/partial tab restart, reopening
 saved content, and saving/canceling unsaved drafts. It does not change user projects.
+
+`node scripts/verify-board-controls.cjs` checks Ctrl-click selection, grouped images,
+native gestures, grid/free movement, object alignment and guide state, combined
+snapping, preferences across board switching/restart, and minimum-width controls.
+It uses generated images and a disposable profile/project without providers or
+clipboard writes. `MURA_CHECK_APP_ROOT` can point at an isolated build wrapper to
+avoid rebuilding or launching the user's running app.
 
 Verified on 2026-11-15: 36 unit tests, 9 workbench, 10 board and 9 project checks
 passed; type checking/default build and a development-renderer smoke passed.
