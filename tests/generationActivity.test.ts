@@ -14,9 +14,12 @@ test('progress ring uses provider percentages and leaves unknown progress indete
   expect(render(job)).toContain('Alt+J')
   expect(render(job)).toContain('Alt+Left')
 })
-test('completed and failed jobs remain visible with their real state, not fake progress', () => {
+test('completed jobs show their count; finished failures leave only Back available', () => {
   expect(render({ ...job, status: 'completed', outputs: Array.from({ length: 4 }, (_, i) => ({ id: String(i), name: '', mimeType: 'image/png', bytes: 1 })) })).toContain('4 images ready')
-  expect(render({ ...job, status: 'failed', error: 'Out of memory' })).toContain('Needs attention')
+  const failed = render({ ...job, status: 'failed', error: 'Out of memory' })
+  expect(failed).not.toContain('Needs attention')
+  expect(failed).not.toContain('Go to generation')
+  expect(failed).toContain('Return to previous view')
 })
 
 test('imported history advertises only real remaining images, not missing or unvisited targets', () => {
@@ -30,4 +33,8 @@ test('imported history advertises only real remaining images, not missing or unv
   expect(generationActivity([imported], ['board'], targets).job).toBeUndefined()
   expect(generationActivity([{ ...imported, status: 'completed' }], ['board'], targets).outputCount).toBe(1)
   expect(generationActivity([job], ['board'], targets).job).toEqual(job)
+  targets.set('board', { generators: [job.generatorId], results: {} })
+  for (const status of ['failed', 'interrupted', 'cancelled'] as const) {
+    expect(generationActivity([{ ...job, status }], ['board'], targets).job).toBeUndefined()
+  }
 })

@@ -11,6 +11,15 @@ export function useGeneration(api: ExcalidrawImperativeAPI | null, workspace: Re
   const [jobs, setJobs] = useState<GenerationJob[]>([]), [pending, setPending] = useState(false)
   const attempted = useRef(new Set<string>()), { project, revision } = workspace
   const jobProject = useRef<string | undefined>(undefined)
+  const sessionStarted = useRef(Date.now()), notified = useRef(new Set<string>())
+  useEffect(() => {
+    for (const job of jobs) {
+      if (job.createdAt < sessionStarted.current || notified.current.has(job.id) || !(job.error || job.status === 'failed' || job.status === 'interrupted')) continue
+      notified.current.add(job.id)
+      const board = project?.project.boards.find(board => board.id === job.boardId)?.name || 'Original board'
+      workspace.setError(`${job.provider === 'comfyui' ? 'ComfyUI' : 'Codex'} generation on "${board}": ${job.error || job.message}`)
+    }
+  }, [jobs])
   useEffect(() => {
     let alive = true
     if (jobProject.current !== project?.root) setJobs([])

@@ -95,7 +95,9 @@ design requirements. The initial implementation is documented in [workbench](wor
   and existing node geometry remain unchanged.
 - Generation wires are attached connections, not independently movable drawing
   objects. Hover highlights their items; endpoint drags reconnect or disconnect
-  on an empty drop. Right-click Disconnect and Escape/Undo are supported.
+  on an empty drop. Incoming links use separate attachment points so each can be
+  grabbed independently. Alt+left-click disconnects directly; right-click
+  Disconnect and Escape/Undo are also supported.
 - Connected setups copy/duplicate with internal wires, including native Alt+drag.
   Details labels Prompt/Image slots and reorders inputs without reconnecting.
   Image context actions create an edit node with remembered editing settings;
@@ -110,6 +112,8 @@ design requirements. The initial implementation is documented in [workbench](wor
   running. Queued/running server work blocks it; no other app's memory is touched.
   A stopped server is a harmless no-op. Action errors use dismissible eight-second
   notifications with full details in the bottom-bar session Log, not top banners.
+  Failed runs use this same temporary feedback instead of permanent canvas or
+  activity warnings; the node's Details retains the failure and allows retry.
 - Separate Codex sessions are acceptable and now verified with ChatGPT login;
   local ComfyUI API-format workflows are also verified with real text/image inputs.
 - Generation stays outside the renderer. ComfyUI sampling progress is real;

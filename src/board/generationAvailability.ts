@@ -18,7 +18,7 @@ export function generationActivity(jobs: GenerationJob[], boards: string[], targ
   const job = available.find(job => job.status === 'running') || available.find(job => {
     if (job.status === 'completed') return job.outputs.length > 0
     if (job.status === 'imported') return (targets.get(job.boardId)?.results[job.id] || 0) > 0
-    return targets.get(job.boardId)?.generators.includes(job.generatorId)
+    return false // Finished failures are notifications, not ongoing activity.
   })
   return { job, outputCount: job?.status === 'imported' ? targets.get(job.boardId)!.results[job.id] : job?.outputs.length || 0 }
 }

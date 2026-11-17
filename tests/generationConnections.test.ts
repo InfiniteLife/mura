@@ -26,3 +26,21 @@ it('accepts only a compatible live item at the dropped endpoint', () => {
   expect(connectionTarget([image, node], 'start', { x: 400, y: 30 })).toBeUndefined()
   expect(connectionTarget([{ ...node, isDeleted: true }], 'end', { x: 400, y: 30 })).toBeUndefined()
 })
+
+it('gives each incoming wire its own ordered, rotation-aware attachment point', () => {
+  const source = { id: 'image', type: 'image', x: 0, y: 0, width: 100, height: 80 }
+  const target = { id: 'node', type: 'rectangle', x: 200, y: 200, width: 360, height: 64, angle: Math.PI / 2 }
+  const links = ['first', 'second', 'third'].map(id => ({ id, type: 'arrow', customData: { muraLink: 'generation' }, startBinding: { elementId: source.id }, endBinding: { elementId: target.id } }))
+  const connections = generationConnections([source, target, ...links])
+  expect(connections.map(c => c.end.y)).toEqual([200, 232, 264])
+  for (const connection of connections) expect(connection.end.x).toBeCloseTo(412)
+  expect(generationConnections([source, target, links[1]])[0].end).toEqual(portPosition(target, 'end'))
+  for (const height of [100, 160]) {
+    const resized = { ...target, width: 100, height, angle: 0 }
+    const ports = generationConnections([source, resized, ...links]).map(c => c.end)
+    expect(new Set(ports.map(p => p.x)).size).toBe(3)
+    for (const point of ports) {
+      expect(Math.hypot(point.x - 250, point.y - 250)).toBeCloseTo(50)
+    }
+  }
+})

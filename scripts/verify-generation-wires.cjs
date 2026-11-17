@@ -22,8 +22,12 @@ async function verifyLiveDragging(page, ids) {
         samples.push(...await page.evaluate(({ id, end, label, step, origin }) => {
           const api = window.trial.api, elements = api.getSceneElements(), item = elements.find(e => e.id === id)
           const offset = item.height / 2 * (end === 'start' ? 1 : -1), angle = item.angle || 0
-          const expected = { x: item.x + item.width / 2 - Math.sin(angle) * offset, y: item.y + item.height / 2 + Math.cos(angle) * offset }
+          const incoming = elements.filter(e => e.customData?.muraLink === 'generation' && e.endBinding?.elementId === id)
           return elements.filter(e => e.customData?.muraLink === 'generation' && e[end === 'start' ? 'startBinding' : 'endBinding']?.elementId === id).map(link => {
+            const span = Math.min(Math.max(0, item.width - Math.min(item.width, item.height)), (incoming.length - 1) * 32)
+            const across = end === 'end' && incoming.length > 1 ? (incoming.findIndex(e => e.id === link.id) / (incoming.length - 1) - .5) * span : 0
+            const expected = { x: item.x + item.width / 2 + Math.cos(angle) * across - Math.sin(angle) * offset,
+              y: item.y + item.height / 2 + Math.sin(angle) * across + Math.cos(angle) * offset }
             const path = document.querySelector(`[data-generation-wire="${link.id}"]`), actual = path.getPointAtLength(end === 'start' ? 0 : path.getTotalLength())
             return { label, step, moved: Math.hypot(item.x - origin.x, item.y - origin.y), sameArray: window.wireDragElements === elements,
               expected, actual: { x: actual.x, y: actual.y }, error: Math.hypot(actual.x - expected.x, actual.y - expected.y) }
@@ -76,6 +80,25 @@ module.exports = async function verifyWires(page, { noteId, imageId, generatorId
   await page.mouse.move(p.x, p.y); await page.mouse.down({ button: 'middle' }); await page.mouse.move(p.x + 45, p.y, { steps: 8 }); await page.mouse.up({ button: 'middle' })
   assert.notEqual(await page.evaluate(() => window.trial.api.getAppState().scrollX), beforePan, 'Wires must not block board panning')
   const canvas = await page.locator('.board-canvas').boundingBox(), empty = { x: canvas.x + canvas.width - 65, y: canvas.y + canvas.height - 95 }
+  const ends = await page.locator('[data-generation-wire]').evaluateAll(paths => paths.map(path => {
+    const point = path.getPointAtLength(path.getTotalLength()).matrixTransform(path.getScreenCTM())
+    return { id: path.dataset.generationWire, x: point.x, y: point.y }
+  }))
+  assert.ok(Math.hypot(ends[0].x - ends[1].x, ends[0].y - ends[1].y) > 20, 'Multiple incoming links need separate ports')
+  for (const end of ends) {
+    await page.mouse.move(empty.x, empty.y)
+    await page.mouse.move(end.x, end.y)
+    await page.waitForFunction(end => {
+      const box = document.querySelector('button[aria-label="Reconnect target"]')?.getBoundingClientRect()
+      return box && Math.hypot(box.x + box.width / 2 - end.x, box.y + box.height / 2 - end.y) < 1
+    }, end)
+  }
+  await page.screenshot({ path: require('node:path').join(__dirname, '../output/playwright/generation/wire-input-ports.png') })
+  // Drag the second port directly, without having to find its wire body first.
+  await page.mouse.down(); await page.mouse.move(empty.x, empty.y, { steps: 8 }); await page.mouse.up()
+  assert.equal((await links()).some(e => e.id === ends[1].id), false)
+  assert.equal((await links()).some(e => e.id === ends[0].id), true)
+  await undo()
   await drag('Reconnect target', empty, true)
   assert.equal((await links()).length, 2, 'Escape must preserve the original connection')
   await drag('Reconnect target', empty)
@@ -96,6 +119,23 @@ module.exports = async function verifyWires(page, { noteId, imageId, generatorId
   await hover(); p = await midpoint(); await page.mouse.click(p.x, p.y, { button: 'right' })
   await page.getByRole('menuitem', { name: 'Disconnect', exact: true }).click()
   await path().waitFor({ state: 'hidden' }); assert.equal((await links()).length, 1)
+  await undo()
+  const itemsBeforeShortcut = await page.evaluate(() => window.trial.api.getSceneElements().filter(e => e.customData?.muraLink !== 'generation').map(e => e.id))
+  p = await midpoint()
+  await page.keyboard.down('Alt')
+  try { await page.mouse.click(p.x, p.y, { button: 'left' }) }
+  finally { await page.keyboard.up('Alt') }
+  await path().waitFor({ state: 'hidden' })
+  assert.equal((await links()).length, 1, 'Alt+left-click removes only the clicked connection')
+  assert.equal(await page.getByRole('menu', { name: 'Generation connection', exact: true }).count(), 0, 'The shortcut must not open a context menu')
+  assert.deepEqual(await page.evaluate(() => window.trial.api.getSceneElements().filter(e => e.customData?.muraLink !== 'generation').map(e => e.id)), itemsBeforeShortcut, 'Removing a wire must not delete or Alt-duplicate its nodes')
+  assert.equal(await page.evaluate(id => window.trial.api.getSceneElements().some(e => e.boundElements?.some(b => b.id === id)), id), false, 'The removed link must be detached from both items')
+  await page.keyboard.press('Control+z')
+  await path().waitFor()
+  assert.equal((await links()).length, 2, 'Ctrl+Z immediately restores a shortcut-removed connection')
+  await hover()
+  await page.getByRole('button', { name: 'Reconnect target', exact: true }).click({ modifiers: ['Alt'] })
+  await path().waitFor({ state: 'hidden' })
   await undo()
   // A legacy link is protected on adoption, without changing its identity or bindings.
   await page.evaluate(id => {
@@ -131,5 +171,5 @@ module.exports = async function verifyWires(page, { noteId, imageId, generatorId
   assert.equal(await page.evaluate(() => window.trial.api.getSceneElements().find(e => e.id === 'ordinary-wire-test').locked), false)
   await page.evaluate(() => window.trial.api.updateScene({ appState: { selectedElementIds: {}, selectedGroupIds: {} } }))
   await page.getByRole('button', { name: 'Fit board', exact: true }).click(); await hover()
-  console.log('PASS Wires resist body movement/selection, follow ports, preserve panning, reconnect, disappear on blank drops, cancel, undo and disconnect via context menu')
+  console.log('PASS Wires resist body movement/selection, follow ports, preserve panning, reconnect, disappear on blank drops, cancel, undo and disconnect via context menu or Alt+left-click')
 }

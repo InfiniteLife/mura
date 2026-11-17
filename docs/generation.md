@@ -14,7 +14,7 @@ The board stays usable while a provider works.
    arrows are not executable connections.
 4. Select the node to edit its provider, additional prompt, workflow bindings,
    and workflow settings in the existing **Details** panel. Remove connections
-   there or right-click a wire and choose **Disconnect**. Renaming an input does
+   there, **Alt+left-click** a wire, or right-click it and choose **Disconnect**. Renaming an input does
    not break a connection.
 5. Press **Generate**. Text inputs are combined in connection order. Image inputs
    fill ComfyUI's selected image slots in that same order.
@@ -30,7 +30,9 @@ New nodes use the selected compact pill design; existing node sizes and position
 are preserved. The image strip is a normal Excalidraw group, not a new file format.
 
 Generation wires follow their connected items and cannot be moved, resized or
-box-selected independently. Hover to highlight a connection and its items. Drag
+box-selected independently. Incoming links have separate, ordered attachment
+points across the node's top edge; hover a point to grab that specific link.
+Hover a wire to highlight its connection and items. Drag
 either highlighted endpoint to a compatible item to reconnect it; drop on empty
 space to remove the connection. **Escape** cancels the drag, leaving an existing
 connection intact. Disconnect/reconnect actions support Undo. Existing saved
@@ -72,8 +74,12 @@ Mura never falls back to interrupting all work on the server.
 
 The bottom bar shows the active job, or the latest available job in the open project. Its
 circle fills with real reported progress; unknown-duration stages show activity
-instead. Finished results and failures remain visible without sounds, pop-ups,
-or moving your current view.
+instead. Finished images remain available without sounds, completion pop-ups,
+or moving your current view. A failed run ends its activity indicator and does
+not leave a permanent "Needs attention" label on the canvas. New failures use
+the temporary notification described below; full diagnostics remain in the
+node's Details and the session Log. Old failures do not re-notify on board
+switches or app restart, and the node remains ready for a deliberate retry.
 
 Click the indicator or press **Alt+J** to visit the job's images (or its node
 while running). Mura saves first and opens the originating board, even if its
@@ -297,8 +303,10 @@ save failures, missing targets, editing guards, and exact camera restoration.
 including queued external work, harmless stopped-server handling, notification
 dismissal/timeout and retained diagnostic details. These checks do not
 unload models on your real server or measure GPU memory/performance.
-`--generation-wires` checks pointer reconnection, blank drops, Escape, context
-disconnect, undo, item movement/deletion, selection exclusion, panning, ordinary
+`--generation-failure` verifies failed-run notifications expire, diagnostics
+remain available, and revisiting/reopening does not restore stale warnings.
+`--generation-wires` checks distinct incoming ports, pointer reconnection, blank
+drops, Escape, context/Alt+left-click disconnect, undo, item movement/deletion, selection exclusion, panning, ordinary
 arrows and saved-board reopening without invoking a generation provider.
 It samples wire endpoints during held-pointer drags of images, notes and
 generators, rather than only checking their positions after mouse-up.

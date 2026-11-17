@@ -12,6 +12,7 @@ const appRoot = process.env.MURA_CHECK_APP_ROOT || repo
 const liveInstallation = process.argv.includes('--live-installation')
 const quiet = process.argv.includes('--quiet-generation'), outputCount = quiet ? 4 : 1
 const live = process.argv.includes('--live-comfy') || liveInstallation ? 'comfyui' : process.argv.includes('--live-codex') ? 'codex' : null
+if (process.argv.includes('--generation-failure')) assert.equal(live, null, 'Failure checks must not use a real provider')
 const referenceArg = process.argv.indexOf('--reference')
 let png
 let app, page, server, submitted, upload, freed
@@ -54,7 +55,10 @@ async function fixture() {
     else if (req.url === '/free') { freed = { method: req.method, body: JSON.parse(body) }; res.end() }
     else if (req.url === '/object_info') send(catalog)
     else if (req.url === '/upload/image') { upload = body; send({ name: 'uploaded.png', type: 'input', subfolder: '' }) }
-    else if (req.url === '/prompt') { submitted = JSON.parse(body); started = Date.now(); send({ prompt_id: 'fixture-one' }) }
+    else if (req.url === '/prompt') {
+      if (process.argv.includes('--generation-failure')) { res.statusCode = 400; send({ error: 'Fixture generation rejected' }) }
+      else { submitted = JSON.parse(body); started = Date.now(); send({ prompt_id: 'fixture-one' }) }
+    }
     else if (req.url === '/history/fixture-one') send(Date.now() - started < 3500 ? {} : { 'fixture-one': { status: { completed: true }, outputs: { save: { images: Array.from({ length: outputCount }, (_, index) => ({ filename: `result-${index}.png`, type: 'output' })) } } } })
     else if (req.url.startsWith('/view?')) res.end(png)
     else { res.statusCode = 404; res.end() }
@@ -371,6 +375,34 @@ async function run() {
   }
   await assert.rejects(page.evaluate(() => window.desktop.setGenerationSettings({ codexPath: 'C:/Windows/System32/calc.exe', comfyUrl: 'http://127.0.0.1:8190' })), /native file chooser/)
   await page.getByRole('button', { name: 'Generate image', exact: true }).click()
+  if (process.argv.includes('--generation-failure')) {
+    const toast = page.locator('.notification-toast')
+    await toast.filter({ hasText: 'Fixture generation rejected' }).waitFor()
+    assert.equal(await page.locator('.generation-node-status').filter({ hasText: /Needs attention|failed/i }).count(), 0, 'A completed failure must not leave a permanent canvas warning')
+    assert.equal(await page.getByRole('button', { name: 'Go to generation', exact: true }).count(), 0, 'A failed job is no longer active')
+    await page.locator('.generation-details .entry-error').filter({ hasText: 'Fixture generation rejected' }).waitFor()
+    await page.mouse.move(5, 5)
+    await toast.waitFor({ state: 'hidden', timeout: 12000 })
+    await page.getByRole('button', { name: 'Notification log', exact: true }).click()
+    await page.getByRole('dialog', { name: 'Notification log', exact: true }).getByText(/Fixture generation rejected/).waitFor()
+    await page.keyboard.press('Escape')
+    await page.getByRole('tab', { name: 'Second', exact: true }).click()
+    await page.waitForFunction(() => window.trial.api.getSceneElements().length === 0)
+    await page.getByRole('tab', { name: 'Main board', exact: true }).click()
+    await page.locator('.generation-node').waitFor()
+    assert.equal(await toast.count(), 0, 'Revisiting a board must not notify an old failure again')
+    await close(); await launch(profile)
+    await page.locator('.generation-node').waitFor()
+    await select(generatorId)
+    await page.locator('.generation-details .entry-error').filter({ hasText: 'Fixture generation rejected' }).waitFor()
+    assert.equal(await page.locator('.generation-node-status').filter({ hasText: /Needs attention|failed/i }).count(), 0)
+    assert.equal(await page.locator('.notification-toast').count(), 0, 'Restart must not re-notify a historical failure')
+    await page.getByRole('button', { name: 'Generate image', exact: true }).click()
+    await page.locator('.notification-toast').filter({ hasText: 'Fixture generation rejected' }).waitFor()
+    await close()
+    console.log('PASS Failed generations use an expiring notification, retain diagnostic details, and do not leave stale node or activity warnings')
+    return
+  }
   await page.getByRole('button', { name: 'Cancel generation', exact: true }).waitFor()
   if (quiet) await page.getByRole('button', { name: 'Go to generation', exact: true }).waitFor()
   await page.screenshot({ path: join(output, `${provider}-running.png`) })

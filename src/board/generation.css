@@ -7,7 +7,6 @@
 .generation-provider { font-size: 10px; border: 1px solid #45433e; padding: 3px 7px; border-radius: 20px; color: #bcb8ae; }
 .generation-node-bottom > button { padding: 5px 7px; color: #ecd4ae; font-size: 11px; pointer-events: auto; }
 .generation-node-status { position: absolute; top: calc(100% + 12px); left: 0; width: 100%; text-align: center; font-size: 11px; color: #969a9f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.generation-node-status.generation-failure { color: #f3b4aa; }
 .generation-node progress { position: absolute; left: 24px; bottom: 2px; width: calc(100% - 48px); height: 3px; accent-color: #a6b38f; }
 .generation-input, .generation-output { position: absolute; left: calc(50% - 5px); top: -5px; width: 10px; height: 10px; background: #292a2c; border: 1px solid #cfb583; border-radius: 50%; }
 .generation-output { top: auto; bottom: -5px; }
@@ -22,6 +21,7 @@
 .generation-connection-paths .generation-connection-hit { stroke: transparent; stroke-width: calc(14px / var(--wire-zoom, 1)); }
 .generation-connection-paths .highlighted > path:not(.generation-connection-hit), .generation-connection-paths .generation-connection-preview { stroke: #e4c388; stroke-width: 2; }
 .generation-connection-paths .rewiring { opacity: 0; }
+.generation-connection-port { fill: #292a2c; stroke: #cfb583; stroke-width: 1; }
 .generation-connected-item { fill: none; stroke: #c7ac78; stroke-width: 1; stroke-dasharray: 4 4; opacity: .7; }
 .generation-endpoint { z-index: 3; box-shadow: 0 0 0 3px #171819; }
 .generation-results { position: absolute; border: 1px solid #555047; border-radius: 12px; }
@@ -61,7 +61,6 @@
 .generation-activity .progress-value { transform: rotate(-90deg); transform-origin: center; stroke-linecap: round; }
 .generation-activity .progress-check { stroke-linecap: round; stroke-linejoin: round; }
 .generation-activity.complete button { color: #b0bf9d; }
-.generation-activity.failed button { color: #f3b4aa; }
 .generation-activity .indeterminate { animation: generation-spin 1.6s linear infinite; }
 @keyframes generation-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .generation-activity .indeterminate { animation: none; } }

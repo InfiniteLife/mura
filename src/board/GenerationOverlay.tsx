@@ -17,6 +17,7 @@ export function GenerationOverlay({ api, jobs, busy, run, cancel, details, error
   const [items, setItems] = useState<{ elements: readonly ExcalidrawElement[]; nodes: readonly ExcalidrawElement[]; sources: readonly ExcalidrawElement[]; groups: ReturnType<typeof generationResultGroups<ExcalidrawElement>> }>({ elements: [], nodes: [], sources: [], groups: [] })
   const dragging = useRef<readonly ExcalidrawElement[]>([]), [connecting, setConnecting] = useState(false)
   const dragStart = useRef({ x: 0, y: 0 })
+  const connectedNodes = new Set(items.elements.filter(e => !e.isDeleted && isGenerationConnection(e) && e.type === 'arrow').map(e => e.type === 'arrow' ? e.endBinding?.elementId : undefined))
   useEffect(() => {
     let key = ''
     const sync: Parameters<ExcalidrawImperativeAPI['onChange']>[0] = (elements, state) => {
@@ -77,7 +78,7 @@ export function GenerationOverlay({ api, jobs, busy, run, cancel, details, error
         const job = jobs.find(j => j.generatorId === node.id), running = job?.status === 'running'
         return <div key={node.id} className="generation-node" data-generator-id={node.id}
           style={{ left: node.x, top: node.y, width: node.width, height: node.height, transform: `rotate(${node.angle}rad)` }}>
-          <span className="generation-input" title="Drop text or image connections here" />
+          {(!connectedNodes.has(node.id) || connecting) && <span className="generation-input" title="Drop text or image connections here" />}
           <button className="generation-title" disabled={busy} onClick={() => {
             api.updateScene({ appState: { selectedElementIds: { [node.id]: true } }, captureUpdate: CaptureUpdateAction.NEVER }); details()
           }} title="Edit generation settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9Z" /></svg><span>{node.customData!.muraGenerator.workflow?.name || 'Image generation'}</span></button>
@@ -85,7 +86,7 @@ export function GenerationOverlay({ api, jobs, busy, run, cancel, details, error
           <div className="generation-node-bottom">
             <button disabled={busy || !running && jobs.some(j => j.status === 'running')} onClick={() => running ? cancel(job) : run(node.id)}>{running ? 'Cancel' : 'Generate'}</button>
           </div>
-          <span className={`generation-node-status ${job?.error ? 'generation-failure' : ''}`} title={job?.error || job?.message}>{job?.error ? 'Needs attention' : running ? job.progress === undefined ? job.message : `${Math.round(job.progress * 100)}%` : job ? `${job.outputs.length} images / ${job.status === 'imported' ? 'Done' : job.status}` : 'Connect text or images'}</span>
+          {(!job || running || job.status === 'completed' || job.status === 'imported') && <span className="generation-node-status" title={job?.message}>{running ? job.progress === undefined ? job.message : `${Math.round(job.progress * 100)}%` : job ? `${job.outputs.length} images / ${job.status === 'imported' ? 'Done' : job.status}` : 'Connect text or images'}</span>}
           <span className="generation-output" />
           {running && <progress aria-label="Generation progress" max={1} value={job.progress} />}
         </div>
