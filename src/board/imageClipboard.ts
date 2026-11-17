@@ -1,6 +1,7 @@
 import type { ExcalidrawImageElement } from '@excalidraw/excalidraw/element/types'
 import type { BinaryFileData } from '@excalidraw/excalidraw/types'
 import type { ClipboardData } from '@excalidraw/excalidraw/clipboard'
+import { imageSelectionClipboardType } from '../shared/imageClipboard'
 
 const sceneType = 'web application/vnd.mura.image+json'
 
@@ -28,8 +29,22 @@ export async function copyImage(image: ExcalidrawImageElement, file: BinaryFileD
 }
 
 export async function readImageScene(files: File[]): Promise<Pick<ClipboardData, 'elements' | 'files'> | null> {
-  if (files.length !== 1 || files[0].type !== 'image/png') return null
   for (const item of await navigator.clipboard.read()) {
+    if (item.types.includes(imageSelectionClipboardType)) {
+      const scene = JSON.parse(await (await item.getType(imageSelectionClipboardType)).text())
+      if (scene?.type !== 'excalidraw/clipboard' || !Array.isArray(scene.elements) || scene.elements.length < 2 || scene.elements.some((image: { type?: string; fileId?: string }) => image?.type !== 'image' || !image.fileId || !scene.files?.[image.fileId]) || !Array.isArray(scene.hashes) || scene.hashes.length !== scene.elements.length || scene.hashes.some((hash: unknown) => typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash))) throw new Error('The copied Mura images are invalid. Copy them again.')
+      // Native menu Paste supplies no files; keyboard Paste supplies a file snapshot.
+      // In the latter case, do not apply newer metadata to unrelated pasted originals.
+      if (files.length) {
+        if (files.length !== scene.hashes.length) continue
+        const hashes = []
+        for (const file of files) hashes.push(Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())), byte => byte.toString(16).padStart(2, '0')).join(''))
+        const expected = [...scene.hashes].sort(); hashes.sort()
+        if (hashes.some((hash, index) => hash !== expected[index])) continue
+      }
+      return { elements: scene.elements, files: scene.files }
+    }
+    if (files.length !== 1 || files[0].type !== 'image/png') continue
     if (!item.types.includes(sceneType) || !item.types.includes('image/png')) continue
     // The event owns the paste snapshot. Ignore metadata if the OS clipboard changed meanwhile.
     const png = await item.getType('image/png')

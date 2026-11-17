@@ -147,9 +147,16 @@ design requirements. The initial implementation is documented in [workbench](wor
   arrows undo together. The Details panel explains these shortcuts.
 - Single-image Ctrl+C offers a full-resolution PNG to external apps rather than
   plain-text board JSON. Private clipboard data preserves its geometry, name and
-  generation provenance when pasted into Mura. Multi-item/connected-setup copying
+  generation provenance when pasted into Mura. Mixed-item/connected-setup copying
   retains native scene semantics. JPEG/WebP clipboard images convert to PNG at
   source resolution without replacing the stored original.
+- Selecting only multiple images and pressing Ctrl+C copies separate original
+  files, not a combined image or JSON text. The image context menu offers the same
+  operation. Mura paste retains their relative layout and properties. Destination
+  apps must support file pasting; Windows' native multi-file clipboard is verified.
+  Named temporary exports retain original PNG/JPEG/WebP bytes, reuse content-based
+  paths and remain available after Mura closes. These are disposable copies, not
+  linked project assets; no board-format change.
 
 - Previously considered Excalidraw, Konva, and Kanvaz. Kanvaz is the application, not the Konva library.
 - The user's [Kanvaz feedback](https://github.com/p4inz-code/kanvaz/issues/18) documents blur, flicker, PureRef import trouble, and the overlay idea.

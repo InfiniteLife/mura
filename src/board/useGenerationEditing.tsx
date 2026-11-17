@@ -6,7 +6,7 @@ import { cloneSetup, hasGeneration, selectedSetup, itemAtPoint } from './generat
 import { TreeMenu } from './TreeMenu'
 import { boardShortcutBlocked } from './boardShortcuts'
 
-export function useGenerationEditing(api: ExcalidrawImperativeAPI | null, container: RefObject<HTMLElement | null>, busy: boolean, editImage: (id: string) => void, visit: (result: { generatorId: string; runId: string }) => void, error: (message: string) => void) {
+export function useGenerationEditing(api: ExcalidrawImperativeAPI | null, container: RefObject<HTMLElement | null>, busy: boolean, editImage: (id: string) => void, visit: (result: { generatorId: string; runId: string }) => void, error: (message: string) => void, copyImages: () => void) {
   const [context, setContext] = useState<{ x: number; y: number; image?: ExcalidrawElement; target: HTMLElement } | null>(null)
   const nativeMenu = useRef(false)
   const selection = () => api ? selectedSetup(api.getSceneElements(), api.getAppState().selectedElementIds) : []
@@ -40,7 +40,9 @@ export function useGenerationEditing(api: ExcalidrawImperativeAPI | null, contai
     return () => { board?.removeEventListener('contextmenu', onMenu, true) }
   }, [api])
   const result = context?.image?.customData?.muraGenerationResult
+  const images = context ? selection().filter(element => element.type === 'image') : []
   return { menu: context && container.current && <TreeMenu x={context.x} y={context.y} label={context.image ? 'Image actions' : 'Connected setup'} anchor={container.current.querySelector<HTMLElement>('.excalidraw') || container.current} close={() => setContext(null)} actions={[
+    ...(images.length && images.length === selection().length ? [{ label: images.length === 1 ? 'Copy image' : 'Copy images as files', run: copyImages }] : []),
     ...(context.image ? [{ label: 'Edit with AI', run: () => editImage(context.image!.id) }] : []),
     ...(result ? [{ label: 'Go to producing generator', run: () => visit(result) }] : []),
     { label: 'Copy connected setup', run: () => void copy() }, { label: 'Duplicate connected setup', run: duplicate },

@@ -39,7 +39,7 @@ export function Board() {
   }), [gridSize, setGridSize] = useState(20)
   const [details, setDetails] = useState(() => localStorage.getItem('mura-details') === 'true'), [selected, setSelected] = useState<readonly ExcalidrawElement[]>([])
   const selectionKey = useRef(''), [zoom, setZoom] = useState(1)
-  const input = useRef<HTMLInputElement>(null), container = useRef<HTMLElement>(null), importing = useRef(false)
+  const input = useRef<HTMLInputElement>(null), container = useRef<HTMLElement>(null), importing = useRef(false), copyingImages = useRef(false)
   const workspace = useProject(() => importing.current)
   const generation = useGeneration(api, workspace, importing)
   const boardJobs = generation.jobs.filter(job => job.boardId === workspace.project?.boardId)
@@ -52,7 +52,7 @@ export function Board() {
   const navigation = useGenerationNavigation(api, workspace, generation, importing, () => applied.current.mount === workspace.mount && applied.current.revision === workspace.revision)
   const boardBusy = workspace.busy || generation.pending || navigation.busy
   const { initial, message, error, setMessage, setError } = workspace
-  const editing = useGenerationEditing(api, container, boardBusy, editImage, navigation.visitGenerator, setError)
+  const editing = useGenerationEditing(api, container, boardBusy, editImage, navigation.visitGenerator, setError, () => void run(copySelectedImages))
   useImageSizePicker(api, container, workspace.revision, () => !boardBusy && !importing.current && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision && workspace.isCurrent(workspace.revision), setMessage)
   function editImage(id: string) {
     if (!api || boardBusy) return
@@ -125,13 +125,38 @@ export function Board() {
     finally { importing.current = false }
   }
   async function copyOriginal() {
+    if (copyingImages.current) { setMessage('Still copying images. Wait for copying to finish before copying again.'); return }
     const selected = api!.getSceneElements().filter(e => api!.getAppState().selectedElementIds[e.id])
     if (selected.length !== 1 || selected[0].type !== 'image') throw new Error('Select one PNG image first.')
     const file = selected[0].fileId && api!.getFiles()[selected[0].fileId]
     if (!file || file.mimeType !== 'image/png') throw new Error('Original clipboard copying currently supports PNG only.')
-    const blob = await (await fetch(file.dataURL)).blob()
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-    setMessage('Original PNG copied at source resolution')
+    copyingImages.current = true
+    try {
+      const blob = await (await fetch(file.dataURL)).blob()
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+      setMessage('Original PNG copied at source resolution')
+    } finally { copyingImages.current = false }
+  }
+  async function copySelectedImages() {
+    if (!api || boardBusy) return
+    if (copyingImages.current) { setMessage('Still copying images. Wait for copying to finish before copying again.'); return }
+    const selected = api.getSceneElements().filter(element => api.getAppState().selectedElementIds[element.id])
+    if (!selected.length || !selected.every(element => element.type === 'image')) return
+    copyingImages.current = true
+    try {
+      const files = Object.fromEntries(selected.map(image => {
+        const file = image.fileId && api.getFiles()[image.fileId]
+        if (!file) throw new Error('A selected original image is unavailable. Reopen the board before copying.')
+        return [file.id, file]
+      }))
+      if (selected.length > 1) {
+        setMessage(`Copying ${selected.length} image files...`)
+        await window.desktop.copyImageFiles({ elements: selected, files })
+        setMessage(`Copied ${selected.length} separate original image files`)
+      } else {
+        await copyImage(selected[0], files[selected[0].fileId!]); setMessage('Image copied at original resolution')
+      }
+    } finally { copyingImages.current = false }
   }
   function renameImage(id: string, name: string) {
     if (!api || workspace.busy) return false
@@ -181,15 +206,15 @@ export function Board() {
       if (workspace.busy) return
       void run(() => addImages(Array.from(event.dataTransfer.files), { clientX: event.clientX, clientY: event.clientY }))
     }} onCopyCapture={event => {
+      if (copyingImages.current) {
+        event.preventDefault(); event.stopPropagation()
+        setMessage('Still copying images. Wait for copying to finish before copying again.'); return
+      }
       if (!api || boardBusy || boardShortcutBlocked(api, event.target)) return
       const selected = api.getSceneElements().filter(element => api.getAppState().selectedElementIds[element.id])
-      if (selected.length !== 1 || selected[0].type !== 'image') return
-      const image = selected[0], file = image.fileId && api.getFiles()[image.fileId]
+      if (!selected.length || !selected.every(element => element.type === 'image')) return
       event.preventDefault(); event.stopPropagation()
-      void run(async () => {
-        if (!file) throw new Error('The original image is unavailable. Reopen the board before copying.')
-        await copyImage(image, file); setMessage('Image copied at original resolution')
-      })
+      void run(copySelectedImages)
     }}>
       {!initial && !workspace.busy && <div className="canvas-empty"><h2>{workspace.closed ? 'No board open' : 'Your saved files are unchanged.'}</h2>
         <p>{workspace.project ? 'Choose a board from the sidebar, or create a new one. Your boards are saved.' : 'Open a project above, or start a separate unsaved board.'}</p>
@@ -200,7 +225,7 @@ export function Board() {
         onPaste={async (data, event) => {
           // Keyboard and context-menu paste share the original-preserving importer.
           const files = Array.from(event?.clipboardData?.files || [])
-          if (!files.length) return true
+          if (!files.length && (data.elements || data.text || data.mixedContent || data.spreadsheet)) return true
           if (workspace.busy || importing.current) return false
           const revision = workspace.revision
           importing.current = true
@@ -208,6 +233,7 @@ export function Board() {
             const scene = await readImageScene(files)
             if (!workspace.isCurrent(revision)) return false
             if (scene) { Object.assign(data, scene); return true }
+            if (!files.length) return true
             setMessage('Importing originals...'); await importImages(api!, files)
           } catch (error) { setError(String(error)) }
           finally { importing.current = false }

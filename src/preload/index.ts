@@ -3,6 +3,7 @@ import type { DesktopApi } from '../shared/desktop'
 
 const desktop: DesktopApi = {
   getVersion: () => ipcRenderer.invoke('mura:get-version'),
+  copyImageFiles: selection => ipcRenderer.invoke('mura:copy-image-files', selection),
   getCacheSettings: () => ipcRenderer.invoke('mura:get-cache-settings'),
   setCacheSettings: settings => ipcRenderer.invoke('mura:set-cache-settings', settings),
   getGenerationSettings: () => ipcRenderer.invoke('mura:get-generation-settings'),

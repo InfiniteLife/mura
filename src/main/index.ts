@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isAllowedNavigation } from './windowPolicy'
 import { registerProjectIpc } from './projectIpc'
+import { registerImageClipboardIpc } from './imageClipboard'
 import { muraAppId, windowsLaunch } from '../../scripts/windows-launch.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -66,7 +67,10 @@ if (!app.requestSingleInstanceLock()) {
       }
     }
     ipcMain.handle('mura:get-version', event => { assertTrusted(event); return app.getVersion() })
-    if (!legacy) registerProjectIpc(window, app.getPath('userData'), assertTrusted)
+    if (!legacy) {
+      registerProjectIpc(window, app.getPath('userData'), assertTrusted)
+      registerImageClipboardIpc(join(app.getPath('temp'), 'mura-clipboard'), assertTrusted)
+    }
     await window.loadURL(appUrl)
   }).catch(error => {
     console.error('Mura startup failed', error)
