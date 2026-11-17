@@ -5,6 +5,7 @@ import type { GenerationJob } from '../shared/generation'
 import type { useProject } from './useProject'
 import type { useGeneration } from './useGeneration'
 import { boardShortcutBlocked } from './boardShortcuts'
+import { generationActivity, generationTargets, type GenerationTargets } from './generationAvailability'
 
 interface Bookmark { root: string; boardId: string; scrollX: number; scrollY: number; zoom: AppState['zoom'] }
 interface Visit { root: string; boardId: string; job?: GenerationJob; generatorId?: string; view?: Bookmark; from?: Bookmark }
@@ -13,7 +14,29 @@ export function useGenerationNavigation(api: ExcalidrawImperativeAPI | null, wor
   const [request, setRequest] = useState<Visit | null>(null), [previous, setPrevious] = useState<Bookmark | null>(null)
   const active = useRef<Visit | null>(null), processing = useRef(false)
   const { project, revision } = workspace
-  const job = generation.jobs.find(job => job.status === 'running') || generation.jobs[0]
+  const [known, setKnown] = useState<{ root?: string; boards: Map<string, GenerationTargets> }>({ boards: new Map() })
+  // Keep only small target summaries for visited boards, never their images. Old imported
+  // history is not a new notification until its images have actually been seen this session.
+  useEffect(() => {
+    if (!api || !project) return
+    let lastElements: readonly unknown[] | undefined
+    const update = () => {
+      if (!workspace.isCurrent(revision) || !editorReady()) return
+      const elements = api.getSceneElements()
+      if (elements === lastElements) return
+      lastElements = elements
+      const targets = generationTargets(elements)
+      setKnown(previous => {
+        const sameProject = previous.root === project.root
+        if (sameProject && JSON.stringify(previous.boards.get(project.boardId)) === JSON.stringify(targets)) return previous
+        const boards = new Map(sameProject ? previous.boards : [])
+        boards.set(project.boardId, targets)
+        return { root: project.root, boards }
+      })
+    }
+    update(); return api.onChange(update)
+  }, [api, project?.root, project?.boardId, revision, workspace.closed])
+  const { job, outputCount } = generationActivity(generation.jobs, project?.project.boards.map(board => board.id) || [], known.root === project?.root ? known.boards : new Map())
   useEffect(() => { active.current = null; setRequest(null); setPrevious(null) }, [project?.root])
   function capture(): Bookmark | undefined {
     if (!api || !project || workspace.closed || !editorReady()) return
@@ -49,15 +72,15 @@ export function useGenerationNavigation(api: ExcalidrawImperativeAPI | null, wor
           setPrevious(null)
         } else if (request.generatorId) {
           const target = api.getSceneElements().find(e => e.id === request.generatorId && e.customData?.muraGenerator)
-          if (!target) throw new Error('The producing generator is no longer on its board. Use Back to return.')
+          if (!target) { workspace.setMessage('The producing generator was removed. Use Back to return.'); return }
           api.scrollToContent([target], { fitToViewport: true, viewportZoomFactor: .8, maxZoom: 1, animate: false })
         } else if (request.job) {
           const current = generation.jobs.find(job => job.id === request.job!.id) || request.job
           if (current.status === 'completed' && !await generation.importResult(current)) return
           if (active.current !== request || !workspace.isCurrent(revision)) return
-          const elements = api.getSceneElements(), results = elements.filter(e => e.customData?.muraGenerationResult?.runId === current.id)
+          const elements = api.getSceneElements(), results = elements.filter(e => e.type === 'image' && e.customData?.muraGenerationResult?.runId === current.id)
           const target = results.length ? results : elements.filter(e => e.id === current.generatorId)
-          if (!target.length) throw new Error('The generation node and its images are no longer on this board. Use Back to return.')
+          if (!target.length) { workspace.setMessage('These generation items were removed. Use Back to return.'); return }
           api.scrollToContent(target, { fitToViewport: true, viewportZoomFactor: .8, maxZoom: 1, animate: false })
         }
       } catch (error) { workspace.setError(String(error)) }
@@ -75,5 +98,5 @@ export function useGenerationNavigation(api: ExcalidrawImperativeAPI | null, wor
     window.addEventListener('keydown', shortcut, true)
     return () => window.removeEventListener('keydown', shortcut, true)
   })
-  return { job, visit, visitGenerator, back, busy: !!request, canReturn: !!previous }
+  return { job, outputCount, visit, visitGenerator, back, busy: !!request, canReturn: !!previous }
 }

@@ -36,7 +36,7 @@ export class ComfyService {
   private set(state: ComfyStatus['state'], message: string, url: string) {
     this.value = { state, message, url }; this.changed(); return this.status
   }
-  async check(settings: GenerationSettings): Promise<ComfyStatus> {
+  async check(settings: GenerationSettings, { preserveFailure = true } = {}): Promise<ComfyStatus> {
     if (this.pending) return this.status
     const { comfyUrl: url } = validateGenerationSettings(settings)
     const revision = ++this.checkRevision
@@ -47,7 +47,7 @@ export class ComfyService {
         if (settings.comfyInstallationId) requireMatchingServer(current, await this.installation(settings.comfyInstallationId), url)
         return publish('ready', 'ComfyUI is ready.')
       }
-      if (this.value.state === 'failed' && this.value.url === url) return this.status
+      if (preserveFailure && this.value.state === 'failed' && this.value.url === url) return this.status
       return publish('stopped', 'ComfyUI is stopped. Start it here or press Generate.')
     } catch (error) { return publish('failed', String(error)) }
   }

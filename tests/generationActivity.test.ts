@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement } from 'react'
 import { GenerationActivity } from '../src/board/GenerationActivity'
 import type { GenerationJob } from '../src/shared/generation'
+import { generationActivity, generationTargets } from '../src/board/generationAvailability'
+import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 
 const job: GenerationJob = { id: 'run', projectId: 'project', boardId: 'board', generatorId: 'node', provider: 'comfyui', prompt: '', sourceIds: [], createdAt: 1, status: 'running', message: 'Sampling', outputs: [] }
 const render = (value: GenerationJob) => renderToStaticMarkup(createElement(GenerationActivity, { job: value, boardName: 'Characters', busy: false, canReturn: true, visit: () => {}, back: () => {} }))
@@ -15,4 +17,17 @@ test('progress ring uses provider percentages and leaves unknown progress indete
 test('completed and failed jobs remain visible with their real state, not fake progress', () => {
   expect(render({ ...job, status: 'completed', outputs: Array.from({ length: 4 }, (_, i) => ({ id: String(i), name: '', mimeType: 'image/png', bytes: 1 })) })).toContain('4 images ready')
   expect(render({ ...job, status: 'failed', error: 'Out of memory' })).toContain('Needs attention')
+})
+
+test('imported history advertises only real remaining images, not missing or unvisited targets', () => {
+  const imported = { ...job, status: 'imported' as const, outputs: [{ id: 'output', name: '', mimeType: 'image/png', bytes: 1 }] }
+  const image = { id: 'image', type: 'image', customData: { muraGenerationResult: { runId: job.id } } } as unknown as ExcalidrawElement
+  const targets = new Map([['board', generationTargets([image, { ...image, id: 'deleted', isDeleted: true }, { ...image, id: 'not-image', type: 'rectangle' } as ExcalidrawElement])]])
+  expect(generationActivity([imported], ['board'], targets)).toEqual({ job: imported, outputCount: 1 })
+  expect(generationActivity([imported], [], targets).job).toBeUndefined()
+  expect(generationActivity([imported], ['board'], new Map()).job).toBeUndefined()
+  targets.set('board', generationTargets([]))
+  expect(generationActivity([imported], ['board'], targets).job).toBeUndefined()
+  expect(generationActivity([{ ...imported, status: 'completed' }], ['board'], targets).outputCount).toBe(1)
+  expect(generationActivity([job], ['board'], targets).job).toEqual(job)
 })

@@ -15,7 +15,7 @@ const live = process.argv.includes('--live-comfy') || liveInstallation ? 'comfyu
 const referenceArg = process.argv.indexOf('--reference')
 let png
 let app, page, server, submitted, upload, freed
-let externalWork = false
+let externalWork = false, unhealthyServer = false
 let ownedProfile
 function stopOwnedTestServer() {
   if (!liveInstallation || !ownedProfile) return
@@ -46,7 +46,10 @@ async function fixture() {
   server = createServer(async (req, res) => {
     const chunks = []; for await (const chunk of req) chunks.push(chunk)
     const body = Buffer.concat(chunks), send = value => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(value)) }
-    if (req.url === '/system_stats') send({ system: { comfyui_version: 'fixture', argv: ['fixture.py'] } })
+    if (req.url === '/system_stats') {
+      if (unhealthyServer) { res.statusCode = 500; send({ error: 'Fixture unhealthy' }) }
+      else send({ system: { comfyui_version: 'fixture', argv: ['fixture.py'] } })
+    }
     else if (req.url === '/queue') send({ queue_running: [], queue_pending: externalWork ? [['external-job']] : [] })
     else if (req.url === '/free') { freed = { method: req.method, body: JSON.parse(body) }; res.end() }
     else if (req.url === '/object_info') send(catalog)
@@ -132,12 +135,44 @@ async function run() {
     freed = undefined; externalWork = true
     await unload.click()
     await page.getByRole('alert').filter({ hasText: /running or queued work/ }).waitFor()
+    await page.screenshot({ path: join(output, 'error-notification.png'), animations: 'disabled' })
     assert.equal(freed, undefined, 'External jobs must block unloading')
     server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); server = null
     await unload.click()
-    await page.getByRole('alert').filter({ hasText: /ComfyUI is not running/ }).waitFor()
+    await page.getByRole('status').filter({ hasText: /Nothing to unload/ }).waitFor()
+    assert.equal(await page.getByRole('alert').filter({ hasText: /ComfyUI is not running/ }).count(), 0)
+    const toast = page.locator('.notification-toast')
+    await toast.getByRole('button', { name: 'Dismiss notification' }).click()
+    await toast.waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: 'Notification log', exact: true }).click()
+    const log = page.getByRole('dialog', { name: 'Notification log', exact: true })
+    await log.getByText(/running or queued work/).waitFor()
+    await page.keyboard.press('Escape')
+    await page.locator('.app-header').getByRole('button', { name: 'Open ComfyUI', exact: true }).click()
+    await toast.getByRole('button', { name: 'View notification details' }).click()
+    await log.getByText(/Error invoking remote method 'mura:open-comfy-ui'/).waitFor()
+    await page.screenshot({ path: join(output, 'notification-log.png') })
+    await log.getByRole('button', { name: 'Close', exact: true }).click()
+    await page.locator('.app-header').getByRole('button', { name: 'Open ComfyUI', exact: true }).click()
+    await toast.waitFor()
+    await page.mouse.move(5, 5)
+    await toast.waitFor({ state: 'hidden', timeout: 12000 })
+    assert.equal(await page.locator('.workspace > .error').count(), 0, 'Errors must not create a full-width banner')
+    await page.getByRole('button', { name: 'Image generation', exact: true }).click()
+    await page.getByRole('button', { name: 'Generate image', exact: true }).click()
+    await toast.filter({ hasText: 'Save this board' }).waitFor()
+    // A retained server failure must not turn a later connection refusal into an unload error.
+    const unhealthyUrl = await fixture(); unhealthyServer = true
+    await page.evaluate(url => window.desktop.setGenerationSettings({ codexPath: '', comfyUrl: url, comfyInstallationId: '', comfyAutoStart: false }), unhealthyUrl)
+    assert.equal((await page.evaluate(() => window.desktop.getComfyStatus())).state, 'failed')
+    server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); server = null
+    assert.equal(await page.evaluate(() => window.desktop.unloadComfyModels()), 'not-running')
+    await toast.getByRole('button', { name: 'Dismiss notification' }).click()
+    await page.getByRole('button', { name: 'Generate image', exact: true }).click()
+    await toast.filter({ hasText: 'Save this board' }).waitFor()
+    await app.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false }) })
     await close()
-    console.log('PASS Unload button requests cached memory release, rejects external queued work and reports a stopped server')
+    console.log('PASS Unload is harmless when stopped; real failures have dismissible, expiring notifications with retained details')
     return
   }
   if (process.argv.includes('--open-comfy')) {
@@ -433,17 +468,43 @@ async function run() {
     await page.keyboard.press('Escape')
     await help.waitFor({ state: 'detached' })
     const savedElements = await page.evaluate(() => window.trial.api.getSceneElements())
+    await page.evaluate(() => {
+      const api = window.trial.api
+      let kept = false
+      api.updateScene({ elements: api.getSceneElements().filter(e => !e.customData?.muraGenerationResult || !kept && (kept = true)), captureUpdate: 'NEVER' })
+      api.history.clear()
+    })
+    await page.getByRole('button', { name: 'Go to generation', exact: true }).filter({ hasText: '1 image ready' }).waitFor()
+    await page.evaluate(() => {
+      const api = window.trial.api
+      api.updateScene({ elements: api.getSceneElements().filter(e => !e.customData?.muraGenerationResult), captureUpdate: 'IMMEDIATELY' })
+    })
+    await page.getByRole('button', { name: 'Go to generation', exact: true }).waitFor({ state: 'hidden' })
+    assert.equal(await page.locator(`[data-generator-id="${generatorId}"]`).count(), 1, 'A surviving generator must not advertise deleted images')
+    await page.locator('.excalidraw').focus()
+    await page.keyboard.press('Control+z')
+    await page.getByRole('button', { name: 'Go to generation', exact: true }).filter({ hasText: '1 image ready' }).waitFor()
+    await page.keyboard.press('Control+Shift+z')
+    await page.getByRole('button', { name: 'Go to generation', exact: true }).waitFor({ state: 'hidden' })
     await page.evaluate(id => {
       const api = window.trial.api
       api.updateScene({ elements: api.getSceneElements().filter(e => e.id !== id && !e.customData?.muraGenerationResult) })
     }, generatorId)
     await page.waitForFunction(id => !window.trial.api.getSceneElements().some(e => e.id === id) && !document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]'), generatorId)
+    await page.getByRole('button', { name: 'Go to generation', exact: true }).waitFor({ state: 'hidden' })
     await page.locator('.excalidraw').focus()
     await page.keyboard.press('Alt+j')
-    await page.getByRole('alert').filter({ hasText: /no longer on this board/ }).waitFor()
-    await page.keyboard.press('Alt+ArrowLeft')
-    await page.waitForFunction(view => window.trial.api.getAppState().scrollX === view.scrollX, sameView)
-    await page.evaluate(elements => window.trial.api.updateScene({ elements }), savedElements)
+    assert.equal(await page.getByRole('alert').filter({ hasText: /no longer on this board/ }).count(), 0)
+    await page.getByRole('tab', { name: 'Second', exact: true }).click()
+    await page.waitForFunction(() => window.trial.api.getSceneElements().length === 0)
+    assert.equal(await page.getByRole('button', { name: 'Go to generation', exact: true }).count(), 0, 'Deleted images must stay unavailable after switching boards')
+    await page.getByRole('tab', { name: 'Main board', exact: true }).click()
+    await page.waitForFunction(() => window.trial.api.getSceneElements().length > 0)
+    await page.evaluate(elements => {
+      window.trial.api.updateScene({ elements, captureUpdate: 'NEVER' })
+      window.trial.api.history.clear()
+    }, savedElements)
+    await page.getByRole('button', { name: 'Go to generation', exact: true }).filter({ hasText: '4 images ready' }).waitFor()
     await page.getByRole('button', { name: 'Fit board', exact: true }).click()
     await select(null)
     await page.getByRole('button', { name: 'Image generation', exact: true }).click()
@@ -467,7 +528,7 @@ async function run() {
     await page.locator('.generation-results').waitFor()
     await page.keyboard.press('Control+Shift+z')
     await page.locator('.generation-results').waitFor({ state: 'hidden' })
-    console.log('PASS Quiet completion, same/cross-board jump, closed tabs, exact return, save/deleted-target failures, editing guards, all-image connections and undo')
+    console.log('PASS Quiet completion, same/cross-board jump, closed tabs, exact return, save failures, live image counts/deleted targets, editing guards, all-image connections and undo')
   }
   await writeFile(join(output, `${live ? 'live-' : 'fixture-'}${provider}-result.json`), JSON.stringify({ root, profile, project, job, hash: asset.hash }, null, 2))
   if (!live) {

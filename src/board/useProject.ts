@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ExcalidrawProps } from '@excalidraw/excalidraw/types'
 import type { BoardSnapshot, ProjectChange, ProjectDocument } from '../shared/project'
 import { snapshotStore, type Snapshot } from './snapshot'
@@ -13,7 +13,10 @@ export function useProject(isImporting: () => boolean) {
   const cache = useRef(new SceneCache())
   const [cacheSettings, setCacheSettings] = useState(defaultCacheSettings), [cacheWarning, setCacheWarning] = useState('')
   const [project, setProject] = useState<ProjectDocument | null>(null), [busy, setBusy] = useState(true)
-  const [message, setMessage] = useState('Opening workspace...'), [error, setError] = useState('')
+  const [message, setMessage] = useState('Opening workspace...')
+  const [{ message: error, id: errorVersion }, setFailure] = useState({ message: '', id: 0 })
+  const setError = useCallback((message: string) => setFailure(previous => message
+    ? { message, id: previous.id + 1 } : previous.message ? { ...previous, message: '' } : previous), [])
   const latest = useRef(empty), current = useRef<ProjectDocument | null>(null)
   const queue = useRef<SaveCoordinator<Snapshot> | null>(null), draftDirty = useRef(false)
   const keys = useRef<{ content: string; view: string } | null>(null), working = useRef(true)
@@ -223,6 +226,6 @@ export function useProject(isImporting: () => boolean) {
     window.addEventListener('keydown', shortcut, true)
     return () => window.removeEventListener('keydown', shortcut, true)
   })
-  return { initial, mount, revision, isCurrent, project, busy, closed, openBoards, closeBoards, message, error, setMessage, setError, changed, read, flush, save, saveAs, open, openOld, switchBoard, editProject, cacheSettings, cacheWarning, saveCacheSettings,
+  return { initial, mount, revision, isCurrent, project, busy, closed, openBoards, closeBoards, message, error, errorVersion, setMessage, setError, changed, read, flush, save, saveAs, open, openOld, switchBoard, editProject, cacheSettings, cacheWarning, saveCacheSettings,
     startBlank: () => adopt(null, empty, 'Choose a project folder to enable autosave') }
 }

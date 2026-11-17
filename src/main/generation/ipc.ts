@@ -49,10 +49,11 @@ export function registerGenerationIpc(window: BrowserWindow, userData: string, a
     await shell.openExternal(settings.comfyUrl)
   })
   handle('unload-comfy-models', async () => {
-    const settings = await preferences(), status = await comfy.check(settings)
-    if (status.state !== 'ready') throw new Error(status.state === 'stopped'
-      ? 'ComfyUI is not running. There are no connected models to unload.' : status.message)
+    const settings = await preferences(), status = await comfy.check(settings, { preserveFailure: false })
+    if (status.state === 'stopped') return 'not-running'
+    if (status.state !== 'ready') throw new Error(status.message)
     await unloadComfyModels(settings.comfyUrl)
+    return 'requested'
   })
   handle('list-generation-workflows', async () => {
     const entries = await library.entries()

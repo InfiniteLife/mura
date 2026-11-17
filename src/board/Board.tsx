@@ -24,6 +24,7 @@ import { lastEditingConfig } from './generationEditing'
 import { useImageSizePicker } from './useImageSizePicker'
 import { copyImage, readImageScene } from './imageClipboard'
 import { boardShortcutBlocked } from './boardShortcuts'
+import { Notifications } from './Notifications'
 import './generation.css'
 
 declare const __MURA_EXCALIDRAW_REVISION__: string
@@ -182,8 +183,6 @@ export function Board() {
         <details className="project-menu"><summary aria-label="More project options"><Icon name="more" /></summary><div><button disabled={workspace.busy} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); void workspace.openOld() }}>Open old snapshot</button><p>Read the previous development snapshot without changing it.</p></div></details>
       </div>
     </header>
-    {error && <div role="alert" className="error">{error}</div>}
-    {workspace.cacheWarning && <div role="alert" className="error">{workspace.cacheWarning}</div>}
     {settingsOpen && <CacheSettingsDialog settings={workspace.cacheSettings} warning={workspace.cacheWarning} error={error} close={() => setSettingsOpen(false)} submit={workspace.saveCacheSettings} />}
     <div className="workbench-body">
     <ProjectSidebar document={workspace.project} busy={boardBusy} open={workspace.switchBoard} edit={workspace.editProject} saveAs={workspace.saveAs} error={workspace.error} activeId={activeBoard?.id ?? null} />
@@ -256,11 +255,15 @@ export function Board() {
         run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} importResult={job => void generation.importResult(job)} /> : undefined} />}
     </div>
     <footer className="bottom-bar"><div className="save-status"><span className={`status-dot ${error ? 'failed' : ''}`} /><span role="status">{message}</span></div>
-      <GenerationActivity job={navigation.job} boardName={workspace.project?.project.boards.find(board => board.id === navigation.job?.boardId)?.name} busy={boardBusy} canReturn={navigation.canReturn} visit={navigation.visit} back={navigation.back} />
+      <Notifications error={error} errorVersion={workspace.errorVersion} warning={workspace.cacheWarning} />
+      <GenerationActivity job={navigation.job} outputCount={navigation.outputCount} boardName={workspace.project?.project.boards.find(board => board.id === navigation.job?.boardId)?.name} busy={boardBusy} canReturn={navigation.canReturn} visit={navigation.visit} back={navigation.back} />
       <button className="unload-models" disabled={unloadingModels || boardBusy || generation.jobs.some(job => job.status === 'running')}
         title="Release cached ComfyUI models from GPU memory. The next generation reloads them."
         onClick={() => { setUnloadingModels(true); void run(async () => {
-          try { await window.desktop.unloadComfyModels(); setMessage('Model unload requested. ComfyUI stays running.') }
+          try {
+            const result = await window.desktop.unloadComfyModels()
+            setMessage(result === 'not-running' ? 'Nothing to unload. ComfyUI is stopped.' : 'Model unload requested. ComfyUI stays running.')
+          }
           finally { setUnloadingModels(false) }
         }) }}>{unloadingModels ? 'Unloading...' : 'Unload models'}</button>
       {waiting && <button className="generation-pending" disabled={boardBusy} onClick={() => {

@@ -70,7 +70,7 @@ Mura never falls back to interrupting all work on the server.
 
 ### Quiet Progress And Navigation
 
-The bottom bar shows the active job, or the latest job in the open project. Its
+The bottom bar shows the active job, or the latest available job in the open project. Its
 circle fills with real reported progress; unknown-duration stages show activity
 instead. Finished results and failures remain visible without sounds, pop-ups,
 or moving your current view.
@@ -80,9 +80,20 @@ while running). Mura saves first and opens the originating board, even if its
 tab was closed. **Alt+Left**, or **Back** beside the indicator, restores the exact
 previous board position and zoom. Shortcuts leave text fields and open dialogs
 alone. The return point lasts for this session and resets on a project change;
-this is not general navigation history. Missing targets and save errors are shown
-without discarding the current board. These controls do not create a batch queue;
+this is not general navigation history. The ready count tracks images still on
+the board; deleting the last result removes the ready indicator, even if its
+generator remains. Undo restores the indicator with the images. Previously
+imported history on other boards is not advertised on restart until those boards
+have been visited; new pending outputs remain available across boards. No image
+files are reloaded just to update the indicator. These controls do not create a batch queue;
 the existing eight-output limit still applies.
+
+Action errors and warnings appear as small bottom-corner notifications, not a
+full-width banner. They disappear after eight seconds (paused while hovered or
+focused), or immediately with the close button. Click a notification for its
+full diagnostic text, or open **Log** in the bottom bar. The last 20 messages
+remain available for this app session. Dismissing a message does not mark a failed
+save successful or discard unsaved work; normal save/close protection still applies.
 
 ## Connections
 
@@ -144,7 +155,9 @@ browser-opening failures are shown in the app instead of being ignored.
 
 **Unload models** in the bottom bar asks the configured ComfyUI server to release
 cached models and execution memory. ComfyUI stays running; the next generation
-reloads what it needs. Mura refuses the request when the server reports running
+reloads what it needs. A stopped server simply reports "Nothing to unload" without
+an error; requesting an unload from an idle server with no models is harmless.
+Mura refuses the request when the server reports running
 or queued work, including jobs from another application. Success means ComfyUI
 accepted the request, not a measured amount of VRAM reclaimed. It does not touch
 other applications' GPU allocations or a Codex session.
@@ -281,7 +294,8 @@ It does not consume provider usage or download models.
 outputs, strip connections/ungrouping, jump/return across boards and closed tabs,
 save failures, missing targets, editing guards, and exact camera restoration.
 `--unload-comfy` checks the memory-release button against an isolated server,
-including queued external work and stopped-server feedback. These checks do not
+including queued external work, harmless stopped-server handling, notification
+dismissal/timeout and retained diagnostic details. These checks do not
 unload models on your real server or measure GPU memory/performance.
 `--generation-wires` checks pointer reconnection, blank drops, Escape, context
 disconnect, undo, item movement/deletion, selection exclusion, panning, ordinary

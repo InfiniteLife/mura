@@ -103,8 +103,13 @@ design requirements. The initial implementation is documented in [workbench](wor
 - Quiet bottom-bar progress/completion indicator; Alt+J visits the active/latest
   job and Alt+Left restores the previous board and exact view, including closed
   tabs in the open project. No completion pop-ups or automatic camera movement.
+  Ready counts follow remaining images, not historical output counts; deleted
+  results stop advertising readiness. Imported history is verified when a board
+  is visited rather than loading every board's images on startup.
 - Unload models requests cached ComfyUI memory release while keeping the server
   running. Queued/running server work blocks it; no other app's memory is touched.
+  A stopped server is a harmless no-op. Action errors use dismissible eight-second
+  notifications with full details in the bottom-bar session Log, not top banners.
 - Separate Codex sessions are acceptable and now verified with ChatGPT login;
   local ComfyUI API-format workflows are also verified with real text/image inputs.
 - Generation stays outside the renderer. ComfyUI sampling progress is real;

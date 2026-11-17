@@ -1,13 +1,13 @@
 import type { GenerationJob } from '../shared/generation'
 
-export function GenerationActivity({ job, boardName, busy, canReturn, visit, back }: {
-  job?: GenerationJob; boardName?: string; busy: boolean; canReturn: boolean; visit: () => void; back: () => void
+export function GenerationActivity({ job, outputCount = job?.outputs.length || 0, boardName, busy, canReturn, visit, back }: {
+  job?: GenerationJob; outputCount?: number; boardName?: string; busy: boolean; canReturn: boolean; visit: () => void; back: () => void
 }) {
   if (!job && !canReturn) return null
   const running = job?.status === 'running', done = job?.status === 'completed' || job?.status === 'imported'
   const failed = job?.status === 'failed' || job?.status === 'interrupted'
   const percent = running && job.progress !== undefined ? Math.round(job.progress * 100) : undefined
-  const label = running ? percent === undefined ? 'Working...' : `Generating ${percent}%` : done ? `${job.outputs.length} ${job.outputs.length === 1 ? 'image' : 'images'} ready` : failed ? 'Needs attention' : 'Cancelled'
+  const label = running ? percent === undefined ? 'Working...' : `Generating ${percent}%` : done ? `${outputCount} ${outputCount === 1 ? 'image' : 'images'} ready` : failed ? 'Needs attention' : 'Cancelled'
   return <div className={`generation-activity ${done ? 'complete' : failed ? 'failed' : ''}`} role="group" aria-label="Generation activity">
     {job && <button aria-label="Go to generation" title={`${boardName || 'Original board'}: ${job.error || job.message}. Alt+J to visit.`} disabled={busy} onClick={visit}>
       <svg className={running && percent === undefined ? 'indeterminate' : ''} viewBox="0 0 24 24" role={running ? 'progressbar' : 'img'} aria-label={running ? 'Generation progress' : label} aria-valuemin={running ? 0 : undefined} aria-valuemax={running ? 100 : undefined} aria-valuenow={percent}>
