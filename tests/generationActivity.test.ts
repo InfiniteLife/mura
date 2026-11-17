@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement } from 'react'
 import { GenerationActivity } from '../src/board/GenerationActivity'
 import type { GenerationJob } from '../src/shared/generation'
-import { generationActivity, generationTargets } from '../src/board/generationAvailability'
+import { generationActivity, generationTargets, visibleGenerationResult } from '../src/board/generationAvailability'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 
 const job: GenerationJob = { id: 'run', projectId: 'project', boardId: 'board', generatorId: 'node', provider: 'comfyui', prompt: '', sourceIds: [], createdAt: 1, status: 'running', message: 'Sampling', outputs: [] }
@@ -57,4 +57,17 @@ test('viewed completions leave the activity indicator but remain reachable by sh
   const back = renderToStaticMarkup(createElement(GenerationActivity, { busy: false, canReturn: true, visit: () => {}, back: () => {} }))
   expect(back).toContain('Return to previous view')
   expect(back).not.toContain('images ready')
+})
+
+test('passive viewing requires a substantial on-screen image, not an edge sliver or distant thumbnail', () => {
+  const view = { scrollX: 0, scrollY: 0, zoom: { value: 1 }, width: 1000, height: 700 }
+  expect(visibleGenerationResult([100, 100, 300, 300], view)).toEqual([100, 100, 300, 300])
+  expect(visibleGenerationResult([2000, 100, 2200, 300], view)).toBeUndefined()
+  expect(visibleGenerationResult([-180, 100, 30, 300], view)).toBeUndefined()
+  expect(visibleGenerationResult([100, 100, 300, 300], { ...view, zoom: { value: .01 } })).toBeUndefined()
+  expect(visibleGenerationResult([100, 100, 300, 300], { ...view, scrollX: -1000 })).toBeUndefined()
+  expect(visibleGenerationResult([100, 100, 300, 300], { ...view, width: 120 })).toBeUndefined()
+  expect(visibleGenerationResult([-1000, -1000, 2000, 2000], view)).toEqual([16, 64, 984, 652])
+  expect(visibleGenerationResult([100, 100, 300, 300], view, [100, 100, 150, 300])).toBeUndefined()
+  expect(visibleGenerationResult([100, 100, 300, 300], view, [400, 400, 600, 600])).toBeUndefined()
 })

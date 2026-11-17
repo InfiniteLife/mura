@@ -10,15 +10,18 @@ const { execFileSync } = require('node:child_process')
 const repo = join(__dirname, '..'), output = join(repo, 'output/playwright/generation')
 const appRoot = process.env.MURA_CHECK_APP_ROOT || repo
 const liveInstallation = process.argv.includes('--live-installation')
+const visibility = process.argv.includes('--generation-visibility')
+const visibleTestWindow = process.argv.includes('--visible-test-window')
 const quiet = process.argv.includes('--quiet-generation'), outputCount = quiet ? 4 : 1
 const notifications = process.argv.includes('--generation-notifications')
 const live = process.argv.includes('--live-comfy') || liveInstallation ? 'comfyui' : process.argv.includes('--live-codex') ? 'codex' : null
 if (process.argv.includes('--generation-failure')) assert.equal(live, null, 'Failure checks must not use a real provider')
-if (notifications) assert.equal(live, null, 'Notification checks must not use a real provider')
+if (notifications || visibility) assert.equal(live, null, 'Notification checks must not use a real provider')
 const referenceArg = process.argv.indexOf('--reference')
 let png
 let app, page, server, submitted, upload, freed
 let externalWork = false, unhealthyServer = false
+let fixtureCanFinish = false
 let ownedProfile
 function stopOwnedTestServer() {
   if (!liveInstallation || !ownedProfile) return
@@ -61,7 +64,7 @@ async function fixture() {
       if (process.argv.includes('--generation-failure')) { res.statusCode = 400; send({ error: 'Fixture generation rejected' }) }
       else { submitted = JSON.parse(body); started = Date.now(); send({ prompt_id: 'fixture-one' }) }
     }
-    else if (req.url === '/history/fixture-one') send(Date.now() - started < 3500 ? {} : { 'fixture-one': { status: { completed: true }, outputs: { save: { images: Array.from({ length: outputCount }, (_, index) => ({ filename: `result-${index}.png`, type: 'output' })) } } } })
+    else if (req.url === '/history/fixture-one') send(!fixtureCanFinish || Date.now() - started < 3500 ? {} : { 'fixture-one': { status: { completed: true }, outputs: { save: { images: Array.from({ length: outputCount }, (_, index) => ({ filename: `result-${index}.png`, type: 'output' })) } } } })
     else if (req.url.startsWith('/view?')) res.end(png)
     else { res.statusCode = 404; res.end() }
   })
@@ -70,7 +73,7 @@ async function fixture() {
 }
 async function launch(profile) {
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
-  app = await _electron.launch({ executablePath: require('electron'), args: [appRoot, `--user-data-dir=${profile}`, '--verify-board'], env })
+  app = await _electron.launch({ executablePath: require('electron'), args: [appRoot, `--user-data-dir=${profile}`, '--verify-board', ...(visibleTestWindow ? ['--verify-visible'] : [])], env })
   page = await app.firstWindow(); page.setDefaultTimeout(10000)
   page.on('pageerror', error => console.error('Renderer error:', error.message))
   await page.waitForFunction(() => window.trial)
@@ -131,6 +134,14 @@ async function run() {
   ownedProfile = profile
   await mkdir(project)
   await launch(profile)
+  if (visibility) {
+    // Viewport checks do not need ComfyUI discovery, settings writes or model execution.
+    const check = require('./verify-generation-visibility.cjs')
+    const jobId = await check.seed(app, page, project)
+    await check(app, page, { jobId, nativeFocus: visibleTestWindow })
+    await close()
+    return
+  }
   if (process.argv.includes('--unload-comfy')) {
     const url = await fixture()
     await page.evaluate(url => window.desktop.setGenerationSettings({ codexPath: '', comfyUrl: url, comfyInstallationId: '', comfyAutoStart: false }), url)
@@ -347,6 +358,8 @@ async function run() {
     await dialog.getByLabel('Local ComfyUI address', { exact: true }).fill(url)
     await dialog.getByRole('button', { name: 'Start ComfyUI', exact: true }).click()
     await waitForNative(async () => {
+      const setupError = document.querySelector('.comfy-settings .entry-error')?.textContent
+      if (setupError) throw new Error(setupError)
       const status = await window.desktop.getComfyStatus()
       if (status.state === 'failed') throw new Error(status.message)
       return status.state === 'ready'
@@ -414,6 +427,8 @@ async function run() {
   await page.screenshot({ path: join(output, `${provider}-running.png`) })
   await page.getByRole('tab', { name: 'Second', exact: true }).click()
   await page.waitForFunction(() => window.trial.api.getSceneElements().length === 0)
+  // Complete on the inactive board even when hidden-window screenshots are slow.
+  fixtureCanFinish = true
   const otherView = quiet && await setView({ scrollX: 1234, scrollY: -567, zoom: .65 })
   const jobRoot = join(profile, 'generation-jobs')
   let job, jobId
@@ -444,9 +459,6 @@ async function run() {
   const staged = await readFile(join(jobRoot, jobId, `${job.outputs[0].id}.png`))
   assert.equal(asset.hash, createHash('sha256').update(staged).digest('hex'))
   if (!live) { assert.equal(upload.includes(png), true); assert.equal(submitted.prompt.prompt.inputs.seed, 43); assert.match(submitted.prompt.prompt.inputs.text, /forest at sunset/) }
-  await page.getByRole('button', { name: 'Fit board', exact: true }).click()
-  await waitForPaintedResult(jobId)
-  await page.screenshot({ path: join(output, `${provider}-completed.png`) })
   if (notifications) {
     const ready = page.getByRole('button', { name: 'Go to generation', exact: true })
     await ready.filter({ hasText: '1 image ready' }).waitFor()
@@ -475,6 +487,9 @@ async function run() {
     await ready.waitFor({ state: 'hidden' })
     console.log('PASS Completion clears after a successful visit, not on running visits or failed saves; Back and Alt+J still work')
   }
+  await page.getByRole('button', { name: 'Fit board', exact: true }).click()
+  await waitForPaintedResult(jobId)
+  await page.screenshot({ path: join(output, `${provider}-completed.png`) })
   if (process.argv.includes('--generation-editing')) {
     assert.equal(live, null, 'Editing checks must use the fixture, never a real provider')
     await require('./verify-generation-editing.cjs')(page, { noteId, imageId, generatorId, jobId })

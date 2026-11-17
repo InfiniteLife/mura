@@ -20,6 +20,7 @@ is historical; preserve its existing code and user data during the transition.
 - Do not expose unrestricted filesystem, shell, or IPC access to renderer content.
 - Surface import, save, and load failures; never silently replace unreadable user data with an empty board.
 - Test proportionally. No large stress-test or benchmark campaign without user approval.
+- Keep automated verification windows hidden so tests do not cover the desktop or steal focus. Use `--verify-visible` / `--visible-test-window` only with explicit user approval for an on-screen check; otherwise use simulated focus in the hidden test window.
 - Do not build a plugin framework, cloud backend, image cache framework, or generation engine speculatively.
 - Discuss storage formats and migrations before implementing them.
 - Never add `Co-Authored-By` trailers to commits.

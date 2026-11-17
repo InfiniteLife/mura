@@ -9,6 +9,7 @@ import { muraAppId, windowsLaunch } from '../../scripts/windows-launch.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const legacy = process.env.MURA_LEGACY_BOARD === '1'
+const hiddenCheck = app.commandLine.hasSwitch('verify-board') && !app.commandLine.hasSwitch('verify-visible')
 app.setName('Mura')
 if (process.platform === 'win32') app.setAppUserModelId(muraAppId)
 app.setPath('userData', app.commandLine.getSwitchValue('user-data-dir') ||
@@ -19,6 +20,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   let window: BrowserWindow | null = null
   app.on('second-instance', () => {
+    if (hiddenCheck) return
     if (window?.isMinimized()) window.restore()
     window?.focus()
   })
@@ -45,13 +47,14 @@ if (!app.requestSingleInstanceLock()) {
         preload: join(here, '../preload/index.cjs'),
         contextIsolation: true, sandbox: true, nodeIntegration: false,
         webSecurity: true, spellcheck: false,
+        backgroundThrottling: !hiddenCheck,
       },
     })
     if (process.platform === 'win32' && !legacy) {
       window.setAppDetails(windowsLaunch(app.getAppPath(), process.env.SystemRoot!, app.commandLine.getSwitchValue('user-data-dir')).appDetails)
     }
     window.setMenu(null)
-    window.once('ready-to-show', () => window?.show())
+    window.once('ready-to-show', () => { if (!hiddenCheck) window?.show() })
     window.on('closed', () => { window = null })
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     window.webContents.on('will-navigate', (event, url) => {
@@ -74,7 +77,7 @@ if (!app.requestSingleInstanceLock()) {
     await window.loadURL(appUrl)
   }).catch(error => {
     console.error('Mura startup failed', error)
-    dialog.showErrorBox('Mura could not start', String(error))
+    if (!hiddenCheck) dialog.showErrorBox('Mura could not start', String(error))
     app.quit()
   })
   app.on('window-all-closed', () => app.quit())

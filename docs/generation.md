@@ -88,6 +88,13 @@ visiting a running node or a failed navigation does not mark the result as viewe
 Viewed job IDs are remembered in local UI preferences, including across restart,
 without changing board files or generation history. Dismissal does not replay
 older completion history; new jobs still notify.
+Looking at results also clears the indicator after about one second of a settled,
+focused view. All remaining images in a batch must be substantially visible at an
+inspectable size, not distant thumbnails or edge slivers. Panning/zooming restarts
+that interval; background/minimized windows, open dialogs, and results covered
+by board objects or clipped away by frames do not count.
+Passive viewing never moves the camera or creates a Back bookmark. The check uses
+cached bounds while an unread result is on the current board, not image reloads.
 **Alt+J** can revisit the latest available result after its indicator clears.
 **Alt+Left**, or **Back** beside the indicator, restores the exact
 previous board position and zoom. Shortcuts leave text fields and open dialogs
@@ -297,7 +304,7 @@ future work.
 
 ## Verification
 
-`npm run check:generation` opens isolated Electron profiles and a local HTTP
+`npm run check:generation` uses hidden windows, isolated Electron profiles and a local HTTP
 fixture. It exercises real pointer connections, settings, workflow values,
 cross-tab delivery, exact file hashes, painted output, and restart deduplication.
 It does not consume provider usage or download models.
@@ -307,6 +314,10 @@ outputs, strip connections/ungrouping, jump/return across boards and closed tabs
 save failures, missing targets, editing guards, and exact camera restoration.
 `--generation-notifications` checks click-to-dismiss, failed visits, Back and
 Alt+J, fresh-job notifications, and viewed-state persistence across restart.
+`--generation-visibility` checks sustained manual viewing, partial/covered/clipped
+batches, brief passes, other boards, and dialogs. Focus is simulated in the hidden
+window so tests cannot interrupt desktop work. `--visible-test-window` opts into
+real focus/minimize checks; only use it with explicit approval for an on-screen test.
 `--unload-comfy` checks the memory-release button against an isolated server,
 including queued external work, harmless stopped-server handling, notification
 dismissal/timeout and retained diagnostic details. These checks do not

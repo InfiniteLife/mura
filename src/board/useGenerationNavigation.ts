@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type MutableRefObject } from 'react'
-import { CaptureUpdateAction } from '@excalidraw/excalidraw'
+import { useEffect, useEffectEvent, useRef, useState, type MutableRefObject } from 'react'
+import { CaptureUpdateAction, getCommonBounds } from '@excalidraw/excalidraw'
 import type { AppState, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { GenerationJob } from '../shared/generation'
 import type { useProject } from './useProject'
 import type { useGeneration } from './useGeneration'
 import { boardShortcutBlocked } from './boardShortcuts'
-import { generationActivity, generationTargets, type GenerationTargets } from './generationAvailability'
+import { generationActivity, generationTargets, visibleGenerationResult, type GenerationTargets } from './generationAvailability'
+import { itemAtPoint } from './generationEditing'
 
 interface Bookmark { root: string; boardId: string; scrollX: number; scrollY: number; zoom: AppState['zoom'] }
 interface Visit { root: string; boardId: string; job?: GenerationJob; generatorId?: string; view?: Bookmark; from?: Bookmark }
@@ -46,6 +47,78 @@ export function useGenerationNavigation(api: ExcalidrawImperativeAPI | null, wor
     update(); return api.onChange(update)
   }, [api, project?.root, project?.boardId, revision, workspace.closed])
   const { job, outputCount, visitJob } = generationActivity(generation.jobs, project?.project.boards.map(board => board.id) || [], known.root === project?.root ? known.boards : new Map(), viewed)
+  const rememberViewed = useEffectEvent((id: string) => {
+    if (viewed.has(id)) return
+    const next = new Set(viewed).add(id)
+    setViewed(next)
+    try { localStorage.setItem(viewedPreference, JSON.stringify([...next])) }
+    catch (error) { workspace.setError(`Could not remember viewed generation notifications: ${String(error)}`) }
+  })
+  const canAutoRead = useEffectEvent(() => !!api && !workspace.closed && !workspace.busy && !generation.pending && !importing.current && !active.current &&
+    workspace.isCurrent(revision) && editorReady() && document.visibilityState === 'visible' && document.hasFocus() &&
+    api.getAppState().cursorButton !== 'down' && !api.getAppState().selectedElementsAreBeingDragged && !boardShortcutBlocked(api, null))
+  useEffect(() => {
+    if (!api || job?.status !== 'imported' || job.boardId !== project?.boardId || workspace.closed) return
+    let since: number | undefined, lastElements: readonly unknown[] | undefined
+    let bounds: ReturnType<typeof getCommonBounds>[] = [], available = false
+    let images: ReturnType<ExcalidrawImperativeAPI['getSceneElements']> = [], candidates = images
+    let frames = new Map<string, ReturnType<typeof getCommonBounds>>()
+    let dirty = true, rects: ReturnType<typeof visibleGenerationResult>[] = []
+    const reset = () => { since = undefined }
+    const check = () => {
+      if (!canAutoRead()) { reset(); return }
+      const elements = api.getSceneElements()
+      // Camera updates reuse these small result bounds; never rescan images per frame.
+      if (elements !== lastElements) {
+        lastElements = elements
+        images = elements.filter(e => e.type === 'image' && e.customData?.muraGenerationResult?.runId === job.id)
+        bounds = images.map(image => getCommonBounds([image]))
+        candidates = elements.filter(e => e.opacity > 0 && e.type !== 'frame' && e.type !== 'magicframe')
+        frames = new Map(elements.filter(e => e.type === 'frame' || e.type === 'magicframe').map(e => [e.id, [e.x, e.y, e.x + e.width, e.y + e.height]]))
+        available = images.length > 0 && images.every(image => image.type === 'image' && image.opacity > 0 && image.status === 'saved')
+        dirty = true
+      }
+      const state = api.getAppState()
+      if (dirty) {
+        dirty = false
+        rects = bounds.map((bound, index) => {
+          const image = images[index], frameId = state.frameRendering.enabled && state.frameRendering.clip && image.frameId
+          if (frameId && !frames.has(frameId)) return undefined
+          const rect = visibleGenerationResult(bound, state, frameId ? frames.get(frameId) : undefined)
+          if (!rect) return undefined
+          const point = { x: (rect[0] + rect[2]) / (2 * state.zoom.value) - state.scrollX, y: (rect[1] + rect[3]) / (2 * state.zoom.value) - state.scrollY }
+          return itemAtPoint(candidates, point)?.id === image.id ? rect : undefined
+        })
+      }
+      const visible = available && rects.every(rect => {
+        if (!rect) return false
+        // A floating Details panel or editor sidebar must not count as seeing the image.
+        return document.elementFromPoint(state.offsetLeft + (rect[0] + rect[2]) / 2, state.offsetTop + (rect[1] + rect[3]) / 2) instanceof HTMLCanvasElement
+      })
+      if (!visible) { reset(); return }
+      const now = performance.now()
+      if (since === undefined) since = now
+      else if (now - since >= 1000) rememberViewed(job.id)
+    }
+    // Keep DOM hit tests off the pan/zoom hot path; movement restarts the dwell.
+    let previousView = api.getAppState()
+    const unsubscribe = api.onChange((_elements, state) => {
+      if (api.getSceneElements() !== lastElements || state.cursorButton === 'down' || state.scrollX !== previousView.scrollX || state.scrollY !== previousView.scrollY ||
+        state.zoom.value !== previousView.zoom.value || state.width !== previousView.width || state.height !== previousView.height ||
+        state.frameRendering.enabled !== previousView.frameRendering.enabled || state.frameRendering.clip !== previousView.frameRendering.clip) { reset(); dirty = true }
+      previousView = state
+    })
+    // Poll only while this board has an unread completion, including focus/modal changes.
+    const timer = setInterval(check, 200)
+    window.addEventListener('blur', reset)
+    document.addEventListener('visibilitychange', reset)
+    check()
+    return () => {
+      clearInterval(timer); unsubscribe()
+      window.removeEventListener('blur', reset)
+      document.removeEventListener('visibilitychange', reset)
+    }
+  }, [api, job?.id, job?.status, project?.root, project?.boardId, revision, workspace.closed])
   useEffect(() => { active.current = null; setRequest(null); setPrevious(null) }, [project?.root])
   function capture(): Bookmark | undefined {
     if (!api || !project || workspace.closed || !editorReady()) return
@@ -91,12 +164,7 @@ export function useGenerationNavigation(api: ExcalidrawImperativeAPI | null, wor
           const target = results.length ? results : elements.filter(e => e.id === current.generatorId)
           if (!target.length) { workspace.setMessage('These generation items were removed. Use Back to return.'); return }
           api.scrollToContent(target, { fitToViewport: true, viewportZoomFactor: .8, maxZoom: 1, animate: false })
-          if (results.length && (current.status === 'completed' || current.status === 'imported') && !viewed.has(current.id)) {
-            const next = new Set(viewed).add(current.id)
-            setViewed(next)
-            try { localStorage.setItem(viewedPreference, JSON.stringify([...next])) }
-            catch (error) { workspace.setError(`Could not remember viewed generation notifications: ${String(error)}`) }
-          }
+          if (results.length && (current.status === 'completed' || current.status === 'imported')) rememberViewed(current.id)
         }
       } catch (error) { workspace.setError(String(error)) }
       finally { processing.current = false; if (active.current === request) { active.current = null; setRequest(null) } }

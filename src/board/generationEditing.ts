@@ -59,12 +59,13 @@ export function editingConfig(value: unknown) {
   return { ...config, prompt: '' }
 }
 export function itemAtPoint<T extends SceneElement>(elements: readonly T[], point: { x: number; y: number }) {
-  return [...elements].reverse().find(e => {
-    if (e.isDeleted || object(e.customData) && e.customData.muraLink === 'generation') return false
-    if (![e.x, e.y, e.width, e.height].every(Number.isFinite)) return false
+  for (let i = elements.length - 1; i >= 0; i--) {
+    const e = elements[i]
+    if (e.isDeleted || object(e.customData) && e.customData.muraLink === 'generation') continue
+    if (![e.x, e.y, e.width, e.height].every(Number.isFinite)) continue
     const x = point.x - Number(e.x) - Number(e.width) / 2, y = point.y - Number(e.y) - Number(e.height) / 2, angle = Number(e.angle || 0)
-    return Math.abs(x * Math.cos(angle) + y * Math.sin(angle)) <= Number(e.width) / 2 && Math.abs(y * Math.cos(angle) - x * Math.sin(angle)) <= Number(e.height) / 2
-  })
+    if (Math.abs(x * Math.cos(angle) + y * Math.sin(angle)) <= Number(e.width) / 2 && Math.abs(y * Math.cos(angle) - x * Math.sin(angle)) <= Number(e.height) / 2) return e
+  }
 }
 const preference = 'mura-last-image-edit'
 export function rememberEditingConfig(value: unknown) {
