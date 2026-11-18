@@ -2,10 +2,13 @@ export type SceneElement = Record<string, unknown> & { id: string; type: string 
 export interface ImageFile { id: string; mimeType: string; dataURL: string; created: number }
 export interface ViewState { scrollX?: number; scrollY?: number; zoom?: { value: number }; theme?: string }
 export interface BoardSnapshot {
+  annotations?: AnnotationLayer[]
   elements: readonly SceneElement[]
   files: Record<string, ImageFile>
   appState: ViewState & { viewBackgroundColor?: string }
 }
+export interface AnnotationStroke { id: string; color: string; width: number; points: [number, number][] }
+export interface AnnotationLayer { id: string; name: string; hidden: boolean; locked: boolean; strokes: AnnotationStroke[] }
 export interface ProjectManifest {
   format: 'mura-project'
   version: 1

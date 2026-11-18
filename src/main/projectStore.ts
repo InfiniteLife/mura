@@ -159,7 +159,10 @@ export class ProjectSession {
       }
       entries.push([id, { hash, mimeType: incoming.mimeType, created: incoming.created }]); files.push([id, incoming])
     }
-    const board: BoardFile = { format: 'mura-board', version: 1, id: this.board.id, elements,
+    // Scene-only updates cannot erase ink. An explicit empty list removes the last layer.
+    const annotations = input.annotations ?? this.board.annotations
+    const annotationData = annotations === undefined ? {} : { annotations }
+    const board: BoardFile = { format: 'mura-board', version: annotations === undefined ? 1 : 2, ...annotationData, id: this.board.id, elements,
       assets: Object.fromEntries(entries), viewBackgroundColor: input.appState.viewBackgroundColor ?? '#ffffff' }
     const text = stableJSON(board), view = localView(input.appState)
     if (text !== this.boardText) {
@@ -168,7 +171,7 @@ export class ProjectSession {
       await atomicWrite(path, text)
       this.boardText = text; this.board = board
     }
-    this.snapshot = { elements, files: Object.fromEntries(files), appState: { ...view, viewBackgroundColor: board.viewBackgroundColor } }
+    this.snapshot = { elements, ...annotationData, files: Object.fromEntries(files), appState: { ...view, viewBackgroundColor: board.viewBackgroundColor } }
     await directory(this.localRoot, true)
     const viewPath = join(this.localRoot, `${this.project.id}-${board.id}.json`), viewText = stableJSON(view)
     if (await optionalText(viewPath) !== viewText) await atomicWrite(viewPath, viewText)
@@ -209,7 +212,7 @@ export async function openProject(root: string, localRoot: string, boardId?: str
     const saved = await optionalText(join(localRoot, `${project.id}-${id}.json`))
     if (saved !== null) view = localView(JSON.parse(saved))
   } catch (e) { warning = `Board opened, but local view settings could not be restored: ${String(e)}` }
-  return new ProjectSession(root, localRoot, project, text, board, boardText, { elements: board.elements, files, appState: { ...view, viewBackgroundColor: board.viewBackgroundColor } }, warning)
+  return new ProjectSession(root, localRoot, project, text, board, boardText, { elements: board.elements, annotations: board.annotations, files, appState: { ...view, viewBackgroundColor: board.viewBackgroundColor } }, warning)
 }
 export async function recoverProject(root: string, localRoot: string, boardId?: string): Promise<ProjectSession> {
   root = await realpath(root)

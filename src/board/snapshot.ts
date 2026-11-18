@@ -1,6 +1,7 @@
 import type { AppState, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 
 export interface Snapshot {
+  annotations?: import('../shared/project').AnnotationLayer[]
   elements: ReturnType<ExcalidrawImperativeAPI['getSceneElements']>
   files: ReturnType<ExcalidrawImperativeAPI['getFiles']>
   appState: Partial<Pick<AppState, 'scrollX' | 'scrollY' | 'zoom' | 'theme' | 'viewBackgroundColor'>>

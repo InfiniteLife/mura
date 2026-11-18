@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Excalidraw, CaptureUpdateAction, restoreAppState, restoreElements, exportToBlob, newElementWith } from '@excalidraw/excalidraw'
+import { Excalidraw, CaptureUpdateAction, convertToExcalidrawElements, restoreAppState, restoreElements, exportToBlob, newElementWith } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI, ExcalidrawProps } from '@excalidraw/excalidraw/types'
 import { importImages } from './importImages'
 import { attachWheelZoom } from './wheelZoom'
@@ -27,6 +27,10 @@ import { copyImage, readImageScene } from './imageClipboard'
 import { boardShortcutBlocked } from './boardShortcuts'
 import { Notifications } from './Notifications'
 import './generation.css'
+import { LayersPanel } from './LayersPanel'
+import { AnnotationCanvas } from './AnnotationCanvas'
+import { useAnnotationLayers } from './useAnnotationLayers'
+import './layers.css'
 
 declare const __MURA_EXCALIDRAW_REVISION__: string
 declare global {
@@ -44,7 +48,10 @@ export function Board() {
   const [details, setDetails] = useState(() => localStorage.getItem('mura-details') === 'true'), [selected, setSelected] = useState<readonly ExcalidrawElement[]>([])
   const selectionKey = useRef(''), [zoom, setZoom] = useState(1)
   const input = useRef<HTMLInputElement>(null), container = useRef<HTMLElement>(null), importing = useRef(false), copyingImages = useRef(false)
-  const workspace = useProject(() => importing.current)
+  const drawing = useRef(false)
+  const workspace = useProject(() => importing.current || drawing.current)
+  const layers = useAnnotationLayers(api, workspace)
+  const [panel, setPanel] = useState<'Details' | 'Layers'>(() => localStorage.getItem('mura-panel') === 'Layers' ? 'Layers' : 'Details')
   const generation = useGeneration(api, workspace, importing)
   const boardJobs = generation.jobs.filter(job => job.boardId === workspace.project?.boardId)
   const waiting = generation.jobs.find(job => job.status === 'completed')
@@ -84,7 +91,10 @@ export function Board() {
     applied.current.revision = workspace.revision
     selectionKey.current = ''; setSelected([])
   }, [api, initial, workspace.mount, workspace.revision])
-  function toggleDetails(value = !details) { setDetails(value); localStorage.setItem('mura-details', String(value)) }
+  function toggleDetails(value = !details, tab: typeof panel = 'Details') {
+    setDetails(value); localStorage.setItem('mura-details', String(value))
+    if (value) { setPanel(tab); localStorage.setItem('mura-panel', tab) }
+  }
   useEffect(() => { if (selected.length === 1 && isGenerator(selected[0])) toggleDetails(true) }, [selected.length === 1 ? selected[0].id : null])
   useEffect(() => {
     if (!api || !focusGenerator) return
@@ -128,6 +138,18 @@ export function Board() {
     return api.onScrollChange(syncGrid)
   }, [api, gridMode, objectSnap])
   async function run(action: () => Promise<void>) { setError(''); try { await action() } catch (e) { setError(String(e)) } }
+  function fitBoard() {
+    if (!api) return
+    let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity
+    for (const layer of layers.layers) if (!layer.hidden) for (const stroke of layer.strokes) {
+      const r = stroke.width / 2
+      for (const [px, py] of stroke.points) { x = Math.min(x, px - r); y = Math.min(y, py - r); right = Math.max(right, px + r); bottom = Math.max(bottom, py + r) }
+    }
+    const elements = Number.isFinite(x) ? [...api.getSceneElements(), ...convertToExcalidrawElements([
+      { type: 'rectangle', x, y, width: right - x, height: bottom - y },
+    ])] : undefined
+    api.scrollToContent(elements, { fitToViewport: true, viewportZoomFactor: 0.75 })
+  }
   async function addImages(files: File[], point?: { clientX: number; clientY: number }) {
     if (importing.current) throw new Error('Wait for the current image import to finish.')
     importing.current = true; setMessage('Importing originals...')
@@ -199,10 +221,10 @@ export function Board() {
     <BoardTabs key={workspace.project?.root ?? 'draft'} document={workspace.project} ids={workspace.openBoards} activeId={activeBoard?.id ?? null} draft={!workspace.project && !!initial}
       busy={boardBusy} error={error} open={workspace.switchBoard} close={workspace.closeBoards} edit={workspace.editProject} />
     {initial && <div className="board-toolbar"><div className="board-title"><span className="eyebrow">REFERENCE BOARD</span><h2>{activeBoard?.name || 'Untitled board'}</h2></div>
-      <div className="board-tools"><button disabled={!api || workspace.busy} onClick={() => void run(async () => addNote(api!))}><Icon name="note" size={17} />Add note</button>
+      <div className="board-tools">{layers.penAssigned && <button className="drawing-destination" title="Show drawing destination" onClick={() => toggleDetails(true, 'Layers')}><Icon name="edit" size={15} />Pen: {layers.active?.name ?? 'Choose layer'}</button>}<button disabled={!api || workspace.busy} onClick={() => void run(async () => addNote(api!))}><Icon name="note" size={17} />Add note</button>
       <button disabled={!api || boardBusy} onClick={() => void run(async () => { setFocusGenerator(addGenerator(api!)); toggleDetails(true) })}>Image generation</button>
       <button className="import-button" disabled={!api || workspace.busy} onClick={() => input.current!.click()}><Icon name="image" size={17} />Import originals</button>
-      <button className="icon-button" aria-label="Fit board" title="Fit board" disabled={!api || workspace.busy} onClick={() => api?.scrollToContent(undefined, { fitToViewport: true, viewportZoomFactor: 0.75 })}><Icon name="fit" /></button></div>
+      <button className="icon-button" aria-label="Fit board" title="Fit board" disabled={!api || workspace.busy} onClick={fitBoard}><Icon name="fit" /></button></div>
     </div>}
     <input ref={input} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" onChange={event => {
       const files = Array.from(event.target.files || []); event.target.value = ''; void run(() => addImages(files))
@@ -216,7 +238,7 @@ export function Board() {
       event.preventDefault(); event.stopPropagation()
       if (!event.repeat) { toggleDetails(true); setNameFocus(images[0].id) }
     }}>
-    <main className={`board-canvas ${selected.length === 1 && isGenerator(selected[0]) ? 'generation-selected' : ''}`} ref={container} onKeyDownCapture={event => {
+    <main className={`board-canvas ${layers.penAssigned ? 'annotating' : ''} ${selected.length === 1 && isGenerator(selected[0]) ? 'generation-selected' : ''}`} ref={container} onKeyDownCapture={event => {
       const grid = (event.ctrlKey || event.metaKey) && event.code === 'Quote'
       const objects = event.altKey && event.code === 'KeyS' && !event.ctrlKey && !event.metaKey
       if (!grid && !objects) return
@@ -246,10 +268,10 @@ export function Board() {
       {!initial && !workspace.busy && <div className="canvas-empty"><h2>{workspace.closed ? 'No board open' : 'Your saved files are unchanged.'}</h2>
         <p>{workspace.project ? 'Choose a board from the sidebar, or create a new one. Your boards are saved.' : 'Open a project above, or start a separate unsaved board.'}</p>
         {!workspace.project && <button onClick={workspace.startBlank}>Start a blank unsaved board</button>}</div>}
-      {initial && count === 0 && <div className="canvas-welcome"><span className="eyebrow">SPACE TO EXPLORE</span><h2>Every game starts<br />with an idea.</h2><p>Drop your references here, or add a note.<br />Arrange freely. Keep the originals.</p></div>}
+      {initial && count === 0 && !layers.active && !layers.layers.some(l => !l.hidden && l.strokes.length) && <div className="canvas-welcome"><span className="eyebrow">SPACE TO EXPLORE</span><h2>Every game starts<br />with an idea.</h2><p>Drop your references here, or add a note.<br />Arrange freely. Keep the originals.</p></div>}
       {initial && <Excalidraw key={workspace.mount} excalidrawAPI={value => { applied.current = { mount: workspace.mount, revision: workspace.revision }; setApi(value) }} initialData={{ ...initial, appState: initialState }} UIOptions={options} autoFocus theme="dark"
         gridModeEnabled={gridMode !== 'off'} objectsSnapModeEnabled={objectSnap}
-        viewModeEnabled={workspace.busy || navigation.busy}
+        viewModeEnabled={boardBusy}
         onPaste={async (data, event) => {
           // Keyboard and context-menu paste share the original-preserving importer.
           const files = Array.from(event?.clipboardData?.files || [])
@@ -277,8 +299,15 @@ export function Board() {
         }} validateEmbeddable={() => false} />}
       {initial && api && <GenerationOverlay key={`generation-${workspace.revision}`} api={api} jobs={boardJobs} busy={boardBusy} run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} details={() => toggleDetails(true)} error={setError} visitGenerator={navigation.visitGenerator} />}
       {editing.menu}
+      {layers.penAssigned && <div className="ink-history">
+        <button aria-label="Undo annotation" title="Undo annotation (Ctrl+Z)" disabled={boardBusy || !layers.canUndo} onClick={() => layers.undo()}><Icon name="undo" size={16} /></button>
+        <button aria-label="Redo annotation" title="Redo annotation (Ctrl+Shift+Z)" disabled={boardBusy || !layers.canRedo} onClick={() => layers.undo(true)}><Icon name="redo" size={16} /></button>
+      </div>}
+      {initial && api && container.current && (layers.penAssigned || workspace.annotations) && <AnnotationCanvas key={`annotations-${workspace.revision}`} api={api} host={container.current} model={layers} busy={boardBusy} drawing={drawing} />}
     </main>
     {details && <ItemDetails key={workspace.revision} elements={selected} files={api?.getFiles() || {}} close={() => toggleDetails(false)} copy={() => void run(copyOriginal)} rename={renameImage} busy={boardBusy} editImage={editImage} visitGenerator={navigation.visitGenerator}
+      tabs={<div role="tablist" aria-label="Inspector" className="inspector-tabs">{(['Details', 'Layers'] as const).map(tab => <button key={tab} role="tab" aria-selected={tab === panel} onClick={() => toggleDetails(true, tab)}>{tab}</button>)}</div>}
+      layerPanel={panel === 'Layers' && (initial ? <LayersPanel model={layers} busy={boardBusy || !api} /> : <p className="details-body">Open a board to see its layers.</p>)}
       renameTarget={nameFocus} renameOpened={() => setNameFocus(null)}
       content={api && selected.length === 1 && isGenerator(selected[0]) ? <GenerationPanel key={selected[0].id} api={api} item={selected[0]} job={boardJobs.find(job => job.generatorId === selected[0].id)} busy={boardBusy}
         focusPrompt={promptFocus === selected[0].id} promptFocused={() => setPromptFocus(null)}
@@ -305,7 +334,7 @@ export function Board() {
         <label><select aria-label="Grid mode" value={gridMode} onChange={event => setGridMode(event.target.value)}><option value="off">Off</option><option value="fixed">Fixed dots</option><option value="adaptive">Adaptive dots</option></select></label>
         <span className="grid-step" data-testid="grid-size">{gridSize} units</span>
         <button className="snap-toggle" aria-label="Object snap" aria-pressed={objectSnap} title="Align edges and centers with other images/items while dragging, with alignment guides (Alt+S)." onClick={() => setObjectSnap(value => !value)}>Object snap <span>{objectSnap ? 'On' : 'Off'}</span></button>
-        <span className="zoom-value">{Math.round(zoom * 100)}%</span><button className={`details-toggle ${details ? 'active' : ''}`} aria-pressed={details} onClick={() => toggleDetails()}><Icon name="details" size={16} />Details</button></div>
+        <span className="zoom-value">{Math.round(zoom * 100)}%</span>{(['Details', 'Layers'] as const).map(tab => <button key={tab} className={'details-toggle' + (details && panel === tab ? ' active' : '')} aria-pressed={details && panel === tab} onClick={() => toggleDetails(!details || panel !== tab, tab)}><Icon name={tab === 'Details' ? 'details' : 'layers'} size={16} />{tab}</button>)}</div>
     </footer>
     </section>
     </div>

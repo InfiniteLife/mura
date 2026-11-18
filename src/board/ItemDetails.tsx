@@ -3,7 +3,8 @@ import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { BinaryFiles } from '@excalidraw/excalidraw/types'
 import { Icon } from './Icon'
 
-export function ItemDetails({ elements, files, close, copy, rename, busy, content, editImage, visitGenerator, renameTarget, renameOpened }: {
+export function ItemDetails({ elements, files, close, copy, rename, busy, content, editImage, visitGenerator, renameTarget, renameOpened, tabs, layerPanel }: {
+  tabs?: ReactNode; layerPanel?: ReactNode
   elements: readonly ExcalidrawElement[]; files: BinaryFiles; close: () => void; copy: () => void
   rename: (id: string, name: string, restoreFocus?: boolean) => boolean; busy: boolean
   content?: ReactNode
@@ -12,9 +13,9 @@ export function ItemDetails({ elements, files, close, copy, rename, busy, conten
 }) {
   const item = elements.length === 1 ? elements[0] : null, file = item?.type === 'image' && item.fileId ? files[item.fileId] : undefined
   const format = (n: number) => Number.isInteger(n) ? String(n) : n.toFixed(1)
-  return <aside className="item-details" aria-label="Item details">
-    <div className="details-heading"><span>Item details</span><button className="icon-button" aria-label="Close details" onClick={close}><Icon name="close" size={16} /></button></div>
-    {content || (!item ? <div className="details-empty"><Icon name="details" size={32} /><h2>{elements.length ? `${elements.length} items selected` : 'A closer look'}</h2><p>{elements.length ? 'Select one item to inspect its properties.' : 'Select an image or a note to see its details here.'}</p></div> : <div className="details-body">
+  return <aside className="item-details" aria-label={layerPanel ? 'Board layers' : 'Item details'}>
+    <div className="details-heading">{tabs || <span>Item details</span>}<button className="icon-button" aria-label={layerPanel ? 'Close layers' : 'Close details'} onClick={close}><Icon name="close" size={16} /></button></div>
+    {layerPanel || content || (!item ? <div className="details-empty"><Icon name="details" size={32} /><h2>{elements.length ? `${elements.length} items selected` : 'A closer look'}</h2><p>{elements.length ? 'Select one item to inspect its properties.' : 'Select an image or a note to see its details here.'}</p></div> : <div className="details-body">
       <span className="eyebrow">{item.customData?.muraNote ? 'NOTE CARD' : item.type.toUpperCase()}</span>
       {file && <div className="asset-preview"><img src={file.dataURL} alt={item.customData?.name || 'Selected reference'} /></div>}
       {item.type === 'image' ? <ImageName key={item.id} name={item.customData?.name || 'Untitled image'} busy={busy} rename={(name, restoreFocus) => rename(item.id, name, restoreFocus)} requested={renameTarget === item.id} opened={renameOpened} />

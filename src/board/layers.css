@@ -1,0 +1,30 @@
+.annotation-canvas { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; z-index: var(--zIndex-canvas, 1); filter: invert(.93) hue-rotate(180deg); }
+.inspector-tabs { display: flex; gap: 4px; }
+.inspector-tabs button { padding: 5px 9px; border-radius: 0; color: var(--muted); }
+.inspector-tabs [aria-selected=true] { color: var(--accent); box-shadow: inset 0 -2px var(--accent); }
+.layers-body { min-width: 0; margin: 0; padding: 16px 10px; border: 0; }
+.layers-title, .layer-line, .layer-label, .layer-history, .layer-prompt > div { display: flex; align-items: center; }
+.layers-title { justify-content: space-between; padding: 0 5px 12px; }
+.layers-title h2 { font-size: 15px; margin: 0; }
+.layer-row, .layer-base { margin-bottom: 6px; background: #27292c; border: 1px solid var(--border); border-radius: 6px; }
+.layer-row.current, .layer-base.current { border-color: #a48c67; background: #332f29; }
+.layer-line { gap: 0; padding: 4px; }
+.layer-line button { padding: 4px; }
+.layer-label { gap: 7px; min-width: 0; text-align: left; flex: 1; }
+.layer-label span { min-width: 0; }
+.layer-label strong, .layer-label small { display: block; }
+.layer-label strong { font-weight: 550; font-size: 12px; overflow-wrap: anywhere; }
+.layer-label small { font-size: 10px; color: #aaa59f; margin-top: 3px; }
+.layer-base { width: 100%; padding: 10px; }
+.layers-body .details-tip { margin: 18px 4px; }
+.layer-actions, .layer-prompt { border-top: 1px solid var(--border); padding: 6px; }
+.layer-actions { display: grid; }
+.layer-actions button { text-align: left; font-size: 12px; }
+.layer-prompt input { width: 100%; box-sizing: border-box; background: #1d1e21; border: 1px solid var(--border); color: inherit; padding: 6px; }
+.layer-prompt > div { justify-content: flex-end; gap: 4px; margin-top: 6px; }
+.layer-prompt p { font-size: 12px; overflow-wrap: anywhere; }
+.layer-history button { font-size: 11px; }
+.annotating .excalidraw .undo-redo-buttons, .annotating .excalidraw [data-testid=button-undo], .annotating .excalidraw [data-testid=button-redo] { display: none; }
+.ink-history { position: absolute; z-index: 3; left: 146px; bottom: 12px; display: flex; background: #26272b; border-radius: 6px; }
+.ink-history button { display: grid; place-content: center; width: 30px; height: 32px; }
+.drawing-destination { max-width: 155px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent); }

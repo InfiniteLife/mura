@@ -72,16 +72,17 @@ design requirements. The initial implementation is documented in [workbench](wor
   grid lines. Grid appearance and the existing zoom-dependent snapping requirement
   are separate concerns; the exact controls remain a design detail.
 
+- **Layers:** open the bottom-right Layers button or switch tabs beside Details.
+  Click Annotations to draw over the board; the pen and eraser target that layer.
+  Add layers with +, rename/clear/remove through the row menu, and toggle visibility
+  or locking on each row. Clear and Remove require confirmation. Undo layer edit
+  restores those changes during the current board visit. Select Board content to
+  return to native board drawing. Reference images, shapes and notes stay on the
+  base board; this is not a general-purpose object stacking panel.
+  [Approved Layers concept](designs/layers-concept-2026-11-17.png).
+
 ## Future Possibilities
 
-- Board layers for doodles/annotations that can be hidden or removed together
-  without affecting reference images. Requested 2026-11-17; not implemented.
-  **Approved UI 2026-11-17:** [Layers tab concept](designs/layers-concept-2026-11-17.png):
-  Layers shares the right panel with Details; active Annotations layer, separate
-  Board content, per-layer visibility/lock, actions for rename/hide/lock/clear,
-  and a visible drawing destination. This is visual approval, not a storage-format
-  decision. General layer ordering, selection and saved-state behavior need a
-  separate implementation design.
 - Preview 3D meshes and characters, animations, and video.
 - Tabs for small playable prototypes or mini-games, then move successful ideas into Unreal.
 - Tabs for other development tools. Embedding arbitrary native applications is not promised.

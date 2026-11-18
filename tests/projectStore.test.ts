@@ -46,6 +46,20 @@ test('project roundtrip preserves originals and separates Git content from camer
   expect((await openProject(root, local)).document().snapshot.appState.scrollX).toBe(90)
 })
 
+test('annotation layers survive save and reopen independently of board originals', async () => {
+  const { root, local } = await fixture()
+  const annotations: import('../src/shared/project').AnnotationLayer[] = [{ id: 'ink', name: 'Corrections', hidden: true, locked: true, strokes: [
+    { id: 'line', points: [[10, 20], [14, 26]], color: '#deba81', width: 2 },
+  ] }]
+  const input = { ...snapshot(), annotations }
+  const session = await createProject(root, local, input)
+  expect((await openProject(root, local)).document().snapshot).toEqual(input)
+  await session.save(snapshot())
+  expect((await openProject(root, local)).document().snapshot).toEqual(input)
+  await expect(session.save({ ...input, annotations: [annotations[0], annotations[0]] })).rejects.toThrow(/annotation/i)
+  expect((await openProject(root, local)).document().snapshot).toEqual(input)
+})
+
 test('warm opens omit only exact known assets and still validate external changes', async () => {
   const { root, local } = await fixture(), input = snapshot()
   const created = await createProject(root, local, input), cache = new AssetCache()

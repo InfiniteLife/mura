@@ -1,4 +1,11 @@
 const paths = {
+  layers: 'm3 8 9-5 9 5-9 5z M3 12l9 5 9-5 M3 16l9 5 9-5',
+  undo: 'm8 5-5 5 5 5 M4 10h10a6 6 0 0 1 0 12',
+  redo: 'm16 5 5 5-5 5 M20 10H10a6 6 0 0 0 0 12',
+  eye: 'M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  eyeOff: 'M3 3l18 18 M9 6c6-2 11 3 13 6l-3 4 M5 8l-3 4c2 3 7 8 14 5',
+  lock: 'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3',
+  unlock: 'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0',
   board: 'M4 4h16v16H4z M4 9h16 M9 9v11',
   folder: 'M3 7V5h6l2 2h10v13H3z',
   plus: 'M12 5v14 M5 12h14',

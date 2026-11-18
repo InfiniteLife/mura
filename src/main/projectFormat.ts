@@ -2,7 +2,8 @@ import type { BoardSnapshot, ProjectManifest, SceneElement, ViewState } from '..
 
 export interface AssetReference { hash: string; mimeType: string; created: number }
 export interface BoardFile {
-  format: 'mura-board'; version: 1; id: string
+  format: 'mura-board'; version: 1 | 2; id: string
+  annotations?: BoardSnapshot['annotations']
   elements: readonly SceneElement[]
   assets: Record<string, AssetReference>
   viewBackgroundColor: string
@@ -84,11 +85,32 @@ export function validateElements(value: unknown): asserts value is SceneElement[
 export function validateSnapshot(value: unknown): asserts value is BoardSnapshot {
   requireValue(record(value) && record(value.files) && record(value.appState), 'Invalid board snapshot')
   validateElements(value.elements)
+  if (value.annotations !== undefined) validateAnnotations(value.annotations)
   requireValue(value.appState.viewBackgroundColor === undefined || typeof value.appState.viewBackgroundColor === 'string', 'Invalid board background')
   localView(value.appState)
 }
+function validateAnnotations(value: unknown) {
+  requireValue(Array.isArray(value), 'Invalid annotation layers')
+  const ids = new Set<string>()
+  function identity(id: unknown) {
+    requireValue(typeof id === 'string' && id.length > 0 && id.length <= 256 && !ids.has(id), 'Invalid or duplicate annotation identity')
+    ids.add(id)
+  }
+  for (const layer of value) {
+    requireValue(record(layer) && typeof layer.name === 'string' && layer.name.trim() && layer.name.length <= 100 &&
+      typeof layer.hidden === 'boolean' && typeof layer.locked === 'boolean' && Array.isArray(layer.strokes), 'Invalid annotation layer')
+    identity(layer.id)
+    for (const stroke of layer.strokes) {
+      requireValue(record(stroke) && typeof stroke.color === 'string' && /^#[0-9a-f]{6}$/i.test(stroke.color) &&
+        Number.isFinite(stroke.width) && stroke.width > 0 && stroke.width <= 100 &&
+        Array.isArray(stroke.points) && stroke.points.length > 0 && stroke.points.every(point), 'Invalid annotation stroke')
+      identity(stroke.id)
+    }
+  }
+}
 export function validateBoard(value: unknown, id: string): asserts value is BoardFile {
-  requireValue(record(value) && value.format === 'mura-board' && value.version === 1 && value.id === id, 'Invalid board format, version or identity')
+  requireValue(record(value) && value.format === 'mura-board' && (value.version === 1 || value.version === 2) && value.id === id, 'Invalid board format, version or identity')
+  if (value.version === 2 || value.annotations !== undefined) validateAnnotations(value.annotations)
   validateElements(value.elements)
   requireValue(record(value.assets) && typeof value.viewBackgroundColor === 'string', 'Invalid board asset references')
   for (const asset of Object.values(value.assets)) {

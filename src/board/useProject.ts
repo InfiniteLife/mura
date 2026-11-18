@@ -18,6 +18,7 @@ export function useProject(isImporting: () => boolean) {
   const setError = useCallback((message: string) => setFailure(previous => message
     ? { message, id: previous.id + 1 } : previous.message ? { ...previous, message: '' } : previous), [])
   const latest = useRef(empty), current = useRef<ProjectDocument | null>(null)
+  const [annotations, setAnnotations] = useState<Snapshot['annotations']>()
   const queue = useRef<SaveCoordinator<Snapshot> | null>(null), draftDirty = useRef(false)
   const keys = useRef<{ content: string; view: string } | null>(null), working = useRef(true)
   const knownFiles = useRef<Snapshot['files']>({})
@@ -45,7 +46,7 @@ export function useProject(isImporting: () => boolean) {
   function read(): Snapshot {
     const value = latest.current
     const ids = new Set(value.elements.filter(e => e.type === 'image').map(e => e.fileId))
-    return { elements: structuredClone(value.elements), appState: structuredClone(value.appState),
+    return { elements: structuredClone(value.elements), annotations: value.annotations, appState: structuredClone(value.appState),
       files: Object.fromEntries(Object.entries(value.files).filter(([id]) => ids.has(id as never))) }
   }
   function adopt(document: ProjectDocument | null, snapshot: Snapshot, status: string, restoreTabs = false, allowReuse = false) {
@@ -60,6 +61,7 @@ export function useProject(isImporting: () => boolean) {
     visible.current = !document || ids.length > 0
     queue.current?.dispose(); current.current = document; knownFiles.current = snapshot.files
     latest.current = snapshot; keys.current = null; draftDirty.current = false
+    setAnnotations(snapshot.annotations)
     queue.current = document ? new SaveCoordinator(read, async value => {
       const files = Object.fromEntries(Object.entries(value.files).filter(([id, file]) => knownFiles.current[id]?.dataURL !== file.dataURL))
       await window.desktop.saveProject(document.token, { ...value, files } as unknown as BoardSnapshot)
@@ -92,10 +94,17 @@ export function useProject(isImporting: () => boolean) {
     return () => { alive = false; unsubscribe(); queue.current?.dispose() }
   }, [])
   const isCurrent = (revision: number) => visible.current && revision === activeRevision.current
+  function changeAnnotations(revision: number, layers: NonNullable<Snapshot['annotations']>) {
+    if (!isCurrent(revision) || working.current) return false
+    latest.current = { ...latest.current, annotations: layers }; setAnnotations(layers)
+    if (queue.current) queue.current.changed()
+    else { draftDirty.current = true; setMessage('Unsaved annotations; choose Save project as...') }
+    return true
+  }
   function changed(revision: number, ...[elements, state, files]: Parameters<NonNullable<ExcalidrawProps['onChange']>>) {
     if (!isCurrent(revision)) return
     const live = elements.filter(e => !e.isDeleted)
-    latest.current = { elements: live, files, appState: { scrollX: state.scrollX, scrollY: state.scrollY, zoom: state.zoom,
+    latest.current = { elements: live, files, annotations: latest.current.annotations, appState: { scrollX: state.scrollX, scrollY: state.scrollY, zoom: state.zoom,
       theme: state.theme, viewBackgroundColor: state.viewBackgroundColor } }
     // Revision keys avoid serializing original image strings on pointer movement.
     const content = JSON.stringify([live.map(e => [e.id, e.version, e.versionNonce]), state.viewBackgroundColor])
@@ -135,7 +144,7 @@ export function useProject(isImporting: () => boolean) {
   }
   async function flush(revision: number, snapshot?: Snapshot) {
     if (!isCurrent(revision) || !current.current || !queue.current) throw new Error('Open and save the originating board before generating.')
-    if (snapshot) latest.current = snapshot
+    if (snapshot) latest.current = { ...snapshot, annotations: latest.current.annotations }
     queue.current.changed(); await queue.current.flush()
     if (!isCurrent(revision)) throw new Error('The active board changed while saving.')
   }
@@ -227,5 +236,5 @@ export function useProject(isImporting: () => boolean) {
     return () => window.removeEventListener('keydown', shortcut, true)
   })
   return { initial, mount, revision, isCurrent, project, busy, closed, openBoards, closeBoards, message, error, errorVersion, setMessage, setError, changed, read, flush, save, saveAs, open, openOld, switchBoard, editProject, cacheSettings, cacheWarning, saveCacheSettings,
-    startBlank: () => adopt(null, empty, 'Choose a project folder to enable autosave') }
+    annotations, changeAnnotations, startBlank: () => adopt(null, empty, 'Choose a project folder to enable autosave') }
 }
