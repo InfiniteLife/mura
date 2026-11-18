@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'rea
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { BinaryFiles } from '@excalidraw/excalidraw/types'
 import { Icon } from './Icon'
+import { hasImageStack } from '../shared/imageStack'
 
 export function ItemDetails({ elements, files, close, copy, rename, busy, content, editImage, visitGenerator, renameTarget, renameOpened, tabs, layerPanel }: {
   tabs?: ReactNode; layerPanel?: ReactNode
@@ -12,26 +13,27 @@ export function ItemDetails({ elements, files, close, copy, rename, busy, conten
   editImage: (id: string) => void; visitGenerator: (result: { generatorId: string; runId: string }) => void
 }) {
   const item = elements.length === 1 ? elements[0] : null, file = item?.type === 'image' && item.fileId ? files[item.fileId] : undefined
+  const emptyStack = item?.type === 'rectangle' && hasImageStack(item)
   const format = (n: number) => Number.isInteger(n) ? String(n) : n.toFixed(1)
   return <aside className="item-details" aria-label={layerPanel ? 'Board layers' : 'Item details'}>
     <div className="details-heading">{tabs || <span>Item details</span>}<button className="icon-button" aria-label={layerPanel ? 'Close layers' : 'Close details'} onClick={close}><Icon name="close" size={16} /></button></div>
     {layerPanel || content || (!item ? <div className="details-empty"><Icon name="details" size={32} /><h2>{elements.length ? `${elements.length} items selected` : 'A closer look'}</h2><p>{elements.length ? 'Select one item to inspect its properties.' : 'Select an image or a note to see its details here.'}</p></div> : <div className="details-body">
-      <span className="eyebrow">{item.customData?.muraNote ? 'NOTE CARD' : item.type.toUpperCase()}</span>
+      <span className="eyebrow">{hasImageStack(item) ? 'IMAGE STACK' : item.customData?.muraNote ? 'NOTE CARD' : item.type.toUpperCase()}</span>
       {file && <div className="asset-preview"><img src={file.dataURL} alt={item.customData?.name || 'Selected reference'} /></div>}
       {item.type === 'image' ? <ImageName key={item.id} name={item.customData?.name || 'Untitled image'} busy={busy} rename={(name, restoreFocus) => rename(item.id, name, restoreFocus)} requested={renameTarget === item.id} opened={renameOpened} />
-        : <h2>{item.customData?.name || (item.customData?.muraNote ? 'Note' : item.type === 'text' ? 'Text' : 'Selected item')}</h2>}
+        : <h2>{emptyStack ? 'Empty stack' : item.customData?.name || (item.customData?.muraNote ? 'Note' : item.type === 'text' ? 'Text' : 'Selected item')}</h2>}
       {item.type === 'text' && <p className="note-excerpt">{item.text}</p>}
       <dl>
         {file && <><dt>Original size</dt><dd>{item.customData?.sourceWidth && item.customData?.sourceHeight ? `${item.customData.sourceWidth} × ${item.customData.sourceHeight} px` : 'Not recorded'}</dd>
           <dt>Format</dt><dd>{file.mimeType.replace('image/', '').toUpperCase()}</dd><dt>Source quality</dt><dd className="quality">Original bytes retained</dd></>}
         <dt>Displayed size</dt><dd>{format(item.width)} × {format(item.height)} units</dd>
         <dt>Position</dt><dd>{format(item.x)}, {format(item.y)}</dd><dt>Rotation</dt><dd>{format(item.angle * 180 / Math.PI)}°</dd>
-        <dt>Opacity</dt><dd>{item.opacity}%</dd>
+        {!emptyStack && <><dt>Opacity</dt><dd>{item.opacity}%</dd></>}
       </dl>
       {file?.mimeType === 'image/png' && <button className="details-copy" onClick={copy}>Copy original PNG</button>}
       {file && <button className="details-copy" disabled={busy} onClick={() => editImage(item.id)}>Edit with AI</button>}
       {item.customData?.muraGenerationResult && <button className="details-copy" disabled={busy} title="Visit the generator. Alt+Left returns to this view." onClick={() => visitGenerator(item.customData!.muraGenerationResult)}>Go to producing generator</button>}
-      <div className="details-tip">{file ? 'Alt+click an image to pick its displayed size. Select other images and press Alt+R to fit them inside that size without stretching. Original resolution is unchanged.' : 'Double-click text to edit. Drag the item to arrange it on the board.'}</div>
+      <div className="details-tip">{emptyStack ? 'Drag a board image near this stack, then release it in the tray above the outline to set the cover.' : file ? 'Alt+click an image to pick its displayed size. Select other images and press Alt+R to fit them inside that size without stretching. Original resolution is unchanged.' : 'Double-click text to edit. Drag the item to arrange it on the board.'}</div>
       <details className="technical-details"><summary>Item identity</summary><code>{item.id}</code></details>
     </div>)}
   </aside>

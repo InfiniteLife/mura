@@ -24,6 +24,7 @@ import { lastEditingConfig, selectedSetup } from './generationEditing'
 import { useImageSizePicker } from './useImageSizePicker'
 import { useImageSelection } from './useImageSelection'
 import { ImageStacks } from './ImageStacks'
+import { makeImageStack, stackVersions } from './imageStackActions'
 import { withoutImageStack } from '../shared/imageStack'
 import { copyImage, readImageScene } from './imageClipboard'
 import { boardShortcutBlocked } from './boardShortcuts'
@@ -215,6 +216,11 @@ export function Board() {
       <div className="board-toolbar" role="toolbar" aria-label="Board actions">
         <button className="import-button" title="Import images at original quality" disabled={!initial || !api || workspace.busy} onClick={() => input.current!.click()}><Icon name="image" size={16} />Import</button>
         <button disabled={!initial || !api || workspace.busy} onClick={() => void run(async () => addNote(api!))}><Icon name="note" size={16} />Add note</button>
+        <button title="Create an empty image stack in the center of the view" disabled={!initial || !api || boardBusy || layers.penAssigned} onClick={() => void run(async () => {
+          api!.setActiveTool({ type: 'selection' })
+          makeImageStack(api!, [])
+          container.current?.querySelector<HTMLElement>('.excalidraw')?.focus()
+        })}><Icon name="layers" size={16} />New stack</button>
         <button disabled={!initial || !api || boardBusy} onClick={() => void run(async () => { setFocusGenerator(addGenerator(api!)); toggleDetails(true) })}><Icon name="sparkle" size={16} />Image generation</button>
         {initial && layers.penAssigned && <button className="drawing-destination" title="Show drawing destination" onClick={() => toggleDetails(true, 'Layers')}><Icon name="edit" size={15} /><span>Ink: {layers.active?.name ?? 'Choose layer'}</span></button>}
         <button className="open-comfy" title="Open the running ComfyUI in your browser" onClick={() => void run(() => window.desktop.openComfyUI())}>Open ComfyUI<Icon name="external" size={14} /></button>
@@ -255,7 +261,7 @@ export function Board() {
       void run(() => addImages(Array.from(event.dataTransfer.files), { clientX: event.clientX, clientY: event.clientY }))
     }} onCutCapture={event => {
       if (!api || boardShortcutBlocked(api, event.target)) return
-      if (!selectedSetup(api.getSceneElements(), api.getAppState().selectedElementIds).some(e => e.customData?.muraStack)) return
+      if (!selectedSetup(api.getSceneElements(), api.getAppState().selectedElementIds).some(e => stackVersions(e).length)) return
       event.preventDefault(); event.stopPropagation()
       setMessage('Unstack first to cut every version. Copy transfers the visible cover only.')
     }} onCopyCapture={event => {

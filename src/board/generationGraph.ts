@@ -1,6 +1,6 @@
 import type { SceneElement, ImageFile } from '../shared/project'
 import { isGenerationStackTarget, object, validateGenerationConfig, type GenerationRequest, type GenerationConfig, type WorkflowImport } from '../shared/generation'
-import { stackVersions } from '../shared/imageStack'
+import { hasImageStack } from '../shared/imageStack'
 
 export async function submitGeneration<T>(elements: readonly SceneElement[], files: Record<string, ImageFile>, generatorId: string, save: () => Promise<void>, start: (request: GenerationRequest) => Promise<T>): Promise<T> {
   const request = resolveGeneration(elements, files, generatorId)
@@ -45,7 +45,7 @@ export function resolveGeneration(elements: readonly SceneElement[], files: Reco
   if (config.provider === 'codex' && !prompt) throw new Error('Connect text or enter a prompt before generating.')
   const target = generator.customData.muraEditStack
   const cover = isGenerationStackTarget(target) && sourceIds.includes(target.coverId) ? byId.get(target.coverId) : undefined
-  const stackTarget = cover && stackVersions(cover).length && object(cover.customData) &&
+  const stackTarget = cover?.type === 'image' && hasImageStack(cover) && object(cover.customData) &&
     (cover.customData.muraStack.collectionId || cover.id) === target.collectionId ? { ...target } : undefined
   return { generatorId, config, prompt, sourceIds, references, ...(stackTarget && { stackTarget }) }
 }

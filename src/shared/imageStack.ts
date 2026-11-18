@@ -9,12 +9,19 @@ export const hasImageStack = (element: SceneElement) => hasStack(element.customD
 export function stackVersions(cover: SceneElement): readonly SceneElement[] {
   if (!hasStack(cover.customData)) return []
   const stack = cover.customData.muraStack
-  if (cover.type !== 'image' || !record(stack) || !Array.isArray(stack.versions) || !stack.versions.length ||
-    (stack.collectionId !== undefined && (typeof stack.collectionId !== 'string' || !stack.collectionId || stack.collectionId.length > 256))) {
+  if (!record(stack) || !Array.isArray(stack.versions)) throw new Error('Invalid image stack on ' + cover.id)
+  const { collectionId, versions } = stack
+  // Original multi-image stacks predate collectionId. Zero-archive markers never did.
+  if ((collectionId !== undefined || versions.length === 0) &&
+    (typeof collectionId !== 'string' || !collectionId || collectionId.length > 256)) {
+    throw new Error('Invalid image stack collection on ' + cover.id)
+  }
+  if (cover.type !== 'image' && !(cover.type === 'rectangle' && versions.length === 0 && cover.fileId == null)) {
     throw new Error('Invalid image stack on ' + cover.id)
   }
+  if (!versions.length) return versions
   const ids = new Set([cover.id])
-  for (const image of stack.versions) {
+  for (const image of versions) {
     if (!record(image) || image.type !== 'image' || typeof image.id !== 'string' || !image.id || ids.has(image.id) ||
       typeof image.fileId !== 'string' || !image.fileId || image.isDeleted ||
       typeof image.width !== 'number' || !(image.width > 0) || typeof image.height !== 'number' || !(image.height > 0) ||
@@ -23,15 +30,15 @@ export function stackVersions(cover: SceneElement): readonly SceneElement[] {
     }
     ids.add(image.id)
   }
-  return stack.versions
+  return versions
 }
 
 // The SDK scene contains only covers. Persistence and media ownership also include their versions.
 export function* allBoardImages(elements: readonly SceneElement[]): Iterable<SceneElement> {
   for (const element of elements) {
-    if (element.type !== 'image' || element.isDeleted) continue
-    yield element
-    yield* stackVersions(element)
+    if (element.isDeleted) continue
+    if (element.type === 'image') yield element
+    if (hasImageStack(element)) yield* stackVersions(element)
   }
 }
 
@@ -45,9 +52,9 @@ export function boardImageFiles<T>(elements: readonly SceneElement[], resident: 
   return files
 }
 
-// Clipboard and duplication transfer visible images, never private archived snapshots.
+// An empty rectangle needs its marker to remain a stack. Images transfer only their visible cover.
 export function withoutImageStack<T extends SceneElement>(element: T): T {
-  if (!hasStack(element.customData)) return element
+  if (element.type !== 'image' || !hasStack(element.customData)) return element
   const { muraStack: _, ...customData } = element.customData
   return { ...element, customData }
 }

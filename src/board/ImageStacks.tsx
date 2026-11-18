@@ -4,12 +4,12 @@ import type { ExcalidrawElement, ExcalidrawImageElement } from '@excalidraw/exca
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { makeImageStack, setStackVersionNote, stackVersions, unstackImages, useStackVersion } from './imageStackActions'
 import { useStackGestures } from './useStackGestures'
-import { hasImageStack } from '../shared/imageStack'
+import { isStackCard, type StackCard } from './imageStackVersions'
 import './imageStacks.css'
 
 type Image = ExcalidrawImageElement
 type API = ExcalidrawImperativeAPI
-const nameOf = (item: Image) => typeof item.customData?.name === 'string' ? item.customData.name : 'Image'
+const nameOf = (item: StackCard) => item.type === 'rectangle' ? 'Empty stack' : typeof item.customData?.name === 'string' ? item.customData.name : 'Image'
 
 // Three increasingly inset sheets: their upper edges rise toward the right.
 // Draw just the exposed edges, so the board (not an opaque card) fills every gap.
@@ -72,16 +72,16 @@ function Preview({ api, cover, candidate, cursor, page }: { api: API; cover: Ima
 }
 
 export function ImageStacks({ api, host, selected, busy, error, reveal, revealed }: { api: API; host: HTMLElement; selected: readonly ExcalidrawElement[]; busy: boolean; error: (message: string) => void; reveal: string[] | null; revealed: () => void }) {
-  const scene = useRef<HTMLDivElement>(null), [covers, setCovers] = useState<Image[]>([]), [open, setOpen] = useState<Set<string>>(() => new Set())
+  const scene = useRef<HTMLDivElement>(null), [covers, setCovers] = useState<StackCard[]>([]), [open, setOpen] = useState<Set<string>>(() => new Set())
   useEffect(() => {
-    let last: readonly ExcalidrawElement[] | undefined, list: Image[] = [], key = ''
+    let last: readonly ExcalidrawElement[] | undefined, list: StackCard[] = [], key = ''
     const sync: Parameters<API['onChange']>[0] = (elements, s) => {
       if (scene.current) {
         scene.current.style.transform = `translate(${s.scrollX*s.zoom.value}px,${s.scrollY*s.zoom.value}px) scale(${s.zoom.value})`
         scene.current.style.setProperty('--stack-ui-scale', String(1/s.zoom.value))
       }
       if (elements !== last) {
-        list = elements.filter((e): e is Image => !e.isDeleted && e.type === 'image' && hasImageStack(e))
+        list = elements.filter((e): e is StackCard => !e.isDeleted && isStackCard(e))
         last = elements
       }
       const next = list.map(e => e.id+':'+e.versionNonce).join(',')
@@ -96,16 +96,16 @@ export function ImageStacks({ api, host, selected, busy, error, reveal, revealed
       setOpen(old => new Set([...old, ...reveal])); revealed()
     }
   }, [reveal, covers])
-  const chosen = selected.filter((e): e is Image => e.type === 'image' && !e.locked)
-  const stacks = chosen.filter(hasImageStack)
-  const allImages = chosen.length > 0 && chosen.length === selected.length
-  const allOpen = !!stacks.length && stacks.every(e => open.has(e.id))
-  const controls = allImages && (stacks.length === chosen.length || !stacks.length && chosen.length >= 2)
+  const chosen = selected.filter((e): e is StackCard => !e.locked && (e.type === 'image' || isStackCard(e)))
+  const stacks = chosen.filter(isStackCard)
+  const expandable = stacks.filter(e => stackVersions(e).length > 0)
+  const allOpen = expandable.length > 0 && expandable.every(e => open.has(e.id))
+  const controls = chosen.length > 0 && chosen.length === selected.length && (!stacks.length || stacks.length === chosen.length)
   function act(action: () => void) {
     if (busy) return
     try { action(); host.querySelector<HTMLElement>('.excalidraw')?.focus() } catch (e) { error(String(e)) }
   }
-  const cover = peek && covers.find(e => e.id === peek.id && chosen.some(sel => sel.id === e.id))
+  const cover = peek && covers.find((e): e is Image => e.type === 'image' && e.id === peek.id && chosen.some(sel => sel.id === e.id))
   const members = cover && [cover, ...stackVersions(cover)]
   const target = tray && covers.find(e => e.id === tray.id)
   const box = controls ? getCommonBounds(chosen) : null
@@ -118,10 +118,10 @@ export function ImageStacks({ api, host, selected, busy, error, reveal, revealed
           <div className="stack-frame" style={{ left: image.x-pad, top: image.y-pad, width: image.width+2*pad, height: image.height+2*pad+caption,
             transformOrigin: `${image.width/2+pad}px ${image.height/2+pad}px`, transform: `rotate(${image.angle}rad)` }}>
             <BookEdges width={image.width+2*pad} height={image.height+2*pad+caption}/>
-            <span className="stack-count">{versions.length+1}</span>
+            <span className="stack-count">{image.type === 'image' ? versions.length + 1 : 0}</span>
             <span className="stack-caption" style={{ height: caption }}>{nameOf(image)}</span>
           </div>
-          {open.has(image.id) && <div className="stack-versions" style={{ left: (left+right)/2, top: bottom+caption+12, width: image.width*.67 }}>
+          {versions.length > 0 && open.has(image.id) && <div className="stack-versions" style={{ left: (left+right)/2, top: bottom+caption+12, width: image.width*.67 }}>
             {[...versions].reverse().map(item => <VersionEntry key={item.id} api={api} item={item} busy={busy || image.locked}
               promote={() => act(() => useStackVersion(api, image.id, item.id))} saveNote={text => act(() => setStackVersionNote(api, image.id, item.id, text))}/>)}
           </div>}
@@ -130,13 +130,13 @@ export function ImageStacks({ api, host, selected, busy, error, reveal, revealed
       {box && !tray && <div className="stack-actions" role="group" aria-label="Image stack actions" style={{ left: box[0], top: box[1]-Math.min(30, (box[2]-box[0])*.11) }}>
         {!!stacks.length && <span>{stacks.length} selected</span>}
         {!stacks.length ? <button disabled={busy} onClick={() => act(() => makeImageStack(api, chosen.map(e => e.id)))}>Make stack</button> :
-          <><button disabled={busy} title="Show or hide versions below each selected cover" onClick={() => setOpen(old => {
-            const next = new Set(old); for (const e of stacks) { if (allOpen) next.delete(e.id); else next.add(e.id) } return next
-          })}>{allOpen ? 'Collapse' : 'Expand'}{stacks.length > 1 ? ` ${stacks.length} stacks` : ''}</button>
-          {stacks.length === 1 && <button disabled={busy} title="Return the stack's versions to the board as independent images" onClick={() => act(() => unstackImages(api, stacks[0].id))}>Unstack</button>}</>}
+          <>{expandable.length > 0 && <button disabled={busy} title="Show or hide versions below each selected cover" onClick={() => setOpen(old => {
+            const next = new Set(old); for (const e of expandable) { if (allOpen) next.delete(e.id); else next.add(e.id) } return next
+          })}>{allOpen ? 'Collapse' : 'Expand'}{expandable.length > 1 ? ` ${expandable.length} stacks` : ''}</button>}
+          {stacks.length === 1 && <button disabled={busy} onClick={() => act(() => unstackImages(api, stacks[0].id))}>{stacks[0].type === 'rectangle' ? 'Remove empty stack' : 'Unstack'}</button>}</>}
       </div>}
     </div>
-    {tray && target && <div className={'stack-drop-tray'+(tray.hot?' hot':'')} style={{ left: tray.left, top: tray.top, width: tray.width }}>+ Add to {nameOf(target)}</div>}
+    {tray && target && <div className={'stack-drop-tray'+(tray.hot?' hot':'')} style={{ left: tray.left, top: tray.top, width: tray.width }}>{target.type === 'rectangle' ? '+ Add first image' : `+ Add to ${nameOf(target)}`}</div>}
     {peek && cover && members?.[peek.index] && <Preview api={api} cover={cover} candidate={members[peek.index]} cursor={peek} page={`${peek.index+1} / ${members.length}`}/>}
   </div>
 }

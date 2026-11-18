@@ -80,7 +80,8 @@ switch without clearing the current board or undo history. These are cache budge
 not limits on saved content or total app RAM.
 Add note creates an editable card. The bottom Details button shows selected-item
 information; the grid uses subtle dots with adaptive snapping by default.
-Select two or more images and choose **Make stack** to keep versions together.
+Choose **New stack** to start empty, or select one or more board images and
+choose **Make stack**. The first image added to an empty stack becomes its cover.
 Drag a loose image into the tray **above** a stack to add it; dropping on the
 picture itself still lets you overlap it. **Expand** shows smaller versions
 below one or more selected stacks. To compare without changing the cover, hold

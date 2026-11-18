@@ -1,17 +1,17 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { getCommonBounds, viewportCoordsToSceneCoords } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI, PointerDownState } from '@excalidraw/excalidraw/types'
-import type { ExcalidrawImageElement } from '@excalidraw/excalidraw/element/types'
+import type { StackCard } from './imageStackVersions'
+import { hasImageStack } from '../shared/imageStack'
 import { itemAtPoint } from './generationEditing'
 import { boardShortcutBlocked } from './boardShortcuts'
 import { addToImageStack, stackVersions } from './imageStackActions'
 
-type Image = ExcalidrawImageElement
 type Tray = { id: string; left: number; top: number; width: number; hot: boolean }
 type Peek = { id: string; index: number; x: number; y: number }
 type Drag = { state: PointerDownState; pointer: number; id: string; startX: number; startY: number; ids?: string[] }
 
-function dropTarget(covers: readonly Image[], api: ExcalidrawImperativeAPI, clientX: number, clientY: number): Tray | null {
+function dropTarget(covers: readonly StackCard[], api: ExcalidrawImperativeAPI, clientX: number, clientY: number): Tray | null {
   const s = api.getAppState(), z = s.zoom.value, x = clientX - s.offsetLeft, y = clientY - s.offsetTop
   if (x < 0 || y < 0 || x > s.width || y > s.height) return null
   let nearest: Tray | null = null, distance = Infinity
@@ -30,14 +30,14 @@ function dropTarget(covers: readonly Image[], api: ExcalidrawImperativeAPI, clie
   return nearest
 }
 
-export function useStackGestures(api: ExcalidrawImperativeAPI, host: HTMLElement, covers: readonly Image[], busy: boolean, error: (message: string) => void) {
+export function useStackGestures(api: ExcalidrawImperativeAPI, host: HTMLElement, covers: readonly StackCard[], busy: boolean, error: (message: string) => void) {
   const drag = useRef<Drag | null>(null), [tray, setTray] = useState<Tray | null>(null), [peek, setPeek] = useState<Peek | null>(null)
   const wheelRemainder = useRef(0)
   const down = useEffectEvent<Parameters<typeof api.onPointerDown>[0]>((tool, state, e) => {
     drag.current = null; setTray(null); setPeek(null)
     const hit = state.hit.element
     if (!covers.length || busy || tool.type !== 'selection' || state.resize.isResizing || e.button !== 0 || !e.isPrimary ||
-      e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || hit?.type !== 'image' || hit.locked || stackVersions(hit).length ||
+      e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || hit?.type !== 'image' || hit.locked || hasImageStack(hit) ||
       api.getAppState().croppingElementId || boardShortcutBlocked(api, e.target)) return
     drag.current = { state, pointer: e.pointerId, id: hit.id, startX: e.clientX, startY: e.clientY }
   })
@@ -48,7 +48,7 @@ export function useStackGestures(api: ExcalidrawImperativeAPI, host: HTMLElement
     if (!g.ids) {
       const selected = api.getAppState().selectedElementIds
       const moving = api.getSceneElements().filter(item => selected[item.id])
-      if (!selected[g.id] || moving.some(item => item.type !== 'image' || item.locked || stackVersions(item).length)) { drag.current = null; return }
+      if (!selected[g.id] || moving.some(item => item.type !== 'image' || item.locked || hasImageStack(item))) { drag.current = null; return }
       g.ids = moving.map(item => item.id)
     }
     const next = dropTarget(covers, api, e.clientX, e.clientY)

@@ -34,6 +34,7 @@ describe('generation graph', () => {
     const resolve = (generator: SceneElement, source = stack, links = [link('wire', 'image')]) =>
       resolveGeneration([generator, source, ...links], files, node.id)
     expect(resolve(edit).stackTarget).toEqual(target)
+    expect(resolve(edit, { ...stack, customData: { muraStack: { collectionId: target.collectionId, versions: [] } } }).stackTarget).toEqual(target)
     expect(resolve(node).stackTarget).toBeUndefined()
     expect(resolve(edit, stack, []).stackTarget).toBeUndefined()
     expect(resolve(edit, { ...stack, customData: { muraStack: { ...stack.customData.muraStack, collectionId: 'replacement' } } }).stackTarget).toBeUndefined()

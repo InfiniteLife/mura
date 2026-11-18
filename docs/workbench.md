@@ -63,16 +63,19 @@ version-1 project format remain intact. No user-data migration is performed.
 
 ## Image Stacks
 
-- Select two or more loose images and choose **Make stack**. To pick the cover
-  explicitly, right-click that image within the selection and choose **Make
-  stack with this cover**. Only the offset page outlines surround the art.
+- Choose **New stack** in the board toolbar to place an empty stack in the center
+  of your view. The first image you drop in its tray becomes the cover.
+- To start with images already on the board, select one or more and choose
+  **Make stack**. To choose the cover of a multi-image stack, right-click that
+  image within the selection and choose **Make stack with this cover**.
 - Drag an image near a stack to reveal its add tray. Only the **pointer** inside
   the tray on release adds the image. Dropping on the cover is an ordinary
   board move. Hovering, selecting or panning doesn't show a tray.
 - Select one stack or several and click **Expand**. Versions unfold below their
   covers; unrelated board items stay put. A version has a **Use as cover**
   action and space for an optional note. **Collapse** hides the history;
-  **Unstack** instead returns its images to the board.
+  **Unstack** instead returns its images to the board. A single-image stack
+  becomes a loose image; **Remove empty stack** removes an unused stack.
 - For a temporary comparison, select a cover, leave the pointer over it, and
   hold **Alt** while scrolling. The preview uses the board zoom and closes when
   Alt is released. Browsing does not promote a version. Plain wheel still zooms.

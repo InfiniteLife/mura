@@ -7,7 +7,7 @@ import { createProject, hasRecovery, openProject, recoverProject } from '../src/
 import { validateElements } from '../src/main/projectFormat'
 import { AssetCache } from '../src/main/assetCache'
 import type { BoardSnapshot } from '../src/shared/project'
-import { boardImageFiles } from '../src/shared/imageStack'
+import { boardImageFiles, withoutImageStack } from '../src/shared/imageStack'
 
 const roots: string[] = []
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64')
@@ -71,6 +71,31 @@ function stackedSnapshot() {
     files: { ...base.files, earlier: { ...base.files.original, id: 'earlier', dataURL: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==' } } }
 }
 
+test.each(['rectangle', 'image'])('an explicit %s stack with no archived versions survives save, reopen and project copy', async type => {
+  const { root, local } = await fixture(), base = snapshot(), { fileId, ...box } = base.elements[0]
+  const customData = { name: 'References', muraStack: { collectionId: 'stable-collection', versions: [] } }
+  const element = { ...box, type, ...(type === 'image' ? { fileId } : {}), customData }
+  const files = type === 'image' ? base.files : {}, input = { ...base, elements: [element], files }
+  const created = await createProject(root, local, input)
+  await created.save({ ...input, files: {} })
+  const board = JSON.parse(await readFile(join(root, 'boards', `${created.boardId}.json`), 'utf8'))
+  expect(board.version).toBe(3)
+  expect(Object.keys(board.assets)).toEqual(Object.keys(files))
+  expect(await readdir(join(root, 'assets'))).toEqual(type === 'image' ? [`${hash}.png`] : [])
+  const doc = (await openProject(root, local)).document()
+  expect(doc.snapshot).toEqual(input)
+  const copy = await fixture()
+  await createProject(copy.root, copy.local, { ...doc.snapshot, files: boardImageFiles(doc.snapshot.elements, base.files) })
+  expect((await openProject(copy.root, copy.local)).document().snapshot).toEqual(input)
+})
+
+test('copying or duplicating a stack keeps an empty marker but only the visible contents of an image cover', () => {
+  const customData = { name: 'Stack', muraStack: { collectionId: 'stack', versions: [] } }
+  const empty = { id: 'empty', type: 'rectangle', customData }
+  expect(withoutImageStack(empty)).toEqual(empty)
+  expect(withoutImageStack({ ...snapshot().elements[0], customData }).customData).toEqual({ name: 'Stack' })
+})
+
 test('stacked board autosave, reopen and project copy keep the hidden original and complete image snapshot', async () => {
   const { root, local } = await fixture(), input = stackedSnapshot(), session = await createProject(root, local, input)
   await session.save({ ...input, files: {} })
@@ -106,6 +131,16 @@ test('invalid stacks and missing archived references cannot replace a valid boar
     [{ ...version, customData: { muraStack: { versions: [version] } } }]]) {
     const elements = [{ ...cover, customData: { muraStack: { versions } } }]
     await expect(session.save({ ...input, elements } as BoardSnapshot)).rejects.toThrow()
+  }
+  const { fileId: _unused, ...rect } = { ...cover, type: 'rectangle' }
+  for (const [element, stack] of [
+    [rect, { versions: [] }], [rect, { collectionId: '', versions: [] }],
+    [rect, { collectionId: 'stack', versions: [version] }], [cover, { collectionId: {}, versions: [] }],
+    [{ ...rect, fileId: 'fake' }, { collectionId: 'stack', versions: [] }],
+    [{ ...rect, type: 'diamond' }, { collectionId: 'stack', versions: [] }],
+    [cover, { versions: [{ ...version, customData: { muraStack: { collectionId: 'nested', versions: [] } } }] }],
+  ] as const) {
+    await expect(session.save({ ...input, elements: [{ ...element, customData: { muraStack: stack } }] })).rejects.toThrow(/stack|archived/i)
   }
   expect(await readFile(path, 'utf8')).toBe(before)
   await session.save(input)

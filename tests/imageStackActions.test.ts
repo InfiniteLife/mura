@@ -5,6 +5,8 @@ import { addToImageStack, makeImageStack, setStackVersionNote, stackVersions, un
 
 vi.mock('@excalidraw/excalidraw', () => ({
   CaptureUpdateAction: { IMMEDIATELY: 'immediate' },
+  convertToExcalidrawElements: (shapes: object[]) => shapes.map(s => ({ id: crypto.randomUUID(), version: 1, ...s })),
+  viewportCoordsToSceneCoords: ({ clientX, clientY }: { clientX: number; clientY: number }) => ({ x: clientX / 2, y: clientY / 2 }),
   newElementWith: (e: ExcalidrawElement, changes: object) => ({ ...e, ...changes, version: e.version + 1 }),
   updateBoundElements: vi.fn(),
 }))
@@ -13,10 +15,65 @@ const image = (id: string, changes: object = {}) => ({ id, type: 'image', fileId
 function board(initial: ExcalidrawElement[]) {
   let scene = initial
   const api = { getSceneElementsIncludingDeleted: () => scene, getSceneElements: () => scene.filter(e => !e.isDeleted),
+    getAppState: () => ({ width: 1000, height: 600, offsetLeft: 40, offsetTop: 20 }),
     updateScene: vi.fn(({ elements, captureUpdate }) => { expect(captureUpdate).toBe('immediate'); scene = elements }),
   }
   return { api: api as unknown as ExcalidrawImperativeAPI, update: api.updateScene, live: api.getSceneElements }
 }
+
+it('creates a centered, selectable empty stack and deletes it on unstack', () => {
+  const { api, live, update } = board([])
+  const id = makeImageStack(api, [])
+  const [card] = live()
+  expect(card).toMatchObject({ id, type: 'rectangle', opacity: 0, fillStyle: 'solid', customData: { muraStack: { collectionId: expect.any(String), versions: [] } } })
+  expect(card.backgroundColor).not.toBe('transparent')
+  expect([card.x + card.width / 2, card.y + card.height / 2]).toEqual([270, 160])
+  expect(stackVersions(card)).toEqual([])
+  unstackImages(api, id)
+  expect(live()).toHaveLength(0)
+  expect(api.getSceneElementsIncludingDeleted()[0]).toMatchObject({ id, isDeleted: true })
+  expect(update).toHaveBeenCalledTimes(2)
+})
+
+it('marks a single image without changing it and never nests that stack', () => {
+  const original = image('a'), { api, live, update } = board([original, image('b')])
+  expect(makeImageStack(api, ['a'])).toBe('a')
+  expect(live()[0]).toMatchObject({ fileId: original.fileId, x: original.x, customData: { name: 'a', muraStack: { versions: [] } } })
+  expect(() => makeImageStack(api, ['b', 'a'])).toThrow(/unstack/i)
+  expect(() => makeImageStack(api, ['a'])).toThrow(/already|add to stack/i)
+  const empty = makeImageStack(api, [])
+  expect(() => addToImageStack(api, empty, ['a'])).toThrow(/unstack/i)
+  unstackImages(api, 'a')
+  expect(live()[0].customData).toEqual(original.customData)
+  expect(update).toHaveBeenCalledTimes(3)
+})
+
+it('turns the first incoming image into the cover in one history edit, without changing its original or connections', () => {
+  const incoming = image('b', { x: 400, width: 90, index: 'a0', boundElements: [{ type: 'arrow', id: 'arrow' }] })
+  const arrow = { id: 'arrow', type: 'arrow', startBinding: { elementId: 'b' }, index: 'a1' } as ExcalidrawElement
+  const last = image('c', { index: 'a2' })
+  const { api, live, update } = board([incoming, arrow, last])
+  const id = makeImageStack(api, []), card = live().find(e => e.id === id)!
+  expect(addToImageStack(api, id, ['b', 'c'])).toBe('b')
+  const cover = live().find(e => e.id === 'b')!
+  expect(live()).toHaveLength(2)
+  expect(cover).toMatchObject({ fileId: incoming.fileId, width: 90, boundElements: incoming.boundElements,
+    customData: { muraStack: { collectionId: card.customData!.muraStack.collectionId, versions: [last] } } })
+  expect([cover.x + cover.width / 2, cover.y + cover.height / 2]).toEqual([card.x + card.width / 2, card.y + card.height / 2])
+  expect(api.getSceneElementsIncludingDeleted().find(e => e.id === id)?.isDeleted).toBe(true)
+  expect(live().find(e => e.id === 'arrow')).toMatchObject({ startBinding: { elementId: 'b' } })
+  expect(update).toHaveBeenCalledTimes(2)
+  expect(update.mock.calls[1][0]).toMatchObject({ appState: { selectedElementIds: { b: true } } })
+})
+
+it('refuses to orphan a connection when replacing or removing an empty card', () => {
+  const { api, live } = board([image('a')])
+  const id = makeImageStack(api, []), scene = [...live(), { id: 'arrow', type: 'arrow', endBinding: { elementId: id } } as ExcalidrawElement]
+  const connected = board(scene)
+  expect(() => addToImageStack(connected.api, id, ['a'])).toThrow(/disconnect/i)
+  expect(() => unstackImages(connected.api, id)).toThrow(/disconnect/i)
+  expect(connected.update).not.toHaveBeenCalled()
+})
 
 it('collects loose images, switches content without losing the cover connection and restores separate originals', () => {
   const cover = image('a', { x: 30, groupIds: ['cover-group'], boundElements: [{ type: 'arrow', id: 'arrow' }] })

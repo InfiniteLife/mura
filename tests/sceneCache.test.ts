@@ -56,6 +56,18 @@ test('switching back resolves archived images omitted from transport and rejects
   expect(() => cache.prepare({ ...warm, assetVersions: { ...cover.assetVersions, archived: 'changed' } }, other.snapshot)).toThrow(/archived/i)
 })
 
+test('switching between empty and one-image stacks keeps their markers and only hydrates real images', () => {
+  const cache = new SceneCache(), single = document('single'), empty = document('empty')
+  const marker = (collectionId: string) => ({ muraStack: { collectionId, versions: [] } })
+  Object.assign(single.snapshot.elements[0].customData!, marker('one'))
+  empty.snapshot.elements = [{ type: 'rectangle', id: 'placeholder', customData: marker('none') }]
+  empty.snapshot.files = {}; empty.assetVersions = {}
+  cache.prepare(single, single.snapshot)
+  expect(cache.prepare(empty, single.snapshot).document.snapshot).toEqual(empty.snapshot)
+  const warm = { ...single, snapshot: { ...single.snapshot, files: {} } }
+  expect(cache.prepare(warm, empty.snapshot).document.snapshot).toEqual(single.snapshot)
+})
+
 test('counts newly imported files and does not advertise modified resident contents', () => {
   const cache = new SceneCache(6000), a = document('a'), b = document('b'), imported = document('import')
   cache.prepare(a, a.snapshot)

@@ -1,5 +1,9 @@
-import type { ExcalidrawElement, ExcalidrawImageElement } from '@excalidraw/excalidraw/element/types'
-import { stackVersions as validateVersions } from '../shared/imageStack'
+import type { ExcalidrawElement, ExcalidrawImageElement, ExcalidrawRectangleElement } from '@excalidraw/excalidraw/element/types'
+import { hasImageStack, stackVersions as validateVersions } from '../shared/imageStack'
+
+export type StackCard = ExcalidrawImageElement | ExcalidrawRectangleElement
+export const isStackCard = (item: ExcalidrawElement): item is StackCard =>
+  (item.type === 'image' || item.type === 'rectangle') && hasImageStack(item)
 
 const none: readonly ExcalidrawImageElement[] = []
 const cache = new WeakMap<object, { coverId: string; versions: readonly ExcalidrawImageElement[] }>()

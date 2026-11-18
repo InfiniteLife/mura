@@ -45,11 +45,13 @@ Project/
   keyed by editor file ID, and canvas background color. Element IDs survive save/load.
   Plain boards use version 1. Annotation layers require version 2 and store their
   name, visibility, lock state and vector strokes in board coordinates. Boards
-  containing image stacks use version 3 so older Mura builds refuse them instead
-  of silently dropping hidden originals. Each stack cover stores the other image
-  snapshots under `customData.muraStack.versions`; their originals are referenced
-  alongside the cover's asset. Removing the last stack returns the board to its
-  ordinary version on save. No project migration or duplicate images are needed.
+  containing image stacks use version 3. An empty stack is a rectangle with
+  `customData.muraStack: { collectionId, versions: [] }` and no image asset.
+  A one-image stack stores the same marker on its native image. Larger stacks
+  keep the other images in `versions` and reference their original assets
+  alongside the cover's. Earlier version 3 readers reject zero- and one-image
+  stacks rather than silently discarding them. Removing the last stack returns
+  the board to its ordinary version on save; existing boards need no migration.
 - Asset references: SHA-256, MIME type and original creation value. Files contain
   original bytes, not resized exports or base64 strings. Repeated content shares
   an asset file. The first slice supports PNG, JPEG and WebP.

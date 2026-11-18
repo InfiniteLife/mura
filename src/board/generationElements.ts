@@ -5,7 +5,8 @@ import type { GenerationConfig, GenerationJob } from '../shared/generation'
 import type { ImageFile } from '../shared/project'
 import { layoutGenerationStrip, resultGroupId } from './generationLayout'
 import { isGenerationConnection } from './generationConnections'
-import { appendGeneratedVersions, stackVersions } from './imageStackActions'
+import { appendGeneratedVersions } from './imageStackActions'
+import { hasImageStack } from '../shared/imageStack'
 import { importedGenerationOutputs } from '../shared/generationOutputs'
 
 export const isGenerator = (element: ExcalidrawElement) => !!element.customData?.muraGenerator
@@ -14,7 +15,7 @@ export function addGenerator(api: ExcalidrawImperativeAPI, config: GenerationCon
   const state = api.getAppState(), selected = api.getSceneElements().filter(e => (sourceIds ? sourceIds.includes(e.id) : state.selectedElementIds[e.id]) && isGenerationSource(e))
   const point = selected.length ? { x: (Math.min(...selected.map(e => e.x)) + Math.max(...selected.map(e => e.x + e.width))) / 2 - 180, y: Math.max(...selected.map(e => e.y + e.height)) + 100 }
     : viewportCoordsToSceneCoords({ clientX: state.offsetLeft + state.width / 2 - 180, clientY: state.offsetTop + state.height / 2 - 32 }, state)
-  const cover = editImageId && selected.find(e => e.id === editImageId && e.type === 'image' && stackVersions(e).length)
+  const cover = editImageId && selected.find(e => e.id === editImageId && e.type === 'image' && hasImageStack(e))
   const editTarget = cover ? { muraEditStack: { coverId: cover.id, collectionId: cover.customData!.muraStack.collectionId || cover.id } } : {}
   // Keep the filled native hit target for dragging/binding; the overlay draws the pill.
   const [element] = convertToExcalidrawElements([{ type: 'rectangle', ...point, width: 360, height: 64, roughness: 0, strokeWidth: 1, opacity: 0,
@@ -101,7 +102,7 @@ export async function addGenerationResults(api: ExcalidrawImperativeAPI, job: Ge
   const images = convertToExcalidrawElements(shapes).filter(e => e.type === 'image').filter(e => !alreadyAdded.has(e.customData!.muraGenerationResult.outputId))
   if (!images.length) return
   const cover = job.stackTarget && current.find(e => e.id === job.stackTarget!.coverId && e.type === 'image' && !e.locked &&
-    stackVersions(e).length && (e.customData!.muraStack.collectionId || e.id) === job.stackTarget!.collectionId)
+    hasImageStack(e) && (e.customData!.muraStack.collectionId || e.id) === job.stackTarget!.collectionId)
   const all = api.getSceneElementsIncludingDeleted()
   api.addFiles(assets)
   if (cover?.type === 'image') {

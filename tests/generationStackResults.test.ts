@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { GenerationJob } from '../src/shared/generation'
-import { addGenerationResults } from '../src/board/generationElements'
+import { addGenerationResults, addGenerator } from '../src/board/generationElements'
 import { stackVersions } from '../src/board/imageStackActions'
 
 vi.mock('@excalidraw/excalidraw', () => ({
@@ -17,14 +17,23 @@ const job: GenerationJob = { id: 'run', boardId: 'board', projectId: 'project', 
   provider: 'comfyui', sourceIds: ['cover'], prompt: 'Keep the sky', message: '', stackTarget: target,
   outputs: [{ id: 'out', name: 'Edited.png', mimeType: 'image/png', bytes: 3 }] }
 const files = [{ id: 'out', mimeType: 'image/png', dataURL: 'data:image/png;base64,AQID', created: 3 }]
-function setup() {
+function setup(single = false) {
   vi.stubGlobal('createImageBitmap', async () => ({ width: 200, height: 440, close: vi.fn() }))
   const image = { id: 'old', type: 'image', fileId: 'older', x: 40, y: 20, width: 120, height: 120, isDeleted: false }
-  let scene = [{ ...image, id: 'cover', fileId: 'original', customData: { muraStack: { collectionId: target.collectionId, versions: [image] } } }] as unknown as ExcalidrawElement[]
+  let scene = [{ ...image, id: 'cover', fileId: 'original', customData: { muraStack: { collectionId: target.collectionId, versions: single ? [] : [image] } } }] as unknown as ExcalidrawElement[]
   const api = { getSceneElements: () => scene, getSceneElementsIncludingDeleted: () => scene, getAppState: () => ({}), addFiles: vi.fn(),
     updateScene: vi.fn(({ elements }) => { scene = elements }) }
   return { api: api as unknown as ExcalidrawImperativeAPI, updates: api.updateScene, live: api.getSceneElements }
 }
+it('explicitly editing a one-image stack targets it and appends the first generated version', async () => {
+  const { api, live } = setup(true)
+  const generatorId = addGenerator(api, undefined, ['cover'], 'cover')
+  expect(live().find(e => e.id === generatorId)?.customData?.muraEditStack).toEqual(target)
+  expect(await addGenerationResults(api, { ...job, generatorId }, files)).toBe('stack')
+  const [cover] = live()
+  expect(cover).toMatchObject({ fileId: 'original' })
+  expect(stackVersions(cover).map(v => v.fileId)).toEqual(['out'])
+})
 it('collects the generated original and its provenance without replacing the cover, also on an import retry', async () => {
   const { api, updates, live } = setup()
   expect(await addGenerationResults(api, job, files)).toBe('stack')
