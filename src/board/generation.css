@@ -91,4 +91,3 @@
 .setup-files strong { color: #cbb68d; font-size: 11px; }
 .setup-files small { grid-column: 1 / -1; color: #a6a7ad; overflow-wrap: anywhere; }
 .setup-source { display: block; margin: 6px 0; text-align: left; }
-@media (max-width: 1000px) { .board-tools { gap: 2px; } .board-title .eyebrow { display: none; } }

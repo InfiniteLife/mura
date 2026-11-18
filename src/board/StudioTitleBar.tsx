@@ -1,0 +1,32 @@
+import { useRef, type ReactNode } from 'react'
+import type { useProject } from './useProject'
+import { ComfyConnection } from './ComfyConnection'
+import { Icon } from './Icon'
+
+export function StudioTitleBar({ workspace, ready, settings, children }: {
+  workspace: ReturnType<typeof useProject>; ready: boolean; settings: () => void; children: ReactNode
+}) {
+  const menu = useRef<HTMLDivElement>(null), { project, busy, saveStatus } = workspace
+  const canSave = ready && !busy && !workspace.closed
+  const action = (run: () => Promise<void>) => { menu.current?.hidePopover(); void run() }
+  const saveLabel = !project ? 'Save project' : saveStatus === 'Unsaved changes' ? 'Unsaved' : saveStatus
+  return <div className="studio-titlebar">
+    <span className="studio-mark" title="Mura" aria-label="Mura">m</span>
+    <button className="project-switcher" popoverTarget="project-commands" aria-label="Project menu" title={project?.project.name || 'Project menu'}>
+      <span>{project?.project.name || 'Workspace'}</span><Icon name="chevron" size={12} />
+    </button>
+    <div id="project-commands" className="project-commands" ref={menu} popover="auto" aria-label="Project commands">
+      <button disabled={busy} onClick={() => action(workspace.open)}>Open project</button>
+      {project && <button disabled={!canSave} onClick={() => action(workspace.saveAs)}>Copy board as project...</button>}
+      <button disabled={busy} onClick={() => action(workspace.openOld)}>Open old snapshot</button>
+    </div>
+    {children}
+    <div className="project-controls">
+      <button className="save-button" aria-label={project ? 'Save' : 'Save project as...'} disabled={!canSave}
+        title={project ? saveStatus + ' · Save now (Ctrl+S)' : 'Choose a project folder to enable autosave'}
+        onClick={() => void workspace.save()}><Icon name={project && saveStatus === 'Saved' ? 'check' : 'save'} size={15} /><span>{saveLabel}</span></button>
+      <ComfyConnection />
+      <button className="icon-button" aria-label="Settings" title="Settings" disabled={busy} onClick={settings}><Icon name="settings" size={17} /></button>
+    </div>
+  </div>
+}

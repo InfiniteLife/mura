@@ -27,6 +27,7 @@ async function run() {
   assert.ok(base.length)
   await button('Layers').click()
   await button('Draw on Annotations').click()
+  await page.getByRole('toolbar', { name: 'Board actions' }).getByRole('button', { name: 'Ink: Annotations' }).waitFor()
   const canvas = page.locator('canvas.interactive')
   const bounds = await canvas.boundingBox(), x = bounds.x + bounds.width * .55, y = bounds.y + bounds.height * .55
   await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 65, y + 45, { steps: 8 }); await page.mouse.up()
@@ -73,7 +74,7 @@ async function run() {
   await page.keyboard.press('Control+Shift+z')
   await button('Draw on Annotations').waitFor()
   await button('New board').click(); await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Second')
-  await button('Apply').click(); await page.getByRole('heading', { name: 'Second', exact: true }).waitFor()
+  await button('Apply').click(); await page.getByRole('tab', { name: 'Second', selected: true, exact: true }).waitFor()
   assert.equal(await button('Show Paint notes').count(), 0)
   await page.getByRole('tab', { name: 'Main board', exact: true }).click(); await button('Show Paint notes').waitFor()
   await close(); await launch()

@@ -53,10 +53,13 @@ command. Taskbar pins launch the same updating launcher, not bare Electron. Afte
 updating from an older build, unpin the old Electron entry, close/reopen Mura through
 its desktop or Start-menu shortcut, and pin the running Mura window again.
 
-**Use "Save project as..." and choose an empty folder** to start a project from
+**Use "Save project" and choose an empty folder** to start a project from
 the current board. Originals are copied into `assets/`; board data is readable
 JSON. Autosave starts after choosing a folder, and Ctrl+S saves immediately.
-Use Open project to reopen a project folder; normal startup restores the last one.
+Use the project dropdown beside the Mura mark to open a project; normal startup restores the last one.
+Open boards share the top row with the project menu and save status. The fixed
+row beneath it keeps **Import**, **Add note**, **Image generation**, the current
+annotation destination (when in use), **Open ComfyUI**, and **Fit board** within reach.
 Use the left sidebar to create folders and boards. Right-click an entry or use its
 three-dot button to rename or move it; F2 also renames the focused entry. Drag a
 board or folder onto a folder to move it inside, or onto **BOARDS** / the empty
@@ -74,7 +77,7 @@ switch without clearing the current board or undo history. These are cache budge
 not limits on saved content or total app RAM.
 Add note creates an editable card. The bottom Details button shows selected-item
 information; the grid uses subtle dots with adaptive snapping by default.
-Once a project is open, Copy board as project... copies only the current board.
+Once a project is open, **Copy board as project...** in the project menu copies only the current board.
 
 **Image generation** adds a compact Codex or ComfyUI node. Select a note, text,
 or image and drag its **+** handle onto the node; editable settings are in the
@@ -89,7 +92,7 @@ not a full backup history. See [project saving](docs/project-saving.md) for the
 format, Git behavior, recovery and current limitations.
 
 Old development snapshots remain untouched in `%APPDATA%\Mura-Excalidraw-Development`.
-Open old snapshot reads the snapshot for the current page origin; Save project as...
+Open old snapshot in the project menu reads the snapshot for the current page origin; Save project
 creates a separate project from it. Dev-server and built-app old snapshots have
 different origins, but new project folders work in both. Do not clear a profile
 to troubleshoot a board.

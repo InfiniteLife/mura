@@ -8,12 +8,12 @@ Dependency graphs remain a separate future slice.
 ## Use
 
 1. Drop images or open an existing development snapshot.
-2. Choose **Save project as...**, then an empty project folder. An empty subfolder
+2. Choose **Save project**, then an empty project folder. An empty subfolder
    inside your game repository is suitable; existing files are never overwritten
    to create a project. This creates a copy of the current board, not a blank board.
 3. Once a project is selected, edits autosave after 800ms idle. Ctrl+S flushes
    pending edits immediately; Ctrl+Shift+S saves a separate project copy.
-4. **Open project** selects a folder containing `project.json`. Startup reopens
+4. In the top-left project menu, **Open project** selects a folder containing `project.json`. Startup reopens
    the last project. Missing/unreadable files are reported, not replaced with a
    blank board. A blank unsaved board is an explicit choice after startup failure.
 
@@ -24,7 +24,7 @@ If the editor crashes or cannot answer a close request, a native warning offers
 Keep open or Close anyway, explicitly warning about possible unsaved changes.
 Closing this way waits for writes already received by the main process.
 Failed writes are not retried in a loop: resolve the error and use Save, or use
-Save project as... to rescue the current scene to a new empty folder.
+**Copy board as project...** in the project menu to rescue the current scene to a new empty folder.
 
 ## Format Version 1
 
@@ -114,7 +114,7 @@ clears the native image cache. Ordinary autosave does not rehash every unchanged
 asset on every note edit. See [tab-cache limits](workbench.md#tab-cache).
 
 Old IndexedDB snapshots are only read. **Open old snapshot** followed by **Save
-project as...** explicitly copies one to the new format without deleting or
+project** explicitly copies one to the new format without deleting or
 overwriting it. Snapshots in the separate experiment/tldraw profiles are not migrated.
 
 ## Verification

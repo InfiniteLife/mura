@@ -20,6 +20,10 @@ async function choose(root, recovery = 0) {
     dialog.showMessageBox = async () => ({ response: recovery, checkboxChecked: false })
   }, { root, recovery })
 }
+async function openProject() {
+  await page.getByRole('button', { name: 'Project menu' }).click()
+  await page.getByRole('button', { name: 'Open project', exact: true }).click()
+}
 async function move(x) {
   await page.evaluate(x => {
     const api = window.trial.api
@@ -81,7 +85,8 @@ async function run() {
   assert.ok(!page.isClosed()); assert.equal(await readFile(boardPath, 'utf8'), '{external damage')
   pass('External edits are not overwritten; failed saves keep the window open')
   const rescue = join(temp, 'Rescued'); await mkdir(rescue); await choose(rescue)
-  await page.getByRole('button', { name: 'Save project as...', exact: true }).click(); await saved()
+  await page.getByRole('button', { name: 'Project menu' }).click()
+  await page.getByRole('button', { name: 'Copy board as project...', exact: true }).click(); await saved()
   assert.equal(await page.evaluate(() => window.trial.api.getSceneElements()[0].x), 500)
   const malformed = join(temp, 'Malformed'); await cp(rescue, malformed, { recursive: true })
   const malformedProject = JSON.parse(await readFile(join(malformed, 'project.json'), 'utf8'))
@@ -89,21 +94,21 @@ async function run() {
   const valid = await readFile(malformedPath, 'utf8'), broken = JSON.parse(valid)
   await writeFile(join(malformed, '.mura-local', `${malformedId}.previous.json`), valid)
   broken.elements[0].boundElements = { bad: true }; await writeFile(malformedPath, JSON.stringify(broken))
-  await choose(malformed, 0); await page.getByRole('button', { name: 'Open project', exact: true }).click()
+  await choose(malformed, 0); await openProject()
   await page.getByRole('alert').filter({ hasText: 'boundElements' }).waitFor()
   assert.equal(await page.evaluate(() => window.trial.api.getSceneElements()[0].x), 500)
   await move(510); await saved(); await move(500); await saved()
-  await choose(malformed, 1); await page.getByRole('button', { name: 'Open project', exact: true }).click()
+  await choose(malformed, 1); await openProject()
   await page.getByRole('status').filter({ hasText: 'Project opened' }).waitFor()
   assert.equal(await page.evaluate(() => window.trial.api.getSceneElements()[0].x), 500)
   pass('Malformed scene structure offers recovery without replacing the current usable board on cancel')
-  await choose(root, 1); await page.getByRole('button', { name: 'Open project', exact: true }).click()
+  await choose(root, 1); await openProject()
   await page.getByRole('status').filter({ hasText: 'Project opened' }).waitFor()
   await page.waitForFunction(x => window.trial.api.getSceneElements()[0]?.x === x, JSON.parse(backup).elements[0].x)
   assert.equal(await page.evaluate(() => window.trial.api.getSceneElements()[0].x), JSON.parse(backup).elements[0].x)
   pass('Save-as rescues the live board; explicit recovery restores the previous valid version')
   const moved = join(temp, 'Moved'); await cp(rescue, moved, { recursive: true }); await choose(moved)
-  await page.getByRole('button', { name: 'Open project', exact: true }).click()
+  await openProject()
   await page.locator('.subtitle').filter({ hasText: 'Rescued' }).waitFor()
   await page.waitForFunction(() => window.trial.api.getSceneElements()[0]?.x === 500)
   assert.equal(await page.evaluate(() => window.trial.api.getSceneElements()[0].x), 500)
@@ -124,7 +129,7 @@ async function run() {
     })
     return snapshot
   })
-  await page.getByLabel('More project options').click()
+  await page.getByRole('button', { name: 'Project menu' }).click()
   await page.getByRole('button', { name: 'Open old snapshot', exact: true }).click()
   await page.waitForFunction(() => window.trial.api.getSceneElements()[0]?.x === 123)
   const imported = join(temp, 'Imported snapshot'); await mkdir(imported); await choose(imported)

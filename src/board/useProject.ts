@@ -14,6 +14,7 @@ export function useProject(isImporting: () => boolean) {
   const [cacheSettings, setCacheSettings] = useState(defaultCacheSettings), [cacheWarning, setCacheWarning] = useState('')
   const [project, setProject] = useState<ProjectDocument | null>(null), [busy, setBusy] = useState(true)
   const [message, setMessage] = useState('Opening workspace...')
+  const [saveStatus, setSaveStatus] = useState('Saved')
   const [{ message: error, id: errorVersion }, setFailure] = useState({ message: '', id: 0 })
   const setError = useCallback((message: string) => setFailure(previous => message
     ? { message, id: previous.id + 1 } : previous.message ? { ...previous, message: '' } : previous), [])
@@ -66,7 +67,8 @@ export function useProject(isImporting: () => boolean) {
       const files = Object.fromEntries(Object.entries(value.files).filter(([id, file]) => knownFiles.current[id]?.dataURL !== file.dataURL))
       await window.desktop.saveProject(document.token, { ...value, files } as unknown as BoardSnapshot)
       knownFiles.current = value.files
-    }, (status, failure) => { setMessage(status); setError(failure || '') }) : null
+    }, (status, failure) => { setSaveStatus(status); setMessage(status); setError(failure || '') }) : null
+    setSaveStatus('Saved')
     setRevision(++activeRevision.current)
     setProject(document); setInitial(visible.current ? snapshot : null); setClosed(!visible.current)
     if (!reuseEditor) setMount(n => n + 1)
@@ -236,5 +238,5 @@ export function useProject(isImporting: () => boolean) {
     return () => window.removeEventListener('keydown', shortcut, true)
   })
   return { initial, mount, revision, isCurrent, project, busy, closed, openBoards, closeBoards, message, error, errorVersion, setMessage, setError, changed, read, flush, save, saveAs, open, openOld, switchBoard, editProject, cacheSettings, cacheWarning, saveCacheSettings,
-    annotations, changeAnnotations, startBlank: () => adopt(null, empty, 'Choose a project folder to enable autosave') }
+    annotations, changeAnnotations, saveStatus, startBlank: () => adopt(null, empty, 'Choose a project folder to enable autosave') }
 }

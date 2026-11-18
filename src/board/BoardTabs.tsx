@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ProjectChange, ProjectDocument } from '../shared/project'
 import { Icon } from './Icon'
 import { TreeMenu } from './TreeMenu'
@@ -11,6 +11,8 @@ export function BoardTabs({ document, ids, activeId, draft, busy, error, open, c
   const [menu, setMenu] = useState<{ id: string; x: number; y: number; anchor: HTMLElement } | null>(null)
   const [editor, setEditor] = useState<Editor | null>(null)
   const dismiss = useCallback(() => setMenu(null), [])
+  const strip = useRef<HTMLDivElement>(null)
+  useEffect(() => { strip.current?.querySelector('[aria-selected=true]')?.closest('.board-tab')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [activeId])
   const byId = new Map(document?.project.boards.map(board => [board.id, board]))
   const boards = document ? ids.flatMap(id => { const board = byId.get(id); return board ? [board] : [] }) : draft ? [{ id: 'draft', name: 'Untitled board', folderId: null }] : []
   const target = boards.find(board => board.id === menu?.id)
@@ -20,7 +22,7 @@ export function BoardTabs({ document, ids, activeId, draft, busy, error, open, c
     setMenu({ id, anchor, x: x ?? rect.left, y: y ?? rect.bottom })
   }
   return <>
-    <div className="board-tabs" role="tablist" aria-label="Boards" onScroll={dismiss}>
+    <div ref={strip} className="board-tabs" role="tablist" aria-label="Boards" onScroll={dismiss}>
       {boards.map(board => <div key={board.id} className={`board-tab ${board.id === activeId || draft ? 'active' : ''}`} role="presentation"
         onContextMenu={event => { event.preventDefault(); showMenu(board.id, event.currentTarget.querySelector('button')!, event.clientX, event.clientY) }}>
         <button role="tab" aria-selected={board.id === activeId || draft} disabled={busy} onClick={() => { if (document) void open(board.id) }}
@@ -30,6 +32,8 @@ export function BoardTabs({ document, ids, activeId, draft, busy, error, open, c
         <button className="tab-close icon-button" aria-label={`Close board: ${board.name}`} title="Close board" disabled={busy} onClick={() => void close([board.id])}><Icon name="close" size={13} /></button>
       </div>)}
     </div>
+    <button className="tab-add icon-button" aria-label="New board tab" title={document ? 'New board' : 'Save the project to add boards'} disabled={busy || !document}
+      onClick={() => setEditor({ type: 'board', mode: 'create', parent: byId.get(activeId || '')?.folderId ?? null })}><Icon name="plus" size={16} /></button>
     {menu && target && !busy && <TreeMenu {...menu} label={target.name} close={dismiss} actions={[
       ...(document ? [{ label: 'Rename', run: () => setEditor({ type: 'board', mode: 'rename', parent: target.folderId, entry: { ...target, kind: 'board', parent: target.folderId } }) }] : []),
       { label: 'Close', run: () => { void close([target.id]) } },

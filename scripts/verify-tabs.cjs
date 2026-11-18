@@ -7,7 +7,7 @@ const repo = join(__dirname, '..'), output = join(repo, 'output/playwright/tabs'
 let app, page
 async function launch(profile) {
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
-  app = await _electron.launch({ executablePath: require('electron'), args: [repo, `--user-data-dir=${profile}`, '--verify-board'], env })
+  app = await _electron.launch({ executablePath: require('electron'), args: [process.env.MURA_CHECK_APP_ROOT || repo, `--user-data-dir=${profile}`, '--verify-board'], env })
   page = await app.firstWindow({ timeout: 15000 }); page.setDefaultTimeout(10000)
   await page.getByRole('navigation', { name: 'Project boards' }).waitFor()
 }
@@ -36,6 +36,43 @@ async function run() {
   await app.evaluate(({ dialog }, root) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] }) }, root)
   await page.getByRole('button', { name: 'Save project as...', exact: true }).click()
   await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor()
+  if (process.argv.includes('--studio-header')) {
+    const header = page.locator('.app-header'), actions = header.getByRole('toolbar', { name: 'Board actions' })
+    assert.equal(await actions.getByRole('button', { name: 'Import', exact: true }).count(), 1, 'Import belongs in the fixed action row')
+    assert.equal(await header.getByRole('tab', { name: 'Main board' }).isVisible(), true)
+    assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), false)
+    await header.getByRole('button', { name: 'New board tab' }).click()
+    await page.getByRole('textbox', { name: 'Name' }).fill('Archer'); await page.getByRole('button', { name: 'Apply' }).click()
+    await tab('Archer').waitFor(); await tab('Main board').click(); await tab('Archer').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Rename' }).waitFor(); await page.keyboard.press('Escape')
+    await header.getByRole('button', { name: 'Project menu' }).click()
+    await page.getByRole('button', { name: 'Open project', exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Copy board as project...', exact: true }).waitFor(); await page.keyboard.press('Escape')
+    // Prove the visible Import control activates the original file input without opening an OS dialog.
+    await page.evaluate(() => { const picker = document.querySelector('input[type=file][multiple]'); picker.click = () => { picker.dataset.activated = 'true' } })
+    await actions.getByRole('button', { name: 'Import', exact: true }).click()
+    assert.equal(await page.locator('input[data-activated=true]').count(), 1)
+    await actions.getByRole('button', { name: 'Add note' }).click()
+    await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor()
+    assert.equal(await header.locator('.save-button').innerText(), 'Saved')
+    const capture = await app.evaluate(async ({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows()[0]
+      return (await win.capturePage({ x: 0, y: 0, width: win.getContentSize()[0], height: 82 }, { stayHidden: true })).toPNG().toString('base64')
+    })
+    await writeFile(join(output, 'studio-header.png'), Buffer.from(capture, 'base64'))
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(720, 600))
+    await page.waitForFunction(() => innerWidth <= 720)
+    const sizes = await header.evaluate(el => {
+      const r = name => el.querySelector(name).getBoundingClientRect()
+      return { height: el.offsetHeight, tabs: r('.board-tabs').width, controlsRight: r('.project-controls').right,
+        right: navigator.windowControlsOverlay?.visible ? navigator.windowControlsOverlay.getTitlebarAreaRect().right : innerWidth,
+        excess: el.scrollWidth - innerWidth, toolsRight: r('.board-toolbar').right, width: innerWidth }
+    })
+    assert.ok(sizes.height <= 90 && sizes.tabs > 0 && sizes.excess <= 1 && sizes.controlsRight <= sizes.right + 1 && sizes.toolsRight <= sizes.width, JSON.stringify(sizes))
+    await header.getByRole('button', { name: 'Settings', exact: true }).click()
+    await page.getByRole('dialog', { name: 'Cache settings' }).waitFor(); await page.keyboard.press('Escape')
+    await closeApp(); console.log('PASS Hidden studio header: two rows, project menu, new and existing tabs, original import picker, save status, minimum-width layout.'); return
+  }
   for (const name of ['Archer', 'Environment']) {
     await page.getByRole('button', { name: 'New board', exact: true }).click()
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
@@ -118,5 +155,5 @@ async function run() {
 }
 run().catch(async error => {
   console.error(error); process.exitCode = 1
-  if (page && !page.isClosed()) await page.screenshot({ path: join(output, 'failure.png') }).catch(() => {})
+  if (page && !page.isClosed() && !process.argv.includes('--studio-header')) await page.screenshot({ path: join(output, 'failure.png') }).catch(() => {})
 }).finally(async () => { if (app) await app.evaluate(({ app }) => app.exit()).catch(() => {}) })

@@ -41,6 +41,9 @@ if (!app.requestSingleInstanceLock()) {
 
     window = new BrowserWindow({
       title: 'Mura', width: 1440, height: 950, minWidth: 720, minHeight: 480,
+      ...(!legacy && process.platform === 'win32' && {
+        titleBarStyle: 'hidden' as const, titleBarOverlay: { color: '#1c1d20', symbolColor: '#dedbd4', height: 42 },
+      }),
       icon: existsSync(join(app.getAppPath(), '.cache/mura.ico')) ? join(app.getAppPath(), '.cache/mura.ico') : undefined,
       backgroundColor: '#19191d', show: false, autoHideMenuBar: true,
       webPreferences: {

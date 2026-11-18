@@ -16,7 +16,7 @@ import { addGenerator, isGenerator } from './generationElements'
 import { useGeneration } from './useGeneration'
 import { GenerationOverlay } from './GenerationOverlay'
 import { GenerationPanel } from './GenerationPanel'
-import { ComfyConnection } from './ComfyConnection'
+import { StudioTitleBar } from './StudioTitleBar'
 import { GenerationActivity } from './GenerationActivity'
 import { useGenerationNavigation } from './useGenerationNavigation'
 import { useGenerationEditing } from './useGenerationEditing'
@@ -204,28 +204,24 @@ export function Board() {
     return true
   }
   return <div className="workspace" data-engine="excalidraw">
-    <header className="app-header"><div className="brand"><span className="brand-mark">m</span><h1>mura<span> / </span></h1><span className="brand-caption">a workspace for making</span></div>
-      <div className="project-controls"><button disabled={workspace.busy} onClick={() => void workspace.open()}>Open project</button>
-        <ComfyConnection />
-        <button title="Open the running ComfyUI in your browser" onClick={() => void run(() => window.desktop.openComfyUI())}>Open ComfyUI</button>
-        <button disabled={workspace.busy} onClick={() => setSettingsOpen(true)}>Settings</button>
-        <button aria-label="Save project as..." title="Copy the current board into a new project folder" disabled={!api || workspace.busy} onClick={() => void workspace.saveAs()}>{workspace.project ? 'Copy board as project...' : 'Save project as...'}</button>
-        <button className="primary save-button" disabled={!api || workspace.busy} onClick={() => void workspace.save()}><Icon name="save" size={15} />Save</button>
-        <details className="project-menu"><summary aria-label="More project options"><Icon name="more" /></summary><div><button disabled={workspace.busy} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); void workspace.openOld() }}>Open old snapshot</button><p>Read the previous development snapshot without changing it.</p></div></details>
+    <header className="app-header">
+      <StudioTitleBar workspace={workspace} ready={!!api} settings={() => setSettingsOpen(true)}>
+        <BoardTabs key={workspace.project?.root ?? 'draft'} document={workspace.project} ids={workspace.openBoards} activeId={activeBoard?.id ?? null} draft={!workspace.project && !!initial}
+          busy={boardBusy} error={error} open={workspace.switchBoard} close={workspace.closeBoards} edit={workspace.editProject} />
+      </StudioTitleBar>
+      <div className="board-toolbar" role="toolbar" aria-label="Board actions">
+        <button className="import-button" title="Import images at original quality" disabled={!initial || !api || workspace.busy} onClick={() => input.current!.click()}><Icon name="image" size={16} />Import</button>
+        <button disabled={!initial || !api || workspace.busy} onClick={() => void run(async () => addNote(api!))}><Icon name="note" size={16} />Add note</button>
+        <button disabled={!initial || !api || boardBusy} onClick={() => void run(async () => { setFocusGenerator(addGenerator(api!)); toggleDetails(true) })}><Icon name="sparkle" size={16} />Image generation</button>
+        {initial && layers.penAssigned && <button className="drawing-destination" title="Show drawing destination" onClick={() => toggleDetails(true, 'Layers')}><Icon name="edit" size={15} /><span>Ink: {layers.active?.name ?? 'Choose layer'}</span></button>}
+        <button className="open-comfy" title="Open the running ComfyUI in your browser" onClick={() => void run(() => window.desktop.openComfyUI())}>Open ComfyUI<Icon name="external" size={14} /></button>
+        <button className="icon-button fit-board" aria-label="Fit board" title="Fit board" disabled={!initial || !api || workspace.busy} onClick={fitBoard}><Icon name="fit" size={16} /></button>
       </div>
     </header>
     {settingsOpen && <CacheSettingsDialog settings={workspace.cacheSettings} warning={workspace.cacheWarning} error={error} close={() => setSettingsOpen(false)} submit={workspace.saveCacheSettings} />}
     <div className="workbench-body">
     <ProjectSidebar document={workspace.project} busy={boardBusy} open={workspace.switchBoard} edit={workspace.editProject} saveAs={workspace.saveAs} error={workspace.error} activeId={activeBoard?.id ?? null} />
     <section className="board-workspace" aria-label="Board workspace">
-    <BoardTabs key={workspace.project?.root ?? 'draft'} document={workspace.project} ids={workspace.openBoards} activeId={activeBoard?.id ?? null} draft={!workspace.project && !!initial}
-      busy={boardBusy} error={error} open={workspace.switchBoard} close={workspace.closeBoards} edit={workspace.editProject} />
-    {initial && <div className="board-toolbar"><div className="board-title"><span className="eyebrow">REFERENCE BOARD</span><h2>{activeBoard?.name || 'Untitled board'}</h2></div>
-      <div className="board-tools">{layers.penAssigned && <button className="drawing-destination" title="Show drawing destination" onClick={() => toggleDetails(true, 'Layers')}><Icon name="edit" size={15} />Pen: {layers.active?.name ?? 'Choose layer'}</button>}<button disabled={!api || workspace.busy} onClick={() => void run(async () => addNote(api!))}><Icon name="note" size={17} />Add note</button>
-      <button disabled={!api || boardBusy} onClick={() => void run(async () => { setFocusGenerator(addGenerator(api!)); toggleDetails(true) })}>Image generation</button>
-      <button className="import-button" disabled={!api || workspace.busy} onClick={() => input.current!.click()}><Icon name="image" size={17} />Import originals</button>
-      <button className="icon-button" aria-label="Fit board" title="Fit board" disabled={!api || workspace.busy} onClick={fitBoard}><Icon name="fit" /></button></div>
-    </div>}
     <input ref={input} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" onChange={event => {
       const files = Array.from(event.target.files || []); event.target.value = ''; void run(() => addImages(files))
     }} />
