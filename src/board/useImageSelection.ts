@@ -1,17 +1,20 @@
 import { useEffect, useEffectEvent, useRef, type RefObject } from 'react'
-import { CaptureUpdateAction } from '@excalidraw/excalidraw'
+import { CaptureUpdateAction, getCommonBounds } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI, PointerDownState } from '@excalidraw/excalidraw/types'
 import { boardShortcutBlocked } from './boardShortcuts'
 
 export function useImageSelection(api: ExcalidrawImperativeAPI | null, container: RefObject<HTMLElement | null>, revision: number, ready: () => boolean) {
-  const gesture = useRef<{ pointerId: number; selected: Record<string, true>; revision: number; state?: PointerDownState; id?: string } | null>(null)
+  const anchor = useRef<{ id: string; revision: number; added: string[] } | null>(null)
+  const gesture = useRef<{ pointerId: number; mode: 'anchor' | 'toggle' | 'range'; selected: Record<string, true>; revision: number; state?: PointerDownState; id?: string } | null>(null)
   const capture = useEffectEvent((event: PointerEvent) => {
     gesture.current = null
-    if (!api || !ready() || event.button !== 0 || !event.isPrimary || !event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || boardShortcutBlocked(api, event.target)) return
+    if (!api || !ready() || event.button !== 0 || !event.isPrimary || event.altKey || event.metaKey || (event.ctrlKey && event.shiftKey) || boardShortcutBlocked(api, event.target)) return
     const state = api.getAppState()
     if (state.activeTool.type !== 'selection' || state.viewModeEnabled || state.croppingElementId || state.editingLinearElement) return
     // The editor changes selection before its public pointer-down callback.
-    gesture.current = { pointerId: event.pointerId, selected: { ...state.selectedElementIds }, revision }
+    const mode = event.ctrlKey ? 'toggle' : event.shiftKey ? 'range' : 'anchor'
+    if (mode !== 'range') anchor.current = null
+    gesture.current = { pointerId: event.pointerId, mode, selected: mode === 'anchor' ? {} : { ...state.selectedElementIds }, revision }
   })
   const down = useEffectEvent<Parameters<ExcalidrawImperativeAPI['onPointerDown']>[0]>((_tool, state, event) => {
     const click = gesture.current, image = state.hit.element
@@ -29,12 +32,43 @@ export function useImageSelection(api: ExcalidrawImperativeAPI | null, container
     if (gesture.current !== click) return
     gesture.current = null
     if (!api || !ready() || revision !== click.revision) return
-    const image = api.getSceneElements().find(e => e.id === click.id)
-    if (!image || image.locked) return
+    if (!click.id) return
+    if (click.mode === 'anchor') {
+      anchor.current = { id: click.id, revision, added: [] }
+      return
+    }
+    const elements = api.getSceneElements()
+    const image = elements.find(e => e.id === click.id)
+    if (image?.type !== 'image' || image.locked) return
     const selected = { ...click.selected }
-    if (selected[image.id]) delete selected[image.id]
+    if (click.mode === 'range') {
+      const from = anchor.current
+      const first = from?.revision === revision && selected[from.id] && elements.find(e => e.id === from.id)
+      if (!from || !first || first.type !== 'image' || first.locked) {
+        // With no selected anchor, let the editor handle this first Shift-click.
+        anchor.current = selected[image.id] ? null : { id: image.id, revision, added: [] }
+        return
+      }
+      // Adjust only the previous range; keep separately selected items.
+      for (const id of from.added) delete selected[id]
+      from.added = []
+      const [left, top, right, bottom] = getCommonBounds([first, image])
+      for (const item of elements) {
+        if (item.type !== 'image' || item.locked) continue
+        if (item !== first && item !== image) {
+          const [x1, y1, x2, y2] = getCommonBounds([item])
+          const area = (x2 - x1) * (y2 - y1)
+          const overlap = Math.max(0, Math.min(right, x2) - Math.max(left, x1)) * Math.max(0, Math.min(bottom, y2) - Math.max(top, y1))
+          if (area <= 0 || overlap < area * 0.6) continue
+        }
+        if (!selected[item.id]) from.added.push(item.id)
+        selected[item.id] = true
+        if (item.frameId) delete selected[item.frameId]
+      }
+    } else if (selected[image.id]) delete selected[image.id]
     else {
       selected[image.id] = true
+      anchor.current = { id: image.id, revision, added: [] }
       // A frame and its contents must not be transformed simultaneously.
       if (image.frameId) delete selected[image.frameId]
     }

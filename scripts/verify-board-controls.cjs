@@ -78,7 +78,7 @@ async function selectionCheck() {
   await click('a')
   assert.deepEqual((await state()).selection, ['a'], 'Plain click still replaces selection')
   await click('b', 'Shift')
-  assert.deepEqual((await state()).selection, ['a', 'b'], 'Native Shift+click still works')
+  assert.deepEqual((await state()).selection, ['a', 'b'], 'Shift+click includes both endpoints')
   await page.getByLabel('Grid mode').selectOption('off')
   await drag('b', 37, 23, 'Control')
   const b = (await geometry()).find(e => e.id === 'b')
@@ -89,6 +89,33 @@ async function selectionCheck() {
   await click('a', 'Alt')
   assert.equal((await geometry()).length, 4, 'Alt size picking does not duplicate or toggle multiple selection')
   console.log('PASS Ctrl+click add/remove, grouped images, plain/Shift click and Ctrl+drag; image data unchanged by selection')
+  await page.evaluate(() => {
+    const api = window.trial.api
+    const items = [
+      { id: 'first', x: 90 }, { id: 'second', x: 230, angle: Math.PI / 10 },
+      { id: 'threshold', x: 370, y: 240 }, { id: 'last', x: 680 },
+      { id: 'outside', x: 510, y: 241 }, { id: 'locked', x: 600, width: 50, locked: true },
+      { id: 'note', x: 475, width: 25, type: 'rectangle' },
+    ]
+    api.updateScene({ elements: window.trial.restoreElements(items.map(item => ({
+      type: 'image', width: 100, height: 100, y: 200, fileId: 'original', scale: [1, 1], status: 'saved', ...item, x: item.x + 150,
+    })), null), appState: { selectedElementIds: {} }, captureUpdate: 'NEVER' })
+  })
+  await page.waitForFunction(() => window.trial.api.getSceneElements()[0]?.id === 'first' && !Object.keys(window.trial.api.getAppState().selectedElementIds).length)
+  await click('first')
+  assert.deepEqual((await state()).selection, ['first'])
+  await click('last', 'Shift')
+  const range = ['first', 'last', 'second', 'threshold']
+  assert.deepEqual((await state()).selection, range, 'Both endpoints plus images at least 60% inside, not locked items or notes')
+  await click('second', 'Shift')
+  assert.deepEqual((await state()).selection, ['first', 'second'], 'A second Shift-click shortens the range from its original anchor')
+  await click('last')
+  assert.deepEqual((await state()).selection, ['last'], 'Plain click starts a fresh range')
+  await click('first', 'Shift')
+  assert.deepEqual((await state()).selection, range, 'Right-to-left selects the same images')
+  await click('second', 'Control')
+  assert.deepEqual((await state()).selection, ['first', 'last', 'threshold'], 'Ctrl-click can refine a spatial range')
+  console.log('PASS Shift-click image ranges in either direction, overlap threshold, range adjustment and Ctrl refinement')
 }
 async function snappingCheck() {
   const grid = page.getByRole('button', { name: 'Grid snap', exact: true }), objects = page.getByRole('button', { name: 'Object snap', exact: true })

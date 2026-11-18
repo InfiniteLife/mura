@@ -84,16 +84,18 @@ async function run() {
   await page.evaluate(() => window.trial.api.updateScene({ appState: { selectedElementIds: {} }, captureUpdate: 'NEVER' }))
   await page.waitForFunction(() => Object.keys(window.trial.api.getAppState().selectedElementIds).length === 0)
   const modifier = process.argv.includes('--shift') ? 'Shift' : 'Control'
-  await page.keyboard.down(modifier)
-  for (let i = 0; i < count; i++) {
+  const clicks = modifier === 'Shift' ? [0, count - 1] : Array.from({ length: count }, (_, i) => i)
+  for (const i of clicks) {
     const point = await page.evaluate(i => {
       const api = window.trial.api, e = api.getSceneElements()[i], s = api.getAppState()
       return { x: s.offsetLeft + (e.x + e.width / 2 + s.scrollX) * s.zoom.value, y: s.offsetTop + (e.y + e.height / 2 + s.scrollY) * s.zoom.value }
     }, i)
+    const modified = modifier === 'Control' || i !== 0
+    if (modified) await page.keyboard.down(modifier)
     await page.mouse.click(point.x, point.y)
+    if (modified) await page.keyboard.up(modifier)
   }
-  await page.keyboard.up(modifier)
-  assert.equal(await page.evaluate(() => Object.values(window.trial.api.getAppState().selectedElementIds).filter(Boolean).length), count, `Holding ${modifier} and clicking four images must retain all four for copying`)
+  assert.equal(await page.evaluate(() => Object.values(window.trial.api.getAppState().selectedElementIds).filter(Boolean).length), count, `${modifier} selection must include all four images for copying`)
   await page.waitForFunction(count => Object.keys(window.trial.api.getAppState().selectedElementIds).length === count, count)
   const originals = await page.evaluate(() => window.trial.read())
   await page.keyboard.press('Control+c')

@@ -52,8 +52,12 @@ version-1 project format remain intact. No user-data migration is performed.
   Guides currently use the SDK's solid lines, not dotted lines.
 - Ctrl+left-click adds/removes individual images from the selection, including
   images in grouped outputs. Ordinary dragging moves the selected images together;
-  Shift-click, Alt size picking/duplication and native Ctrl-drag box selection remain
-  unchanged. Selection changes do not alter original assets or group membership.
+  Alt size picking/duplication and native Ctrl-drag box selection remain unchanged.
+- Click an image, then Shift-click another to select a spatial range. Both endpoints
+  are included, plus unlocked images with at least 60% of their on-board bounding
+  box inside the rectangle spanned by the endpoints. Another Shift-click adjusts
+  the range from the same starting image. Ctrl-click refines the selection one
+  image at a time. Neither gesture changes original assets or group membership.
 - Fit board frames current content. Original image pixels are never resized by
   this display operation. Existing wheel/fine-wheel and clipboard behavior remain.
 
@@ -133,7 +137,7 @@ clipboard writes. `MURA_CHECK_APP_ROOT` can point at an isolated build wrapper t
 avoid rebuilding or launching the user's running app.
 
 `verify-multiple-image-clipboard.cjs` selects four generated images through real
-Ctrl-clicks (`--shift` uses Shift-clicks), renames one, and verifies all file names,
+Ctrl-clicks (`--shift` uses just the two endpoints), renames one, and verifies all file names,
 original bytes and Mura paste metadata. `verify-image-clipboard.cjs` checks the
 single-image PNG path. Both intercept clipboard writes by default; `--native`
 requires explicit user agreement to temporarily replace the Windows clipboard,
