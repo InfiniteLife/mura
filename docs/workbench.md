@@ -61,6 +61,27 @@ version-1 project format remain intact. No user-data migration is performed.
 - Fit board frames current content. Original image pixels are never resized by
   this display operation. Existing wheel/fine-wheel and clipboard behavior remain.
 
+## Image Stacks
+
+- Select two or more loose images and choose **Make stack**. To pick the cover
+  explicitly, right-click that image within the selection and choose **Make
+  stack with this cover**. Only the offset page outlines surround the art.
+- Drag an image near a stack to reveal its add tray. Only the **pointer** inside
+  the tray on release adds the image. Dropping on the cover is an ordinary
+  board move. Hovering, selecting or panning doesn't show a tray.
+- Select one stack or several and click **Expand**. Versions unfold below their
+  covers; unrelated board items stay put. A version has a **Use as cover**
+  action and space for an optional note. **Collapse** hides the history;
+  **Unstack** instead returns its images to the board.
+- For a temporary comparison, select a cover, leave the pointer over it, and
+  hold **Alt** while scrolling. The preview uses the board zoom and closes when
+  Alt is released. Browsing does not promote a version. Plain wheel still zooms.
+- **Edit with AI** on a stack sends its cover as the reference and returns new
+  versions to that stack. Independent generations still produce loose results.
+- Stacking changes are saved with the board and support Undo. Expanding and
+  previewing are local to the current view. Copying or duplicating a cover
+  copies the visible image, not the entire archive.
+
 ## Boundaries
 
 No cloud, dependency graph, image generation, 3D viewers, destructive deletion,

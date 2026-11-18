@@ -5,16 +5,20 @@ import type { GenerationConfig, GenerationJob } from '../shared/generation'
 import type { ImageFile } from '../shared/project'
 import { layoutGenerationStrip, resultGroupId } from './generationLayout'
 import { isGenerationConnection } from './generationConnections'
+import { appendGeneratedVersions, stackVersions } from './imageStackActions'
+import { importedGenerationOutputs } from '../shared/generationOutputs'
 
 export const isGenerator = (element: ExcalidrawElement) => !!element.customData?.muraGenerator
 export const isGenerationSource = (element: ExcalidrawElement) => !isGenerator(element) && (element.type === 'image' || element.type === 'text' && !element.containerId || !!element.customData?.muraNote)
-export function addGenerator(api: ExcalidrawImperativeAPI, config: GenerationConfig = { version: 1, provider: 'codex', prompt: '' }, sourceIds?: string[]) {
+export function addGenerator(api: ExcalidrawImperativeAPI, config: GenerationConfig = { version: 1, provider: 'codex', prompt: '' }, sourceIds?: string[], editImageId?: string) {
   const state = api.getAppState(), selected = api.getSceneElements().filter(e => (sourceIds ? sourceIds.includes(e.id) : state.selectedElementIds[e.id]) && isGenerationSource(e))
   const point = selected.length ? { x: (Math.min(...selected.map(e => e.x)) + Math.max(...selected.map(e => e.x + e.width))) / 2 - 180, y: Math.max(...selected.map(e => e.y + e.height)) + 100 }
     : viewportCoordsToSceneCoords({ clientX: state.offsetLeft + state.width / 2 - 180, clientY: state.offsetTop + state.height / 2 - 32 }, state)
+  const cover = editImageId && selected.find(e => e.id === editImageId && e.type === 'image' && stackVersions(e).length)
+  const editTarget = cover ? { muraEditStack: { coverId: cover.id, collectionId: cover.customData!.muraStack.collectionId || cover.id } } : {}
   // Keep the filled native hit target for dragging/binding; the overlay draws the pill.
   const [element] = convertToExcalidrawElements([{ type: 'rectangle', ...point, width: 360, height: 64, roughness: 0, strokeWidth: 1, opacity: 0,
-    strokeColor: '#a58d68', backgroundColor: '#27292d', fillStyle: 'solid', roundness: { type: 3 }, customData: { muraGenerator: config } }])
+    strokeColor: '#a58d68', backgroundColor: '#27292d', fillStyle: 'solid', roundness: { type: 3 }, customData: { muraGenerator: config, ...editTarget } }])
   api.updateScene({ elements: [...api.getSceneElements(), element], appState: { selectedElementIds: { [element.id]: true } }, captureUpdate: CaptureUpdateAction.IMMEDIATELY })
   for (const source of selected) connectGeneration(api, source.id, element.id)
   return element.id
@@ -68,13 +72,13 @@ export function protectGenerationConnections(elements: readonly ExcalidrawElemen
   })
   return changed ? next : null
 }
-export async function addGenerationResults(api: ExcalidrawImperativeAPI, job: GenerationJob, files: ImageFile[]) {
-  const elements = api.getSceneElements(), generator = elements.find(e => e.id === job.generatorId)
+export async function addGenerationResults(api: ExcalidrawImperativeAPI, job: GenerationJob, files: ImageFile[], isCurrent: () => boolean = () => true) {
+  const present = importedGenerationOutputs(api.getSceneElements(), job.id)
   const state = api.getAppState(), fallback = viewportCoordsToSceneCoords({ clientX: state.offsetLeft + state.width / 2, clientY: state.offsetTop + state.height / 2 }, state)
   const shapes: Parameters<typeof convertToExcalidrawElements>[0] = [], sizes: { width: number; height: number }[] = []
   const assets: BinaryFileData[] = []
   for (const output of job.outputs) {
-    if (elements.some(e => e.customData?.muraGenerationResult?.runId === job.id && e.customData.muraGenerationResult.outputId === output.id)) continue
+    if (present.has(output.id)) continue
     const file = files.find(f => f.id === output.id)
     if (!file) throw new Error('Generated image is unavailable; pending output has been kept.')
     const bitmap = await createImageBitmap(await (await fetch(file.dataURL)).blob())
@@ -87,10 +91,24 @@ export async function addGenerationResults(api: ExcalidrawImperativeAPI, job: Ge
       assets.push(file as BinaryFileData)
     } finally { bitmap.close() }
   }
+  if (!isCurrent()) throw new Error('Board changed before importing; generated results are still waiting.')
   if (!shapes.length) return
   const current = api.getSceneElements()
+  const generator = current.find(e => e.id === job.generatorId)
   const positions = layoutGenerationStrip(current.filter(e => e.type !== 'arrow' && !e.isDeleted), generator || { ...fallback, width: 0, height: 0 }, sizes)
   shapes.forEach((shape, index) => Object.assign(shape, positions[index]))
+  const alreadyAdded = importedGenerationOutputs(current, job.id)
+  const images = convertToExcalidrawElements(shapes).filter(e => e.type === 'image').filter(e => !alreadyAdded.has(e.customData!.muraGenerationResult.outputId))
+  if (!images.length) return
+  const cover = job.stackTarget && current.find(e => e.id === job.stackTarget!.coverId && e.type === 'image' && !e.locked &&
+    stackVersions(e).length && (e.customData!.muraStack.collectionId || e.id) === job.stackTarget!.collectionId)
+  const all = api.getSceneElementsIncludingDeleted()
   api.addFiles(assets)
-  api.updateScene({ elements: [...api.getSceneElements(), ...convertToExcalidrawElements(shapes)], captureUpdate: CaptureUpdateAction.IMMEDIATELY })
+  if (cover?.type === 'image') {
+    const updated = appendGeneratedVersions(cover, images)
+    api.updateScene({ elements: all.map(e => e.id === cover.id ? updated : e), captureUpdate: CaptureUpdateAction.IMMEDIATELY })
+    return 'stack'
+  }
+  api.updateScene({ elements: [...all, ...images], captureUpdate: CaptureUpdateAction.IMMEDIATELY })
+  return job.stackTarget ? 'unavailable-stack' : 'board'
 }

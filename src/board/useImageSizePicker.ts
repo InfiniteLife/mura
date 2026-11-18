@@ -1,8 +1,9 @@
 import { useEffect, useEffectEvent, useRef, type RefObject } from 'react'
-import { CaptureUpdateAction, newElementWith, updateBoundElements } from '@excalidraw/excalidraw'
+import { CaptureUpdateAction, newElementWith } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI, PointerDownState } from '@excalidraw/excalidraw/types'
-import type { ExcalidrawImageElement, SceneElementsMap } from '@excalidraw/excalidraw/element/types'
+import type { ExcalidrawImageElement } from '@excalidraw/excalidraw/element/types'
 import { boardShortcutBlocked } from './boardShortcuts'
+import { withResizedImageBindings } from './imageBindings'
 
 type Size = { width: number; height: number }
 const validSize = ({ width, height }: Size) => Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0
@@ -45,14 +46,7 @@ export function useImageSizePicker(api: ExcalidrawImperativeAPI | null, containe
       return image
     })
     if (changed.length) {
-      // The SDK binding helper mutates arrows and their labels. Work on detached copies,
-      // then capture image geometry and connections together as one undoable edit.
-      const map = new Map(elements.map(element => [element.id, element])) as SceneElementsMap
-      const dependents = new Set(changed.flatMap(image => image.boundElements?.map(bound => bound.id) || []))
-      for (const id of [...dependents]) for (const bound of map.get(id)?.boundElements || []) if (bound.type === 'text') dependents.add(bound.id)
-      for (const id of dependents) { const element = map.get(id); if (element) map.set(id, structuredClone(element)) }
-      for (const image of changed) updateBoundElements({ ...image, isDeleted: false }, map, { newSize: image })
-      api.updateScene({ elements: [...map.values()], captureUpdate: CaptureUpdateAction.IMMEDIATELY })
+      api.updateScene({ elements: withResizedImageBindings(elements, changed), captureUpdate: CaptureUpdateAction.IMMEDIATELY })
     }
     message(count ? `Fit ${count} image${count === 1 ? '' : 's'} to picked size. Original resolution unchanged.` : 'Select an unlocked image to fit to the picked size.')
   })

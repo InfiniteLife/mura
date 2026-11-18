@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { SceneElement, ImageFile } from '../../shared/project'
-import { object, validateGenerationConfig, validateGenerationSettings, type GenerationJob, type GenerationRequest, type GenerationSettings } from '../../shared/generation'
+import { isGenerationStackTarget, object, validateGenerationConfig, validateGenerationSettings, type GenerationJob, type GenerationRequest, type GenerationSettings } from '../../shared/generation'
+import { importedGenerationOutputs } from '../../shared/generationOutputs'
 import type { GenerationProviderRun } from './types'
 import { atomicWrite, optionalText } from '../projectStore'
 import { imageMime } from './images'
@@ -36,6 +37,7 @@ export class GenerationJobs {
         !(['projectId', 'boardId', 'generatorId', 'prompt', 'message'] as const).every(key => typeof job[key] === 'string') ||
         !['codex', 'comfyui'].includes(job.provider) || !Number.isFinite(job.createdAt) ||
         !Array.isArray(job.sourceIds) || job.sourceIds.some(id => typeof id !== 'string') ||
+        job.stackTarget !== undefined && (!isGenerationStackTarget(job.stackTarget) || !job.sourceIds.includes(job.stackTarget.coverId)) ||
         !Array.isArray(job.outputs) || job.outputs.length > 8 || job.outputs.some(o => !object(o) || !uuid.test(o.id) || !suffix(o.mimeType) || typeof o.name !== 'string' || !Number.isSafeInteger(o.bytes) || o.bytes <= 0 || o.bytes > 128 * 1024 * 1024)) {
         throw new Error(`Generation history is unreadable: ${path}. Existing output files were kept.`)
       }
@@ -73,6 +75,7 @@ export class GenerationJobs {
     if (typeof request.generatorId !== 'string' || !request.generatorId || typeof request.prompt !== 'string' || request.prompt.length > 100000 ||
       !Array.isArray(request.sourceIds) || request.sourceIds.length > 256 || request.sourceIds.some(id => typeof id !== 'string' || id.length > 1000) ||
       !Array.isArray(request.references) || request.references.length > 16 || request.references.some(ref => !object(ref) || typeof ref.elementId !== 'string' || typeof ref.name !== 'string' || ref.name.length > 1000 || !suffix(ref.mimeType)) ||
+      request.stackTarget !== undefined && (!isGenerationStackTarget(request.stackTarget) || !request.sourceIds.includes(request.stackTarget.coverId) || !request.references.some(ref => ref.elementId === request.stackTarget!.coverId)) ||
       request.config.provider === 'codex' && !request.prompt.trim()) throw new Error('Invalid generation inputs (maximum 16 images; Codex requires a prompt).')
     await this.ready
     if (this.closed) throw new Error('Generation is shutting down.')
@@ -80,6 +83,7 @@ export class GenerationJobs {
     const id = randomUUID(), controller = new AbortController(), directory = join(this.directory, id)
     const stored: StoredJob = { version: 1, root: origin.root, job: { id, projectId: origin.projectId, boardId: origin.boardId,
       generatorId: request.generatorId, provider: request.config.provider, prompt: request.prompt, sourceIds: request.sourceIds,
+      ...(request.stackTarget && { stackTarget: request.stackTarget }),
       createdAt: Date.now(), status: 'running', message: 'Preparing inputs', outputs: [] } }
     this.records.set(id, stored)
     const prepare = async () => {
@@ -160,8 +164,8 @@ export class GenerationJobs {
     await this.ready
     const stored = this.owned(origin, id, true), job = stored.job
     if (job.status === 'imported') return
-    if (job.status !== 'completed' || !job.outputs.every(output => elements.some(element => element.type === 'image' && !element.isDeleted &&
-      object(element.customData) && object(element.customData.muraGenerationResult) && element.customData.muraGenerationResult.runId === id && element.customData.muraGenerationResult.outputId === output.id))) {
+    const present = importedGenerationOutputs(elements, id)
+    if (job.status !== 'completed' || !job.outputs.every(output => present.has(output.id))) {
       throw new Error('All generated results must be present in the saved board before acknowledging import.')
     }
     const imported: StoredJob = { ...stored, job: { ...job, status: 'imported', message: 'Added to board' } }

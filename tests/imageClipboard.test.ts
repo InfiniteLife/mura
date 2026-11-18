@@ -51,6 +51,18 @@ test('invalid/missing assets and mixed selections fail before any exports are cr
   expect(await readdir(root)).toEqual([])
 })
 
+test('copies only visible images, leaving stack history and its originals on the board', async () => {
+  const root = await temp(), input = selection(), hidden = { ...input.elements[0], id: 'hidden', fileId: 'hidden-file',
+    scale: [1, 1], groupIds: [], isDeleted: false, locked: false, version: 1, versionNonce: 1, seed: 1, updated: 1,
+    opacity: 100, status: 'saved', fillStyle: 'solid', strokeStyle: 'solid', strokeColor: 'transparent', backgroundColor: 'transparent', roughness: 1, strokeWidth: 1 }
+  input.elements[0].customData = { name: 'Current.png', muraStack: { versions: [hidden] } }
+  input.files['hidden-file'] = { ...input.files.original, id: 'hidden-file' }
+  const original = structuredClone(input), scene = JSON.parse((await prepareImageSelection(root, input)).scene)
+  expect(scene.elements[0].customData).toEqual({ name: 'Current.png' })
+  expect(Object.keys(scene.files)).toEqual(['original'])
+  expect(input).toEqual(original)
+})
+
 test('asset IDs remain data keys even when they match JavaScript object properties', async () => {
   const input = selection(), file = input.files.original
   input.files = Object.fromEntries([['__proto__', { ...file, id: '__proto__' }]])

@@ -26,6 +26,19 @@ describe('generation graph', () => {
     expect(result.sourceIds).toEqual(['note'])
   })
 
+  it('collects only edits explicitly started on the same still-connected stack', () => {
+    const target = { coverId: 'image', collectionId: 'stack-one' }
+    const stack = { ...picture, customData: { muraStack: { collectionId: target.collectionId, versions: [
+      { id: 'old', type: 'image', fileId: 'archived', width: 45, height: 80 }] } } }
+    const edit = { ...node, customData: { ...(node.customData as object), muraEditStack: target } }
+    const resolve = (generator: SceneElement, source = stack, links = [link('wire', 'image')]) =>
+      resolveGeneration([generator, source, ...links], files, node.id)
+    expect(resolve(edit).stackTarget).toEqual(target)
+    expect(resolve(node).stackTarget).toBeUndefined()
+    expect(resolve(edit, stack, []).stackTarget).toBeUndefined()
+    expect(resolve(edit, { ...stack, customData: { muraStack: { ...stack.customData.muraStack, collectionId: 'replacement' } } }).stackTarget).toBeUndefined()
+  })
+
   it('reports broken references instead of silently changing the prompt', () => {
     expect(() => resolveGeneration([node, link('a', 'gone')], files, 'generate')).toThrow(/missing/i)
     expect(() => resolveGeneration([node, { ...picture, isDeleted: true }, link('a', 'image')], files, 'generate')).toThrow(/missing/i)

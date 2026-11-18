@@ -1,8 +1,9 @@
 import type { BoardSnapshot, ProjectManifest, SceneElement, ViewState } from '../shared/project'
+import { allBoardImages, hasImageStack, stackVersions } from '../shared/imageStack'
 
 export interface AssetReference { hash: string; mimeType: string; created: number }
 export interface BoardFile {
-  format: 'mura-board'; version: 1 | 2; id: string
+  format: 'mura-board'; version: 1 | 2 | 3; id: string
   annotations?: BoardSnapshot['annotations']
   elements: readonly SceneElement[]
   assets: Record<string, AssetReference>
@@ -47,12 +48,14 @@ export function validateManifest(value: unknown): asserts value is ProjectManife
   }
   for (const board of value.boards) requireValue(board.folderId === null || folders.has(board.folderId), 'Unknown board folder')
 }
-export function validateElements(value: unknown): asserts value is SceneElement[] {
+export function validateElements(value: unknown, archived = false): asserts value is SceneElement[] {
   requireValue(Array.isArray(value), 'Invalid board elements')
   const ids = new Set<string>()
   for (const e of value) {
     requireValue(record(e) && typeof e.id === 'string' && e.id.length > 0 && e.id.length <= 256 && !ids.has(e.id) && types.has(e.type), 'Invalid or duplicate board element')
     ids.add(e.id)
+    const versions = stackVersions(e as SceneElement)
+    if (versions.length) validateElements(versions, true)
     for (const key of ['x', 'y', 'width', 'height', 'angle']) requireValue(typeof e[key] === 'number' && Number.isFinite(e[key]), `Invalid board element ${key}`)
     requireValue(e.width >= 0 && e.height >= 0, 'Invalid board element size')
     // Validate structures consumed by upstream restore/render without dropping extension fields.
@@ -76,6 +79,14 @@ export function validateElements(value: unknown): asserts value is SceneElement[
       requireValue(e.fixedSegments == null || (Array.isArray(e.fixedSegments) && e.fixedSegments.every((s: unknown) => record(s) && Number.isInteger(s.index) && point(s.start) && point(s.end))), 'Invalid arrow fixedSegments')
     }
     if (e.type === 'image') {
+      // Live scene elements go through SDK restore; archived snapshots are promoted directly.
+      if (archived) {
+        requireValue(Number.isSafeInteger(e.version) && e.version >= 1 && Array.isArray(e.scale) && Array.isArray(e.groupIds) &&
+          e.isDeleted === false && typeof e.locked === 'boolean' && ['pending', 'saved', 'error'].includes(e.status) &&
+          ['strokeColor', 'backgroundColor', 'fillStyle', 'strokeStyle'].every(key => typeof e[key] === 'string') &&
+          ['versionNonce', 'updated', 'seed', 'strokeWidth', 'roughness', 'opacity'].every(key => Number.isFinite(e[key])),
+        'Invalid archived image snapshot; required image properties are missing or invalid')
+      }
       requireValue(typeof e.fileId === 'string' && e.fileId.length > 0, 'Image is missing its asset identity')
       requireValue(e.scale == null || (point(e.scale) && e.scale.every((n: number) => n === -1 || n === 1)), 'Invalid image scale')
       requireValue(e.crop == null || (record(e.crop) && ['x', 'y', 'width', 'height', 'naturalWidth', 'naturalHeight'].every(key => Number.isFinite(e.crop[key])) && e.crop.width > 0 && e.crop.height > 0 && e.crop.naturalWidth > 0 && e.crop.naturalHeight > 0), 'Invalid image crop')
@@ -109,14 +120,15 @@ function validateAnnotations(value: unknown) {
   }
 }
 export function validateBoard(value: unknown, id: string): asserts value is BoardFile {
-  requireValue(record(value) && value.format === 'mura-board' && (value.version === 1 || value.version === 2) && value.id === id, 'Invalid board format, version or identity')
+  requireValue(record(value) && value.format === 'mura-board' && [1, 2, 3].includes(value.version) && value.id === id, 'Invalid board format, version or identity')
   if (value.version === 2 || value.annotations !== undefined) validateAnnotations(value.annotations)
   validateElements(value.elements)
+  requireValue(value.version === 3 || !value.elements.some(hasImageStack), 'Image stacks require board version 3')
   requireValue(record(value.assets) && typeof value.viewBackgroundColor === 'string', 'Invalid board asset references')
   for (const asset of Object.values(value.assets)) {
     requireValue(record(asset) && typeof asset.hash === 'string' && /^[a-f0-9]{64}$/.test(asset.hash) && Object.hasOwn(extensions, asset.mimeType) && Number.isFinite(asset.created), 'Invalid asset reference')
   }
-  for (const e of value.elements) if (e.type === 'image') requireValue(Object.hasOwn(value.assets, e.fileId as string), 'Board image asset is missing')
+  for (const e of allBoardImages(value.elements)) requireValue(Object.hasOwn(value.assets, e.fileId as string), `Board image asset is missing: ${e.fileId}`)
 }
 export function localView(state: ViewState): Required<ViewState> {
   const view = { scrollX: state.scrollX ?? 0, scrollY: state.scrollY ?? 0, zoom: state.zoom ?? { value: 1 }, theme: state.theme ?? 'dark' }

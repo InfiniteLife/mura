@@ -5,6 +5,7 @@ import { dirname, join, win32 } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { extensions, record, validateElements } from './projectFormat'
 import { imageSelectionClipboardType, type ImageSelection } from '../shared/imageClipboard'
+import { withoutImageStack } from '../shared/imageStack'
 
 function imageName(name: unknown, extension: string, used: Set<string>) {
   const leaf = typeof name === 'string' ? win32.basename(name) : 'Image'
@@ -44,7 +45,7 @@ export async function prepareImageSelection(root: string, input: ImageSelection)
   }
   return {
     uris: exports.map(file => pathToFileURL(file.path).href).join('\r\n'),
-    scene: JSON.stringify({ type: 'excalidraw/clipboard', elements: input.elements.map(image => ({ ...image, frameId: null })), files, hashes }),
+    scene: JSON.stringify({ type: 'excalidraw/clipboard', elements: input.elements.map(image => ({ ...withoutImageStack(image), frameId: null })), files, hashes }),
   }
 }
 

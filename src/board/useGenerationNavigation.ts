@@ -7,12 +7,13 @@ import type { useGeneration } from './useGeneration'
 import { boardShortcutBlocked } from './boardShortcuts'
 import { generationActivity, generationTargets, visibleGenerationResult, type GenerationTargets } from './generationAvailability'
 import { itemAtPoint } from './generationEditing'
+import { stackVersions } from './imageStackActions'
 
 interface Bookmark { root: string; boardId: string; scrollX: number; scrollY: number; zoom: AppState['zoom'] }
 interface Visit { root: string; boardId: string; job?: GenerationJob; generatorId?: string; view?: Bookmark; from?: Bookmark }
 const viewedPreference = 'mura-viewed-generations'
 
-export function useGenerationNavigation(api: ExcalidrawImperativeAPI | null, workspace: ReturnType<typeof useProject>, generation: ReturnType<typeof useGeneration>, importing: MutableRefObject<boolean>, editorReady: () => boolean) {
+export function useGenerationNavigation(api: ExcalidrawImperativeAPI | null, workspace: ReturnType<typeof useProject>, generation: ReturnType<typeof useGeneration>, importing: MutableRefObject<boolean>, editorReady: () => boolean, expandStacks?: (coverIds: string[]) => void) {
   const [request, setRequest] = useState<Visit | null>(null), [previous, setPrevious] = useState<Bookmark | null>(null)
   const active = useRef<Visit | null>(null), processing = useRef(false)
   const [viewed, setViewed] = useState<ReadonlySet<string>>(new Set())
@@ -75,7 +76,8 @@ export function useGenerationNavigation(api: ExcalidrawImperativeAPI | null, wor
         bounds = images.map(image => getCommonBounds([image]))
         candidates = elements.filter(e => e.opacity > 0 && e.type !== 'frame' && e.type !== 'magicframe')
         frames = new Map(elements.filter(e => e.type === 'frame' || e.type === 'magicframe').map(e => [e.id, [e.x, e.y, e.x + e.width, e.y + e.height]]))
-        available = images.length > 0 && images.every(image => image.type === 'image' && image.opacity > 0 && image.status === 'saved')
+        available = images.length > 0 && images.every(image => image.type === 'image' && image.opacity > 0 && image.status === 'saved') &&
+          !elements.some(e => e.type === 'image' && stackVersions(e).some(v => v.customData?.muraGenerationResult?.runId === job.id))
         dirty = true
       }
       const state = api.getAppState()
@@ -160,10 +162,16 @@ export function useGenerationNavigation(api: ExcalidrawImperativeAPI | null, wor
           const current = generation.jobs.find(job => job.id === request.job!.id) || request.job
           if (current.status === 'completed' && !await generation.importResult(current)) return
           if (active.current !== request || !workspace.isCurrent(revision)) return
-          const elements = api.getSceneElements(), results = elements.filter(e => e.type === 'image' && e.customData?.muraGenerationResult?.runId === current.id)
+          const elements = api.getSceneElements()
+          const covers = new Set(elements.filter(e => e.type === 'image' && stackVersions(e).some(v => v.customData?.muraGenerationResult?.runId === current.id)).map(e => e.id))
+          const results = elements.filter(e => e.type === 'image' && (covers.has(e.id) || e.customData?.muraGenerationResult?.runId === current.id))
           const target = results.length ? results : elements.filter(e => e.id === current.generatorId)
           if (!target.length) { workspace.setMessage('These generation items were removed. Use Back to return.'); return }
           api.scrollToContent(target, { fitToViewport: true, viewportZoomFactor: .8, maxZoom: 1, animate: false })
+          if (covers.size) {
+            api.updateScene({ appState: { selectedElementIds: Object.fromEntries([...covers].map(id => [id, true])), selectedGroupIds: {} }, captureUpdate: CaptureUpdateAction.NEVER })
+            expandStacks?.([...covers])
+          }
           if (results.length && (current.status === 'completed' || current.status === 'imported')) rememberViewed(current.id)
         }
       } catch (error) { workspace.setError(String(error)) }

@@ -80,6 +80,11 @@ switch without clearing the current board or undo history. These are cache budge
 not limits on saved content or total app RAM.
 Add note creates an editable card. The bottom Details button shows selected-item
 information; the grid uses subtle dots with adaptive snapping by default.
+Select two or more images and choose **Make stack** to keep versions together.
+Drag a loose image into the tray **above** a stack to add it; dropping on the
+picture itself still lets you overlap it. **Expand** shows smaller versions
+below one or more selected stacks. To compare without changing the cover, hold
+Alt and scroll over the selected cover. See [image stacks](docs/workbench.md#image-stacks).
 Once a project is open, **Copy board as project...** in the project menu copies only the current board.
 
 **Image generation** adds a compact Codex or ComfyUI node. Select a note, text,
@@ -105,7 +110,7 @@ using its unchanged `%APPDATA%\Mura-Development` profile. The [Excalidraw trial]
 also remains separate on port 3002. Neither existing data set is migrated or replaced.
 
 Checks: `npm test`, `npm run build`, `npm run check:board`, `npm run check:project`,
-`npm run check:workbench`, `npm run check:tabs`, `npm run check:settings`, and
+`npm run check:workbench`, `npm run check:tabs`, `npm run check:stacks`, `npm run check:settings`, and
 `npm run check:generation`, and `npm run check:desktop` (Windows).
 The board check opens the built app with temporary profiles and generated images;
 it replaces clipboard contents. No installer is provided yet.

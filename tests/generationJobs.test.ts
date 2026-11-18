@@ -67,6 +67,23 @@ it('retains completed results across restart, marks interrupted work, and isolat
   await expect(reopened.cancel({ ...origin, projectId: 'other' }, job.id)).rejects.toThrow(/project/i)
 })
 
+it('retains the exact edit stack across restart and acknowledges an archived output on its originating board', async () => {
+  const { jobs, root } = await setup(async () => result)
+  const stackTarget = { coverId: 'image-one', collectionId: 'original-stack' }
+  const job = await jobs.start(origin, { ...request(), stackTarget }, defaultGenerationSettings)
+  await jobs.settle()
+  const reopened = new GenerationJobs(root, { codex: async () => result, comfyui: async () => result })
+  cleanup.push(() => reopened.shutdown())
+  const [completed] = await reopened.list(origin)
+  expect(completed.stackTarget).toEqual(stackTarget)
+  const outputId = completed.outputs[0].id
+  const version = { type: 'image', id: 'version', fileId: outputId, width: 80, height: 80, customData: { muraGenerationResult: { runId: job.id, outputId } } }
+  const saved = [{ id: 'image-one', type: 'image', fileId: 'cover-original', customData: { muraStack: { versions: [version] } } }]
+  await expect(reopened.acknowledge({ ...origin, boardId: 'other' }, job.id, saved)).rejects.toThrow(/originating board/i)
+  await reopened.acknowledge(origin, job.id, saved)
+  expect((await reopened.list(origin))[0].status).toBe('imported')
+})
+
 it('cancels only its owned provider run and records provider failures', async () => {
   const entered = deferred<void>()
   const { jobs } = await setup(input => new Promise((_resolve, reject) => {

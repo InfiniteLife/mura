@@ -35,6 +35,17 @@ test('failed saves remain dirty and can be retried explicitly', async () => {
   queue.dispose()
 })
 
+test('reports a snapshot that cannot collect its referenced originals', async () => {
+  const status = vi.fn(), write = vi.fn()
+  const queue = new SaveCoordinator(() => { throw new Error('Missing archived image') }, write, status)
+  queue.changed()
+  await expect(queue.flush()).rejects.toThrow('Missing archived image')
+  expect(write).not.toHaveBeenCalled()
+  expect(status).toHaveBeenLastCalledWith('Save failed', expect.stringContaining('Missing archived image'))
+  expect(queue.dirty).toBe(true)
+  queue.dispose()
+})
+
 test('an edit during a slow write is eventually autosaved without another gesture', async () => {
   vi.useFakeTimers()
   let value = 1, release!: () => void

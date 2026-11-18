@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Excalidraw, CaptureUpdateAction, convertToExcalidrawElements, restoreAppState, restoreElements, exportToBlob, newElementWith } from '@excalidraw/excalidraw'
+import { Excalidraw, CaptureUpdateAction, convertToExcalidrawElements, restoreAppState, restoreElements, exportToBlob, exportToClipboard, newElementWith } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI, ExcalidrawProps } from '@excalidraw/excalidraw/types'
 import { importImages } from './importImages'
 import { attachWheelZoom } from './wheelZoom'
@@ -20,9 +20,11 @@ import { StudioTitleBar } from './StudioTitleBar'
 import { GenerationActivity } from './GenerationActivity'
 import { useGenerationNavigation } from './useGenerationNavigation'
 import { useGenerationEditing } from './useGenerationEditing'
-import { lastEditingConfig } from './generationEditing'
+import { lastEditingConfig, selectedSetup } from './generationEditing'
 import { useImageSizePicker } from './useImageSizePicker'
 import { useImageSelection } from './useImageSelection'
+import { ImageStacks } from './ImageStacks'
+import { withoutImageStack } from '../shared/imageStack'
 import { copyImage, readImageScene } from './imageClipboard'
 import { boardShortcutBlocked } from './boardShortcuts'
 import { Notifications } from './Notifications'
@@ -61,16 +63,17 @@ export function Board() {
   const [promptFocus, setPromptFocus] = useState<string | null>(null)
   const [nameFocus, setNameFocus] = useState<string | null>(null)
   const applied = useRef({ mount: 0, revision: 0 })
-  const navigation = useGenerationNavigation(api, workspace, generation, importing, () => applied.current.mount === workspace.mount && applied.current.revision === workspace.revision)
+  const [revealStack, setRevealStack] = useState<string[] | null>(null)
+  const navigation = useGenerationNavigation(api, workspace, generation, importing, () => applied.current.mount === workspace.mount && applied.current.revision === workspace.revision, setRevealStack)
   const boardBusy = workspace.busy || generation.pending || navigation.busy
   const { initial, message, error, setMessage, setError } = workspace
-  const editing = useGenerationEditing(api, container, boardBusy, editImage, navigation.visitGenerator, setError, () => void run(copySelectedImages))
+  const editing = useGenerationEditing(api, container, boardBusy, editImage, navigation.visitGenerator, setError, () => void run(copySelectedImages), id => setRevealStack([id]))
   useImageSizePicker(api, container, workspace.revision, () => !boardBusy && !importing.current && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision && workspace.isCurrent(workspace.revision), setMessage)
   useImageSelection(api, container, workspace.revision, () => !boardBusy && !importing.current && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision && workspace.isCurrent(workspace.revision))
   function editImage(id: string) {
     if (!api || boardBusy) return
     try {
-      const node = addGenerator(api, lastEditingConfig(), [id])
+      const node = addGenerator(api, lastEditingConfig(), [id], id)
       toggleDetails(true); setFocusGenerator(node); setPromptFocus(node)
     } catch (error) { setError(String(error)) }
   }
@@ -250,6 +253,11 @@ export function Board() {
       event.preventDefault(); event.stopPropagation()
       if (workspace.busy) return
       void run(() => addImages(Array.from(event.dataTransfer.files), { clientX: event.clientX, clientY: event.clientY }))
+    }} onCutCapture={event => {
+      if (!api || boardShortcutBlocked(api, event.target)) return
+      if (!selectedSetup(api.getSceneElements(), api.getAppState().selectedElementIds).some(e => e.customData?.muraStack)) return
+      event.preventDefault(); event.stopPropagation()
+      setMessage('Unstack first to cut every version. Copy transfers the visible cover only.')
     }} onCopyCapture={event => {
       if (copyingImages.current) {
         event.preventDefault(); event.stopPropagation()
@@ -257,7 +265,15 @@ export function Board() {
       }
       if (!api || boardBusy || boardShortcutBlocked(api, event.target)) return
       const selected = api.getSceneElements().filter(element => api.getAppState().selectedElementIds[element.id])
-      if (!selected.length || !selected.every(element => element.type === 'image')) return
+      if (!selected.length) return
+      if (!selected.every(element => element.type === 'image')) {
+        const setup = selectedSetup(api.getSceneElements(), api.getAppState().selectedElementIds)
+        if (setup.some(element => element.customData?.muraStack)) {
+          event.preventDefault(); event.stopPropagation()
+          void run(() => exportToClipboard({ type: 'json', elements: setup.map(withoutImageStack), files: api.getFiles() }))
+        }
+        return
+      }
       event.preventDefault(); event.stopPropagation()
       void run(copySelectedImages)
     }}>
@@ -268,7 +284,12 @@ export function Board() {
       {initial && <Excalidraw key={workspace.mount} excalidrawAPI={value => { applied.current = { mount: workspace.mount, revision: workspace.revision }; setApi(value) }} initialData={{ ...initial, appState: initialState }} UIOptions={options} autoFocus theme="dark"
         gridModeEnabled={gridMode !== 'off'} objectsSnapModeEnabled={objectSnap}
         viewModeEnabled={boardBusy}
+        onDuplicate={(next, previous) => {
+          const original = new Set(previous.map(e => e.id))
+          return next.map(e => original.has(e.id) ? e : withoutImageStack(e))
+        }}
         onPaste={async (data, event) => {
+          if (data.elements) data.elements = data.elements.map(withoutImageStack)
           // Keyboard and context-menu paste share the original-preserving importer.
           const files = Array.from(event?.clipboardData?.files || [])
           if (!files.length && (data.elements || data.text || data.mixedContent || data.spreadsheet)) return true
@@ -294,6 +315,7 @@ export function Board() {
           workspace.changed(applied.current.revision, elements, state, files)
         }} validateEmbeddable={() => false} />}
       {initial && api && <GenerationOverlay key={`generation-${workspace.revision}`} api={api} jobs={boardJobs} busy={boardBusy} run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} details={() => toggleDetails(true)} error={setError} visitGenerator={navigation.visitGenerator} />}
+      {initial && api && container.current && <ImageStacks key={`stacks-${workspace.revision}`} api={api} host={container.current} selected={selected} busy={boardBusy || layers.penAssigned} error={setError} reveal={revealStack} revealed={() => setRevealStack(null)} />}
       {editing.menu}
       {layers.penAssigned && <div className="ink-history">
         <button aria-label="Undo annotation" title="Undo annotation (Ctrl+Z)" disabled={boardBusy || !layers.canUndo} onClick={() => layers.undo()}><Icon name="undo" size={16} /></button>

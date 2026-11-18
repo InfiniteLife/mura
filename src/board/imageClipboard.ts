@@ -2,6 +2,7 @@ import type { ExcalidrawImageElement } from '@excalidraw/excalidraw/element/type
 import type { BinaryFileData } from '@excalidraw/excalidraw/types'
 import type { ClipboardData } from '@excalidraw/excalidraw/clipboard'
 import { imageSelectionClipboardType } from '../shared/imageClipboard'
+import { withoutImageStack } from '../shared/imageStack'
 
 const sceneType = 'web application/vnd.mura.image+json'
 
@@ -21,7 +22,7 @@ async function originalPng(file: BinaryFileData): Promise<Blob> {
 export async function copyImage(image: ExcalidrawImageElement, file: BinaryFileData) {
   if (!ClipboardItem.supports(sceneType)) throw new Error('This desktop version does not support image copying with board properties.')
   // No text/plain flavor: other apps should receive an image, never internal JSON.
-  const scene = JSON.stringify({ type: 'excalidraw/clipboard', elements: [{ ...image, frameId: null }], files: { [file.id]: file } })
+  const scene = JSON.stringify({ type: 'excalidraw/clipboard', elements: [{ ...withoutImageStack(image), frameId: null }], files: { [file.id]: file } })
   await navigator.clipboard.write([new ClipboardItem({
     'image/png': originalPng(file),
     [sceneType]: new Blob([scene], { type: sceneType.slice(4) }),
@@ -42,7 +43,7 @@ export async function readImageScene(files: File[]): Promise<Pick<ClipboardData,
         const expected = [...scene.hashes].sort(); hashes.sort()
         if (hashes.some((hash, index) => hash !== expected[index])) continue
       }
-      return { elements: scene.elements, files: scene.files }
+      return { elements: scene.elements.map(withoutImageStack), files: scene.files }
     }
     if (files.length !== 1 || files[0].type !== 'image/png') continue
     if (!item.types.includes(sceneType) || !item.types.includes('image/png')) continue
@@ -53,7 +54,7 @@ export async function readImageScene(files: File[]): Promise<Pick<ClipboardData,
     if (!expected.every((byte, index) => byte === actual[index])) continue
     const scene = JSON.parse(await (await item.getType(sceneType)).text())
     if (scene?.type !== 'excalidraw/clipboard' || !Array.isArray(scene.elements) || scene.elements.length !== 1 || scene.elements[0]?.type !== 'image' || !scene.files?.[scene.elements[0].fileId]) throw new Error('The copied Mura image data is invalid. Copy the image again.')
-    return { elements: scene.elements, files: scene.files }
+    return { elements: scene.elements.map(withoutImageStack), files: scene.files }
   }
   return null
 }

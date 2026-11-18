@@ -1,5 +1,6 @@
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { GenerationJob } from '../shared/generation'
+import { stackVersions } from './imageStackVersions'
 
 type Bounds = readonly [number, number, number, number]
 export function visibleGenerationResult([x1, y1, x2, y2]: Bounds, view: { scrollX: number; scrollY: number; zoom: { value: number }; width: number; height: number }, clip?: Bounds): Bounds | undefined {
@@ -20,8 +21,11 @@ export function generationTargets(elements: readonly ExcalidrawElement[]): Gener
   for (const element of elements) {
     if (element.isDeleted) continue
     if (element.customData?.muraGenerator) generators.push(element.id)
-    const run = element.customData?.muraGenerationResult?.runId
-    if (element.type === 'image' && typeof run === 'string') results[run] = (results[run] || 0) + 1
+    if (element.type === 'image') {
+      const count = (run: unknown) => { if (typeof run === 'string') results[run] = (results[run] || 0) + 1 }
+      count(element.customData?.muraGenerationResult?.runId)
+      for (const version of stackVersions(element)) count(version.customData?.muraGenerationResult?.runId)
+    }
   }
   return { generators, results }
 }

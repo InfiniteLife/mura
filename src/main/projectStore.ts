@@ -4,6 +4,7 @@ import { basename, dirname, join } from 'node:path'
 import type { BoardSnapshot, ImageFile, ProjectChange, ProjectDocument, ProjectManifest } from '../shared/project'
 import { extensions, localView, record, stableJSON, validateBoard, validateManifest, validateSnapshot, type AssetReference, type BoardFile } from './projectFormat'
 import type { AssetCache } from './assetCache'
+import { allBoardImages, hasImageStack } from '../shared/imageStack'
 
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT'
 const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
@@ -133,12 +134,12 @@ export class ProjectSession {
       throw new Error('Project changed outside Mura. Save a copy or reopen it before saving; no external edits were overwritten.')
     }
     const elements = input.elements.filter(e => !e.isDeleted)
-    const ids = new Set(elements.filter(e => e.type === 'image').map(e => e.fileId as string))
+    const ids = new Set(Array.from(allBoardImages(elements), e => e.fileId as string))
     const entries: [string, AssetReference][] = [], files: [string, ImageFile][] = []
     for (const id of ids) {
       const incoming = Object.hasOwn(input.files, id) ? input.files[id] : undefined
       const previous = Object.hasOwn(this.board.assets, id) ? this.board.assets[id] : undefined
-      if (!incoming) {
+      if (!Object.hasOwn(input.files, id)) {
         if (!previous) throw new Error(`Image asset was not supplied: ${id}`)
         entries.push([id, previous]); files.push([id, this.snapshot.files[id]]); continue
       }
@@ -162,7 +163,8 @@ export class ProjectSession {
     // Scene-only updates cannot erase ink. An explicit empty list removes the last layer.
     const annotations = input.annotations ?? this.board.annotations
     const annotationData = annotations === undefined ? {} : { annotations }
-    const board: BoardFile = { format: 'mura-board', version: annotations === undefined ? 1 : 2, ...annotationData, id: this.board.id, elements,
+    const version = elements.some(hasImageStack) ? 3 : annotations === undefined ? 1 : 2
+    const board: BoardFile = { format: 'mura-board', version, ...annotationData, id: this.board.id, elements,
       assets: Object.fromEntries(entries), viewBackgroundColor: input.appState.viewBackgroundColor ?? '#ffffff' }
     const text = stableJSON(board), view = localView(input.appState)
     if (text !== this.boardText) {

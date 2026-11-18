@@ -43,6 +43,19 @@ test('never silently supplies a missing or different cached image', () => {
   expect(() => cache.prepare({ ...a, assetVersions: { a: 'new-content' }, snapshot: { ...a.snapshot, files: {} } }, a.snapshot)).toThrow(/missing/i)
 })
 
+test('switching back resolves archived images omitted from transport and rejects a stale hidden original', () => {
+  const cache = new SceneCache(), cover = document('cover'), archived = document('archived'), other = document('other')
+  const version = { ...archived.snapshot.elements[0], x: 1, y: 1, width: 16, height: 16, angle: 0 }
+  cover.snapshot.elements[0].customData = { sourceWidth: 16, sourceHeight: 16, muraStack: { versions: [version] } }
+  Object.assign(cover.snapshot.files, archived.snapshot.files); Object.assign(cover.assetVersions!, archived.assetVersions)
+  cache.prepare(cover, cover.snapshot)
+  expect(cache.knownAssets(cover.snapshot.files)).toEqual(cover.assetVersions)
+  cache.prepare(other, cover.snapshot)
+  const warm = { ...cover, snapshot: { ...cover.snapshot, files: {} } }
+  expect(cache.prepare(warm, other.snapshot).document.snapshot.files).toEqual(cover.snapshot.files)
+  expect(() => cache.prepare({ ...warm, assetVersions: { ...cover.assetVersions, archived: 'changed' } }, other.snapshot)).toThrow(/archived/i)
+})
+
 test('counts newly imported files and does not advertise modified resident contents', () => {
   const cache = new SceneCache(6000), a = document('a'), b = document('b'), imported = document('import')
   cache.prepare(a, a.snapshot)

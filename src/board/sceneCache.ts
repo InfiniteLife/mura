@@ -1,12 +1,13 @@
 import type { BoardSnapshot, ImageFile, ProjectDocument } from '../shared/project'
 import { defaultCacheSettings, type CacheSettings } from '../shared/cacheSettings'
+import { allBoardImages } from '../shared/imageStack'
 
 type Entry = { file: ImageFile; version?: string; bytes: number }
 const same = (a: ImageFile | undefined, b: ImageFile) => a?.dataURL === b.dataURL && a.mimeType === b.mimeType && a.created === b.created
 function decodedSizes(snapshot: BoardSnapshot) {
   const sizes = new Map<string, number>()
-  for (const element of snapshot.elements) {
-    if (element.type !== 'image' || typeof element.fileId !== 'string') continue
+  for (const element of allBoardImages(snapshot.elements)) {
+    if (typeof element.fileId !== 'string') continue
     const data = element.customData as { sourceWidth?: number; sourceHeight?: number } | undefined
     const width = data?.sourceWidth, height = data?.sourceHeight
     // Estimate decoded CPU/GPU copies, not just compressed bytes.
@@ -30,8 +31,8 @@ export class SceneCache {
   prepare(document: ProjectDocument, resident: BoardSnapshot) {
     const project = JSON.stringify([document.root, document.project.id]), sameProject = this.project === project
     const files: Record<string, ImageFile> = Object.assign(Object.create(null), document.snapshot.files)
-    for (const element of document.snapshot.elements) {
-      if (element.type !== 'image' || typeof element.fileId !== 'string' || files[element.fileId]) continue
+    for (const element of allBoardImages(document.snapshot.elements)) {
+      if (typeof element.fileId !== 'string' || files[element.fileId]) continue
       const cached = this.entries.get(element.fileId), version = document.assetVersions?.[element.fileId]
       if (!sameProject || !cached || !version || cached.version !== version) throw new Error(`Missing cached image: ${element.fileId}. Reopen the project.`)
       files[element.fileId] = cached.file

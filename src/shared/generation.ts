@@ -11,12 +11,14 @@ export type SavedWorkflow = NonNullable<GenerationConfig['workflow']>
 export interface WorkflowReadiness { state: 'ready' | 'missing-models' | 'incompatible' | 'unchecked'; message: string }
 export interface WorkflowSummary { id: string; name: string; description: string; source: 'built-in' | 'custom'; readiness: WorkflowReadiness }
 export interface GenerationReference { elementId: string; name: string; mimeType: string; dataURL: string }
+export interface GenerationStackTarget { coverId: string; collectionId: string }
 export interface GenerationRequest {
   generatorId: string
   config: GenerationConfig
   prompt: string
   sourceIds: string[]
   references: GenerationReference[]
+  stackTarget?: GenerationStackTarget
 }
 export interface GenerationSettings { codexPath: string; comfyUrl: string; comfyInstallationId?: string; comfyAutoStart?: boolean }
 export const defaultGenerationSettings: GenerationSettings = { codexPath: '', comfyUrl: 'http://127.0.0.1:8188', comfyInstallationId: '', comfyAutoStart: false }
@@ -31,6 +33,7 @@ export interface GenerationJob {
   provider: GenerationProvider
   prompt: string
   sourceIds: string[]
+  stackTarget?: GenerationStackTarget
   createdAt: number
   status: 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted' | 'imported'
   message: string
@@ -53,6 +56,8 @@ export interface ComfyParameter {
 export interface WorkflowImport { name: string; graph: ComfyWorkflow; inputs: ComfyInput[]; parameters: ComfyParameter[] }
 
 export const object = (value: unknown): value is Record<string, any> => !!value && typeof value === 'object' && !Array.isArray(value)
+export const isGenerationStackTarget = (value: unknown): value is GenerationStackTarget => object(value) &&
+  [value.coverId, value.collectionId].every(id => typeof id === 'string' && id.length > 0 && id.length <= 1000)
 function requireValue(value: unknown, message: string): asserts value { if (!value) throw new Error(message) }
 export function validateComfyWorkflow(value: unknown): ComfyWorkflow {
   requireValue(object(value) && !Array.isArray(value.nodes) && Object.keys(value).length > 0, 'Choose a ComfyUI API-format workflow: File > Export (API), not the canvas export.')

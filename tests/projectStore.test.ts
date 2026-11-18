@@ -6,6 +6,8 @@ import { createHash } from 'node:crypto'
 import { createProject, hasRecovery, openProject, recoverProject } from '../src/main/projectStore'
 import { validateElements } from '../src/main/projectFormat'
 import { AssetCache } from '../src/main/assetCache'
+import type { BoardSnapshot } from '../src/shared/project'
+import { boardImageFiles } from '../src/shared/imageStack'
 
 const roots: string[] = []
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64')
@@ -58,6 +60,62 @@ test('annotation layers survive save and reopen independently of board originals
   expect((await openProject(root, local)).document().snapshot).toEqual(input)
   await expect(session.save({ ...input, annotations: [annotations[0], annotations[0]] })).rejects.toThrow(/annotation/i)
   expect((await openProject(root, local)).document().snapshot).toEqual(input)
+})
+
+function stackedSnapshot() {
+  const base = snapshot(), version = { ...base.elements[0], id: 'version-1', fileId: 'earlier', x: 42,
+    scale: [1, 1], groupIds: [], opacity: 100, locked: false, seed: 1, updated: 1, status: 'saved',
+    fillStyle: 'solid', strokeStyle: 'solid', strokeColor: 'transparent', backgroundColor: 'transparent', roughness: 1, strokeWidth: 1,
+    customData: { name: 'Earlier', sourceWidth: 1, sourceHeight: 1, muraGenerationResult: { runId: 'run' } } }
+  return { ...base, elements: [{ ...base.elements[0], customData: { name: 'Cover', muraStack: { versions: [version] } } }],
+    files: { ...base.files, earlier: { ...base.files.original, id: 'earlier', dataURL: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==' } } }
+}
+
+test('stacked board autosave, reopen and project copy keep the hidden original and complete image snapshot', async () => {
+  const { root, local } = await fixture(), input = stackedSnapshot(), session = await createProject(root, local, input)
+  await session.save({ ...input, files: {} })
+  const reopened = await openProject(root, local), doc = reopened.document()
+  expect(doc.snapshot).toEqual(input)
+  expect(reopened.document(doc.assetVersions).snapshot.files).toEqual({})
+  const copy = await fixture()
+  // The renderer can also hold files retained from another open tab.
+  const resident = { ...doc.snapshot.files, unrelated: { ...input.files.original, id: 'unrelated' } }
+  const copyFiles = boardImageFiles(doc.snapshot.elements, resident)
+  expect(copyFiles).toEqual(input.files)
+  expect(() => boardImageFiles(doc.snapshot.elements, { original: input.files.original })).toThrow(/earlier/)
+  await createProject(copy.root, copy.local, { ...doc.snapshot, files: copyFiles })
+  expect((await openProject(copy.root, copy.local)).document().snapshot).toEqual(input)
+  const board = JSON.parse(await readFile(join(root, 'boards', `${session.boardId}.json`), 'utf8'))
+  expect(board.version).toBe(3)
+  expect(await readFile(join(root, 'assets', `${board.assets.earlier.hash}.png`))).toEqual(Buffer.from(input.files.earlier.dataURL.split(',')[1], 'base64'))
+  await session.save({ ...input, annotations: [] })
+  expect((await openProject(root, local)).document().snapshot.annotations).toEqual([])
+  await session.save({ ...snapshot(), annotations: [] })
+  expect(JSON.parse(await readFile(join(root, 'boards', `${session.boardId}.json`), 'utf8')).version).toBe(2)
+})
+
+test('invalid stacks and missing archived references cannot replace a valid board or be opened silently', async () => {
+  const { root, local } = await fixture(), session = await createProject(root, local, snapshot()), input = stackedSnapshot()
+  const path = join(root, 'boards', `${session.boardId}.json`), before = await readFile(path, 'utf8')
+  await expect(session.save({ ...input, files: snapshot().files })).rejects.toThrow(/earlier/)
+  const version = input.elements[0].customData.muraStack.versions[0], cover = input.elements[0]
+  for (const versions of [[], [null], [{ ...version, type: 'rectangle' }], [{ ...version, id: cover.id }], [version, version],
+    [{ ...version, isDeleted: true }], [{ ...version, x: Infinity }], [{ ...version, height: 0 }],
+    [{ ...version, scale: undefined }], [{ ...version, version: undefined }], [{ ...version, version: 0 }],
+    [{ ...version, groupIds: null }], [{ ...version, scale: [0, 1] }], [{ ...version, crop: { width: 0 } }],
+    [{ ...version, customData: { muraStack: { versions: [version] } } }]]) {
+    const elements = [{ ...cover, customData: { muraStack: { versions } } }]
+    await expect(session.save({ ...input, elements } as BoardSnapshot)).rejects.toThrow()
+  }
+  expect(await readFile(path, 'utf8')).toBe(before)
+  await session.save(input)
+  const invalid = JSON.parse(await readFile(path, 'utf8'))
+  delete invalid.elements[0].customData.muraStack.versions[0].scale
+  await writeFile(path, JSON.stringify(invalid))
+  await expect(openProject(root, local)).rejects.toThrow(/archive|scale/i)
+  const damaged = { ...JSON.parse(before), version: 3, elements: input.elements }
+  await writeFile(path, JSON.stringify(damaged))
+  await expect(openProject(root, local)).rejects.toThrow(/asset/i)
 })
 
 test('warm opens omit only exact known assets and still validate external changes', async () => {

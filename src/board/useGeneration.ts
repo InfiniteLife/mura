@@ -6,6 +6,7 @@ import type { useProject } from './useProject'
 import type { Snapshot } from './snapshot'
 import { submitGeneration } from './generationGraph'
 import { rememberEditingConfig } from './generationEditing'
+import { importedGenerationOutputs } from '../shared/generationOutputs'
 
 export function useGeneration(api: ExcalidrawImperativeAPI | null, workspace: ReturnType<typeof useProject>, importing: MutableRefObject<boolean>) {
   const [jobs, setJobs] = useState<GenerationJob[]>([]), [pending, setPending] = useState(false)
@@ -67,15 +68,16 @@ export function useGeneration(api: ExcalidrawImperativeAPI | null, workspace: Re
     return locked(async () => {
       if (job.boardId !== project!.boardId) throw new Error('Open the originating board to add this result.')
       attempted.current.add(job.id)
-      const present = new Set(api!.getSceneElements().filter(e => e.customData?.muraGenerationResult?.runId === job.id).map(e => e.customData!.muraGenerationResult.outputId))
+      const present = importedGenerationOutputs(api!.getSceneElements(), job.id)
       const files = []
       for (const output of job.outputs) if (!present.has(output.id)) files.push(await window.desktop.readGenerationOutput(project!.token, job.id, output.id))
       if (!workspace.isCurrent(revision)) throw new Error('Board changed before importing; generated results are still waiting.')
-      await addGenerationResults(api!, job, files)
+      const placed = await addGenerationResults(api!, job, files, () => workspace.isCurrent(revision))
       await workspace.flush(revision, snapshot())
       await window.desktop.acknowledgeGeneration(project!.token, job.id)
       setJobs(await window.desktop.listGenerations(project!.token))
-      workspace.setMessage('Generated images added and saved')
+      workspace.setMessage(placed === 'stack' ? 'New versions added to the stack and saved' : placed === 'unavailable-stack'
+        ? 'The original stack is unavailable. Generated images were saved separately on the board.' : 'Generated images added and saved')
     })
   }
   useEffect(() => {

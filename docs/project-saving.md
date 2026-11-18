@@ -43,10 +43,13 @@ Project/
   selected board; opening a project folder explicitly opens its first board.
 - Board JSON: format/version/board ID, ordered Excalidraw elements, asset references
   keyed by editor file ID, and canvas background color. Element IDs survive save/load.
-  Existing boards stay version 1 until their first annotation edit. Boards with
-  annotations use version 2 so older Mura builds refuse them instead of silently
-  dropping the ink. Each layer stores its name, visibility, lock state and vector
-  strokes in board coordinates. No project migration or duplicate images are needed.
+  Plain boards use version 1. Annotation layers require version 2 and store their
+  name, visibility, lock state and vector strokes in board coordinates. Boards
+  containing image stacks use version 3 so older Mura builds refuse them instead
+  of silently dropping hidden originals. Each stack cover stores the other image
+  snapshots under `customData.muraStack.versions`; their originals are referenced
+  alongside the cover's asset. Removing the last stack returns the board to its
+  ordinary version on save. No project migration or duplicate images are needed.
 - Asset references: SHA-256, MIME type and original creation value. Files contain
   original bytes, not resized exports or base64 strings. Repeated content shares
   an asset file. The first slice supports PNG, JPEG and WebP.

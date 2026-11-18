@@ -17,10 +17,10 @@ export class SaveCoordinator<T> {
   private async saveOnce() {
     if (this.active) return this.active
     if (!this.dirty) return
-    const revision = this.revision, value = this.read()
+    const revision = this.revision
     let succeeded = false
     this.status('Saving...')
-    this.active = this.write(value).then(() => {
+    this.active = Promise.resolve().then(() => this.write(this.read())).then(() => {
       succeeded = true
       this.saved = revision
       this.status(this.dirty ? 'Unsaved changes' : 'Saved')

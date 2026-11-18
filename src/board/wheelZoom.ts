@@ -3,7 +3,7 @@ import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 
 export function attachWheelZoom(container: HTMLElement, api: ExcalidrawImperativeAPI) {
   const onWheel = (event: WheelEvent) => {
-    if (!(event.target instanceof Element) || !event.target.matches('canvas.interactive') || !event.deltaY || event.buttons ||
+    if (!(event.target instanceof Element) || !(event.target.matches('canvas.interactive') || event.target.closest('.stack-versions')) || !event.deltaY || event.buttons ||
         (event.shiftKey && !event.ctrlKey && !event.metaKey)) return
     event.preventDefault(); event.stopPropagation()
     const state = api.getAppState()

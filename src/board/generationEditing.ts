@@ -1,5 +1,5 @@
 import type { SceneElement } from '../shared/project'
-import { object, validateGenerationConfig } from '../shared/generation'
+import { isGenerationStackTarget, object, validateGenerationConfig } from '../shared/generation'
 
 const linkTo = (e: SceneElement, id: string) => !e.isDeleted && e.type === 'arrow' && object(e.customData) && e.customData.muraLink === 'generation' && object(e.endBinding) && e.endBinding.elementId === id
 export const hasGeneration = (elements: readonly SceneElement[]) => elements.some(e => object(e.customData) && (e.customData.muraGenerator || e.customData.muraGenerationResult || e.customData.muraLink === 'generation'))
@@ -24,6 +24,11 @@ export function cloneSetup<T extends SceneElement>(elements: readonly T[], offse
     for (const key of ['startBinding', 'endBinding']) if (object(e[key])) e[key] = ids.has(e[key].elementId) ? { ...e[key], elementId: ids.get(e[key].elementId) } : null
     if (Array.isArray(e.boundElements)) e.boundElements = e.boundElements.filter(b => ids.has(b.id)).map(b => ({ ...b, id: ids.get(b.id) }))
     if (Array.isArray(e.groupIds)) e.groupIds = e.groupIds.map(id => { if (!groups.has(id)) groups.set(id, `${id.startsWith('mura-results:') ? 'mura-results:' : ''}${newId()}`); return groups.get(id)! })
+    if (object(e.customData) && isGenerationStackTarget(e.customData.muraEditStack)) {
+      const target = e.customData.muraEditStack, coverId = ids.get(target.coverId)
+      if (coverId) e.customData.muraEditStack = { ...target, coverId, collectionId: target.collectionId === target.coverId ? coverId : target.collectionId }
+      else delete e.customData.muraEditStack
+    }
     // Result provenance describes the actual run, not the copied setup's future runs.
     return e as T
   })

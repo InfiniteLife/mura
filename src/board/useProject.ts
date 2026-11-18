@@ -5,6 +5,7 @@ import { snapshotStore, type Snapshot } from './snapshot'
 import { SaveCoordinator } from './saveCoordinator'
 import { SceneCache } from './sceneCache'
 import { defaultCacheSettings, type CacheSettings } from '../shared/cacheSettings'
+import { boardImageFiles } from '../shared/imageStack'
 
 const empty: Snapshot = { elements: [], files: {}, appState: { theme: 'dark', viewBackgroundColor: '#ffffff' } }
 export function useProject(isImporting: () => boolean) {
@@ -46,9 +47,8 @@ export function useProject(isImporting: () => boolean) {
 
   function read(): Snapshot {
     const value = latest.current
-    const ids = new Set(value.elements.filter(e => e.type === 'image').map(e => e.fileId))
     return { elements: structuredClone(value.elements), annotations: value.annotations, appState: structuredClone(value.appState),
-      files: Object.fromEntries(Object.entries(value.files).filter(([id]) => ids.has(id as never))) }
+      files: boardImageFiles(value.elements, value.files) }
   }
   function adopt(document: ProjectDocument | null, snapshot: Snapshot, status: string, restoreTabs = false, allowReuse = false) {
     if (!allowReuse || !visible.current) cache.current.clear()

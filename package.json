@@ -13,6 +13,7 @@
     "start": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/launch-desktop.ps1",
     "check:desktop": "node scripts/verify-desktop.cjs",
     "check:tabs": "node scripts/verify-tabs.cjs",
+    "check:stacks": "node scripts/verify-image-stacks.cjs",
     "check:settings": "node scripts/verify-settings.cjs",
     "check:generation": "node scripts/verify-generation.cjs",
     "setup:electron": "install-electron",
