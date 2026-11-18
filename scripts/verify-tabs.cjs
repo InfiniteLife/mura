@@ -38,6 +38,7 @@ async function run() {
   await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor()
   if (process.argv.includes('--studio-header')) {
     const header = page.locator('.app-header'), actions = header.getByRole('toolbar', { name: 'Board actions' })
+    assert.ok(await header.getByRole('img', { name: 'Mura', exact: true }).evaluate(async img => { await img.decode(); return img.naturalWidth > 0 }))
     assert.equal(await actions.getByRole('button', { name: 'Import', exact: true }).count(), 1, 'Import belongs in the fixed action row')
     assert.equal(await header.getByRole('tab', { name: 'Main board' }).isVisible(), true)
     assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), false)

@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from 'react'
 import type { useProject } from './useProject'
 import { ComfyConnection } from './ComfyConnection'
 import { Icon } from './Icon'
+import nib from '../../resources/brand/nib.svg'
 
 export function StudioTitleBar({ workspace, ready, settings, children }: {
   workspace: ReturnType<typeof useProject>; ready: boolean; settings: () => void; children: ReactNode
@@ -11,7 +12,7 @@ export function StudioTitleBar({ workspace, ready, settings, children }: {
   const action = (run: () => Promise<void>) => { menu.current?.hidePopover(); void run() }
   const saveLabel = !project ? 'Save project' : saveStatus === 'Unsaved changes' ? 'Unsaved' : saveStatus
   return <div className="studio-titlebar">
-    <span className="studio-mark" title="Mura" aria-label="Mura">m</span>
+    <img className="studio-mark" src={nib} alt="Mura" title="Mura" draggable={false} />
     <button className="project-switcher" popoverTarget="project-commands" aria-label="Project menu" title={project?.project.name || 'Project menu'}>
       <span>{project?.project.name || 'Workspace'}</span><Icon name="chevron" size={12} />
     </button>

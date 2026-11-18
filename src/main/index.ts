@@ -1,6 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import { join } from 'node:path'
-import { existsSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isAllowedNavigation } from './windowPolicy'
 import { registerProjectIpc } from './projectIpc'
@@ -44,7 +43,7 @@ if (!app.requestSingleInstanceLock()) {
       ...(!legacy && process.platform === 'win32' && {
         titleBarStyle: 'hidden' as const, titleBarOverlay: { color: '#1c1d20', symbolColor: '#dedbd4', height: 42 },
       }),
-      icon: existsSync(join(app.getAppPath(), '.cache/mura.ico')) ? join(app.getAppPath(), '.cache/mura.ico') : undefined,
+      ...(process.platform === 'win32' && { icon: join(app.getAppPath(), 'resources/brand/mura.ico') }),
       backgroundColor: '#19191d', show: false, autoHideMenuBar: true,
       webPreferences: {
         preload: join(here, '../preload/index.cjs'),

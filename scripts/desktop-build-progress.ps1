@@ -28,7 +28,7 @@ public static class MuraProgressWindow {
         $Window.BackColor = [Drawing.ColorTranslator]::FromHtml('#202226')
         $Window.ForeColor = [Drawing.ColorTranslator]::FromHtml('#e4dfd5')
         $Window.Font = New-Object Drawing.Font('Segoe UI', 10)
-        $Icon = Join-Path $Cache 'mura.ico'
+        $Icon = Join-Path $Repo 'resources/brand/mura.ico'
         if (Test-Path -LiteralPath $Icon) { $Window.Icon = New-Object Drawing.Icon($Icon) }
         $Message = New-Object Windows.Forms.Label
         $Message.Text = "Preparing your latest changes.`nMura will open automatically when ready."

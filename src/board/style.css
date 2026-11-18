@@ -13,7 +13,7 @@ button.primary:hover:not(:disabled) { background: #e5cba4; color: #201c16; }
 .app-header { flex: none; background: #1c1d20; }
 .studio-titlebar { display: flex; align-items: center; height: 42px; padding: 0 8px 0 14px; width: env(titlebar-area-width, 100%); margin-left: env(titlebar-area-x, 0px); -webkit-app-region: drag; }
 .studio-titlebar :is(button, dialog, [popover], .board-tabs) { -webkit-app-region: no-drag; }
-.studio-mark { font: italic 29px/1 Georgia, serif; color: var(--accent); margin-right: 10px; }
+.studio-mark { width: 26px; height: 26px; flex: none; margin-right: 10px; }
 .project-switcher { display: inline-flex; align-items: center; gap: 8px; max-width: clamp(100px, 16vw, 235px); font-weight: 600; }
 .project-switcher span, .board-tab [role=tab] span, .drawing-destination span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-switcher svg { transform: rotate(90deg); flex: none; color: var(--muted); }
