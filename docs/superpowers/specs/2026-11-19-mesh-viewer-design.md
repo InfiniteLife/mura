@@ -29,12 +29,44 @@ at a particular frame rate.
 
 ## Files and compatibility (proposed)
 
-- Copy the untouched GLB into `assets/<sha256>.glb` in the project. A moved
-  source file does not break the card; identical imports share original bytes.
-  A project may therefore grow by the size of each distinct original. External
-  links would save disk space but break portability and are not proposed.
+- Each project has a **Mesh storage** setting: **Copy into project** (default)
+  or **Link to source**. Store a bounded poster in the project either way. The
+  Details panel shows both the asset's policy and where its bytes actually
+  come from: **Project copy**, **External link**, or **Missing link**.
+- **Copy -> Link** changes future imports only. Existing project copies remain
+  referenced at their project-relative locations; do not move, delete or
+  redirect them to the source that happened to be imported. New files in Link
+  mode are referenced at the file the user picked or dropped, not copied.
+- **Link -> Copy** collects the project's linked, following-default assets,
+  including those on closed boards. Show the number of originals and estimated
+  disk space first. Copy the unchanged source bytes once per distinct content
+  hash into `assets/<sha256>.glb`. Update references only after the required
+  copies verify. If a link is unavailable, show which file needs relinking;
+  cancellation, failure or interrupted conversion leaves the prior setting
+  and usable references intact. Never delete an external original.
+- In an individual mesh's Details, offer **Follow project**, **Always copy**,
+  and **Always link**. Overrides apply to the asset wherever it appears, not
+  to an individual card's poster or camera. **Always copy** copies a linked
+  model now. Choosing **Always link** for an existing copy asks for the
+  matching external GLB before redirecting; a project copy is not removed.
+  Returning to **Follow project** while in Copy mode collects the asset; in
+  Link mode it keeps the current location, just like the project transition.
+  Explicit overrides survive ordinary project setting changes. On **Link ->
+  Copy**, list pinned links separately: the user can keep them, or explicitly
+  include them to make the entire collection portable. Including a pinned
+  link changes it to **Follow project**, shown before confirmation.
+- Keep a versioned project mesh-source index separate from the existing image
+  table and manifest. A card refers to a stable source ID so switching storage
+  does not rewrite boards or invalidate their recovery files or undo history.
+  Share the same source entry for duplicate cards, but do not merge
+  two separately linked files solely because today's bytes happen to match.
+  Identical project copies can still share one physical GLB. Native grants to
+  external files are local to this computer; on a new machine, show the saved
+  poster and offer **Locate source** rather than trusting paths from a project.
+  If a linked file's contents changed, report the mismatch and don't quietly
+  use or collect different bytes under the old poster.
 - The card is a native Excalidraw image with a normal poster asset and typed
-  mesh metadata (original hash, display name and optional saved camera). No
+  mesh metadata (source ID, display name and optional saved camera). No
   geometry, texture bytes, absolute paths or live viewer state in board JSON.
   Saving a chosen view updates the poster and camera together and is undoable.
 - Only boards with mesh cards use board version 4; the project manifest and
@@ -44,10 +76,13 @@ at a particular frame rate.
   must not turn mesh cards into broken mesh references (stacking, clipboard and
   generation inputs in particular). External image copies may use the poster;
   do not paste a purported live card unless its original is available.
-- Copy board as project and previous-version recovery must retain the referenced
-  original and poster. Do not delete originals on card deletion. A missing or
-  unreadable mesh must report which asset failed, not replace a board with an
-  empty scene or silently flatten the card into an image.
+- **Copy board as project** makes a portable copy of that board's originals
+  and posters, including external links; explain the disk cost and stop with
+  a specific error if an original is unavailable. The source project and its
+  overrides stay unchanged. Previous-version recovery must preserve source
+  references and posters. Do not delete originals on card deletion. A broken
+  external link is an inspection error, not a reason to discard the board or
+  silently flatten the card into an image.
 
 ## Rendering and access
 
@@ -63,13 +98,18 @@ Keep project ownership in the main process. The typed preload must not accept
 arbitrary paths for readback: authorize the active project and model identity.
 Resolve only embedded model resources and explicitly bundled, supported codecs;
 do not fetch network resources or follow filesystem paths from an imported file.
-Save originals before publishing a board reference. Autosaves and ordinary
+Save project copies or register explicitly selected external sources before
+publishing a board reference. Autosaves and ordinary
 board switches must not retransmit, decode or hash each entire original.
 
 ## Evidence for acceptance
 
 - Test original-byte identity, deduplication, version selection and validation,
   portable project copy, recovery, and explicit failure for invalid input.
+- Test Copy -> Link -> Copy with a pre-existing project copy, new links across
+  two boards, and an explicitly pinned link. Verify both keep/include choices,
+  per-asset changes, duplicate-card identity, stale/missing sources and failed
+  conversion without committing a half-switched project.
 - In a hidden Electron window and temporary project, import a generated,
   asymmetric GLB. Verify a visible model in the rendered pixels, camera and
   image changes after real input, a saved poster, and normal board navigation
