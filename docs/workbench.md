@@ -71,9 +71,10 @@ version-1 project format remain intact. No user-data migration is performed.
 - Drag an image near a stack to reveal its add tray. Only the **pointer** inside
   the tray on release adds the image. Dropping on the cover is an ordinary
   board move. Hovering, selecting or panning doesn't show a tray.
-- Select one stack or several and click **Expand**. Versions unfold below their
-  covers; unrelated board items stay put. A version has a **Use as cover**
-  action and space for an optional note. **Collapse** hides the history;
+- Double-click a stack cover to expand or collapse its versions. To toggle
+  several together, select the stacks and click **Expand** or **Collapse**.
+  Versions unfold below their covers; unrelated board items stay put. Each
+  version has a **Use as cover** action and space for an optional note. **Collapse** hides the history;
   **Unstack** instead returns its images to the board. A single-image stack
   becomes a loose image; **Remove empty stack** removes an unused stack.
 - For a temporary comparison, select a cover, leave the pointer over it, and

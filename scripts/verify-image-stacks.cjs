@@ -72,6 +72,11 @@ async function click(id, add = false) {
   try { await page.mouse.click(p.x, p.y) } finally { if (add) await page.keyboard.up('Control') }
 }
 
+async function doubleClick(id) {
+  const { x, y } = await center(id)
+  await page.mouse.dblclick(x, y)
+}
+
 async function makeStack(a, b) {
   await click(a); await click(b, true); await button('Make stack').click()
   const files = [`png-${a}`, `png-${b}`]
@@ -144,6 +149,8 @@ async function checkEmptyAndSingle() {
   const pos = await center(empty.id)
   assert.ok(Math.hypot(pos.x-viewCenter.x, pos.y-viewCenter.y) < 2, 'New stack appears at the center of the current panned and zoomed view')
   assert.equal(await stack(empty.id).locator('.stack-count').innerText(), '0')
+  await doubleClick(empty.id)
+  assert.equal(await page.locator('.stack-versions, .excalidraw-textEditorContainer textarea').count(), 0)
   await button('Remove empty stack').click(); await stack(empty.id).waitFor({ state: 'detached' })
   await page.keyboard.press('Control+z'); await stack(empty.id).locator('.stack-frame').waitFor()
 
@@ -152,6 +159,8 @@ async function checkEmptyAndSingle() {
   const single = (await scene()).find(e => e.id === 'a')
   assert.equal(single.fileId, 'png-a'); assert.deepEqual(versions(single), [])
   assert.equal(await stack('a').locator('.stack-count').innerText(), '1')
+  await doubleClick('a')
+  assert.equal(await page.evaluate(() => window.trial.api.getAppState().croppingElementId), null)
   assert.equal(await button('Make stack').count(), 0, 'An existing singleton cannot be stacked inside another stack')
   await button('Unstack').click()
   await stack('a').waitFor({ state: 'detached' })
@@ -209,6 +218,10 @@ async function run() {
   const p = await center(first.id); await page.mouse.move(p.x, p.y)
   await page.waitForTimeout(600) // Exercise a sustained hover, not just the first hover frame.
   assert.equal(await page.locator('.stack-versions:visible, .stack-drop-tray:visible').count(), 0, 'Hover alone never opens stack controls')
+  await doubleClick(first.id); await panel(first.id).waitFor()
+  assert.equal(await panel(second.id).count(), 0, 'Only the double-clicked stack expands')
+  assert.equal(await page.evaluate(() => window.trial.api.getAppState().croppingElementId), null)
+  await doubleClick(first.id); await panel(first.id).waitFor({ state: 'hidden' })
   await click(first.id); await button('Expand').click(); await panel(first.id).waitFor()
   await panel(first.id).getByRole('button', { name: 'Add note' }).click()
   const note = panel(first.id).getByRole('textbox', { name: 'Version note' })
@@ -228,6 +241,10 @@ async function run() {
   assert.deepEqual(versions(overlap), versions(noted), 'A cover drop does not archive the loose image')
   const loose = (await scene()).find(e => e.id === 'loose')
   assert.ok(loose && Math.abs(loose.x - first.x) < first.width && Math.abs(loose.y - first.y) < first.height, 'Dragged image remains an independent, overlapping board item')
+  await doubleClick('loose')
+  await page.waitForFunction(() => window.trial.api.getAppState().croppingElementId === 'loose')
+  assert.equal(await panel(first.id).count(), 0, 'A loose image over a stack keeps its normal double-click')
+  await page.keyboard.press('Escape')
   const added = await drop('loose', first.id, true, true)
   assert.equal(added.fileId, first.fileId)
   assert.deepEqual(contents(added), ['png-a', 'png-b', 'png-loose'])

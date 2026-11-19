@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { getCommonBounds, viewportCoordsToSceneCoords } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI, PointerDownState } from '@excalidraw/excalidraw/types'
-import type { StackCard } from './imageStackVersions'
+import { isStackCard, type StackCard } from './imageStackVersions'
 import { hasImageStack } from '../shared/imageStack'
 import { itemAtPoint } from './generationEditing'
 import { boardShortcutBlocked } from './boardShortcuts'
@@ -30,11 +30,12 @@ function dropTarget(covers: readonly StackCard[], api: ExcalidrawImperativeAPI, 
   return nearest
 }
 
-export function useStackGestures(api: ExcalidrawImperativeAPI, host: HTMLElement, covers: readonly StackCard[], busy: boolean, error: (message: string) => void) {
+export function useStackGestures(api: ExcalidrawImperativeAPI, host: HTMLElement, covers: readonly StackCard[], busy: boolean, error: (message: string) => void, toggle: (id: string) => void) {
   const drag = useRef<Drag | null>(null), [tray, setTray] = useState<Tray | null>(null), [peek, setPeek] = useState<Peek | null>(null)
   const wheelRemainder = useRef(0)
+  const clickedStack = useRef<StackCard | null>(null)
   const down = useEffectEvent<Parameters<typeof api.onPointerDown>[0]>((tool, state, e) => {
-    drag.current = null; setTray(null); setPeek(null)
+    clickedStack.current = null; drag.current = null; setTray(null); setPeek(null)
     const hit = state.hit.element
     if (!covers.length || busy || tool.type !== 'selection' || state.resize.isResizing || e.button !== 0 || !e.isPrimary ||
       e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || hit?.type !== 'image' || hit.locked || hasImageStack(hit) ||
@@ -54,7 +55,12 @@ export function useStackGestures(api: ExcalidrawImperativeAPI, host: HTMLElement
     const next = dropTarget(covers, api, e.clientX, e.clientY)
     setTray(old => next && old && old.id === next.id && old.hot === next.hot && old.left === next.left && old.top === next.top && old.width === next.width ? old : next)
   })
-  const up = useEffectEvent<Parameters<typeof api.onPointerUp>[0]>((_tool, state, e) => {
+  const up = useEffectEvent<Parameters<typeof api.onPointerUp>[0]>((tool, state, e) => {
+    const hit = state.hit.element
+    // Use the editor's actual hit, so a loose image overlapping the stack wins.
+    clickedStack.current = e.type === 'pointerup' && e.button === 0 && tool.type === 'selection' &&
+      !state.drag.hasOccurred && !state.resize.isResizing && !state.boxSelection.hasOccurred &&
+      hit && isStackCard(hit) && !hit.locked ? hit : null
     const g = drag.current
     drag.current = null; setTray(null)
     if (!g || busy || e.type !== 'pointerup' || g.pointer !== e.pointerId || g.state !== state || !state.drag.hasOccurred ||
@@ -68,6 +74,16 @@ export function useStackGestures(api: ExcalidrawImperativeAPI, host: HTMLElement
       if (!host.isConnected || !api.getSceneElements().some(el => el.id === dest.id)) return
       try { addToImageStack(api, dest.id, ids) } catch (reason) { error(String(reason)) }
     })
+  })
+  const doubleClick = useEffectEvent((e: MouseEvent) => {
+    const hit = clickedStack.current
+    clickedStack.current = null
+    if (!hit || busy || e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+      !(e.target instanceof Element) || !e.target.matches('canvas.interactive') ||
+      api.getAppState().croppingElementId || boardShortcutBlocked(api, e.target)) return
+    // Even empty and single-image stacks are cards, not text or crop targets.
+    e.preventDefault(); e.stopPropagation()
+    if (stackVersions(hit).length) toggle(hit.id)
   })
   const wheel = useEffectEvent((e: WheelEvent) => {
     if (!e.altKey || e.ctrlKey || e.shiftKey || e.metaKey || e.buttons || !e.deltaY || busy || !covers.length ||
@@ -90,10 +106,11 @@ export function useStackGestures(api: ExcalidrawImperativeAPI, host: HTMLElement
     const clear = () => { drag.current = null; setTray(null); setPeek(null); wheelRemainder.current = 0 }
     const key = (e: KeyboardEvent) => { if (e.key === 'Alt' || e.key === 'Escape') clear() }
     const a = api.onPointerDown(down), b = api.onPointerUp(up)
+    host.addEventListener('dblclick', doubleClick, true)
     window.addEventListener('pointermove', move); window.addEventListener('pointercancel', clear)
     window.addEventListener('wheel', wheel, { capture: true, passive: false })
     window.addEventListener('keyup', key); window.addEventListener('blur', clear)
-    return () => { a(); b(); window.removeEventListener('pointermove', move); window.removeEventListener('pointercancel', clear); window.removeEventListener('wheel', wheel, true); window.removeEventListener('keyup', key); window.removeEventListener('blur', clear) }
+    return () => { a(); b(); host.removeEventListener('dblclick', doubleClick, true); window.removeEventListener('pointermove', move); window.removeEventListener('pointercancel', clear); window.removeEventListener('wheel', wheel, true); window.removeEventListener('keyup', key); window.removeEventListener('blur', clear) }
   }, [api, host])
   return { tray: busy ? null : tray, peek: busy ? null : peek }
 }

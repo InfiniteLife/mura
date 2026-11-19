@@ -90,7 +90,14 @@ export function ImageStacks({ api, host, selected, busy, error, reveal, revealed
     sync(api.getSceneElements(), api.getAppState(), api.getFiles())
     return api.onChange(sync)
   }, [api])
-  const { peek, tray } = useStackGestures(api, host, covers, busy, error)
+  function toggleExpanded(ids: string[]) {
+    setOpen(old => {
+      const next = new Set(old), collapse = ids.every(id => old.has(id))
+      for (const id of ids) { if (collapse) next.delete(id); else next.add(id) }
+      return next
+    })
+  }
+  const { peek, tray } = useStackGestures(api, host, covers, busy, error, id => toggleExpanded([id]))
   useEffect(() => {
     if (reveal && covers.some(e => reveal.includes(e.id))) {
       setOpen(old => new Set([...old, ...reveal])); revealed()
@@ -130,9 +137,7 @@ export function ImageStacks({ api, host, selected, busy, error, reveal, revealed
       {box && !tray && <div className="stack-actions" role="group" aria-label="Image stack actions" style={{ left: box[0], top: box[1]-Math.min(30, (box[2]-box[0])*.11) }}>
         {!!stacks.length && <span>{stacks.length} selected</span>}
         {!stacks.length ? <button disabled={busy} onClick={() => act(() => makeImageStack(api, chosen.map(e => e.id)))}>Make stack</button> :
-          <>{expandable.length > 0 && <button disabled={busy} title="Show or hide versions below each selected cover" onClick={() => setOpen(old => {
-            const next = new Set(old); for (const e of expandable) { if (allOpen) next.delete(e.id); else next.add(e.id) } return next
-          })}>{allOpen ? 'Collapse' : 'Expand'}{expandable.length > 1 ? ` ${expandable.length} stacks` : ''}</button>}
+          <>{expandable.length > 0 && <button disabled={busy} title="Show or hide versions. You can also double-click a stack cover." onClick={() => toggleExpanded(expandable.map(e => e.id))}>{allOpen ? 'Collapse' : 'Expand'}{expandable.length > 1 ? ` ${expandable.length} stacks` : ''}</button>}
           {stacks.length === 1 && <button disabled={busy} onClick={() => act(() => unstackImages(api, stacks[0].id))}>{stacks[0].type === 'rectangle' ? 'Remove empty stack' : 'Unstack'}</button>}</>}
       </div>}
     </div>

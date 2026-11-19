@@ -83,9 +83,10 @@ information; the grid uses subtle dots with adaptive snapping by default.
 Choose **New stack** to start empty, or select one or more board images and
 choose **Make stack**. The first image added to an empty stack becomes its cover.
 Drag a loose image into the tray **above** a stack to add it; dropping on the
-picture itself still lets you overlap it. **Expand** shows smaller versions
-below one or more selected stacks. To compare without changing the cover, hold
-Alt and scroll over the selected cover. See [image stacks](docs/workbench.md#image-stacks).
+picture itself still lets you overlap it. Double-click a stack cover to show or
+hide its versions, or use **Expand** on several selected stacks. To compare
+without changing the cover, hold Alt and scroll over the selected cover.
+See [image stacks](docs/workbench.md#image-stacks).
 Once a project is open, **Copy board as project...** in the project menu copies only the current board.
 
 **Image generation** adds a compact Codex or ComfyUI node. Select a note, text,
