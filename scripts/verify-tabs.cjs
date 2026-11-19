@@ -53,6 +53,22 @@ async function run() {
     await page.evaluate(() => { const picker = document.querySelector('input[type=file][multiple]'); picker.click = () => { picker.dataset.activated = 'true' } })
     await actions.getByRole('button', { name: 'Import', exact: true }).click()
     assert.equal(await page.locator('input[data-activated=true]').count(), 1)
+    const generator = actions.getByRole('button', { name: 'Image generation', exact: true })
+    await generator.click()
+    await page.keyboard.press('Delete')
+    const afterDelete = await page.evaluate(() => ({
+      nodes: window.trial.api.getSceneElements().filter(e => e.customData?.muraGenerator).length,
+      focus: document.activeElement?.tagName + ':' + document.activeElement?.className,
+      selected: Object.keys(window.trial.api.getAppState().selectedElementIds),
+    }))
+    assert.equal(afterDelete.nodes, 0, 'Delete immediately after creating a generator: ' + JSON.stringify(afterDelete))
+    await page.keyboard.press('Control+z')
+    await page.locator('.generation-node').waitFor()
+    await generator.click()
+    const prompt = page.getByLabel('Additional prompt', { exact: true })
+    await prompt.fill('draft'); await prompt.press('Home'); await prompt.press('Delete')
+    assert.equal(await prompt.inputValue(), 'raft')
+    assert.equal(await page.locator('.generation-node').count(), 2, 'Deleting prompt text must not delete its node')
     await actions.getByRole('button', { name: 'Add note' }).click()
     await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor()
     assert.equal(await header.locator('.save-button').innerText(), 'Saved')

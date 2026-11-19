@@ -142,6 +142,7 @@ export function Board() {
     return api.onScrollChange(syncGrid)
   }, [api, gridMode, objectSnap])
   async function run(action: () => Promise<void>) { setError(''); try { await action() } catch (e) { setError(String(e)) } }
+  function focusBoard() { container.current?.querySelector<HTMLElement>('.excalidraw')?.focus({ preventScroll: true }) }
   function fitBoard() {
     if (!api) return
     let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity
@@ -204,7 +205,7 @@ export function Board() {
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     })
     // The SDK handles undo only while its editor has keyboard focus.
-    if (restoreFocus) container.current?.querySelector<HTMLElement>('.excalidraw')?.focus()
+    if (restoreFocus) focusBoard()
     return true
   }
   return <div className="workspace" data-engine="excalidraw">
@@ -219,9 +220,11 @@ export function Board() {
         <button title="Create an empty image stack in the center of the view" disabled={!initial || !api || boardBusy || layers.penAssigned} onClick={() => void run(async () => {
           api!.setActiveTool({ type: 'selection' })
           makeImageStack(api!, [])
-          container.current?.querySelector<HTMLElement>('.excalidraw')?.focus()
+          focusBoard()
         })}><Icon name="layers" size={16} />New stack</button>
-        <button disabled={!initial || !api || boardBusy} onClick={() => void run(async () => { setFocusGenerator(addGenerator(api!)); toggleDetails(true) })}><Icon name="sparkle" size={16} />Image generation</button>
+        <button disabled={!initial || !api || boardBusy} onClick={() => void run(async () => {
+          setFocusGenerator(addGenerator(api!)); toggleDetails(true); focusBoard()
+        })}><Icon name="sparkle" size={16} />Image generation</button>
         {initial && layers.penAssigned && <button className="drawing-destination" title="Show drawing destination" onClick={() => toggleDetails(true, 'Layers')}><Icon name="edit" size={15} /><span>Ink: {layers.active?.name ?? 'Choose layer'}</span></button>}
         <button className="open-comfy" title="Open the running ComfyUI in your browser" onClick={() => void run(() => window.desktop.openComfyUI())}>Open ComfyUI<Icon name="external" size={14} /></button>
         <button className="icon-button fit-board" aria-label="Fit board" title="Fit board" disabled={!initial || !api || workspace.busy} onClick={fitBoard}><Icon name="fit" size={16} /></button>
