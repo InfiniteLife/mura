@@ -61,14 +61,31 @@ export function Board() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [unloadingModels, setUnloadingModels] = useState(false)
   const [openingComfy, setOpeningComfy] = useState(false)
+  const [comfyTab, setComfyTab] = useState<'closed' | 'active' | 'background'>('closed')
+  const header = useRef<HTMLElement>(null)
+  const comfyActive = comfyTab === 'active'
   const [focusGenerator, setFocusGenerator] = useState<string | null>(null)
   const [promptFocus, setPromptFocus] = useState<string | null>(null)
   const [nameFocus, setNameFocus] = useState<string | null>(null)
   const applied = useRef({ mount: 0, revision: 0 })
   const [revealStack, setRevealStack] = useState<string[] | null>(null)
-  const navigation = useGenerationNavigation(api, workspace, generation, importing, () => applied.current.mount === workspace.mount && applied.current.revision === workspace.revision, setRevealStack)
+  const navigation = useGenerationNavigation(api, workspace, generation, importing, () => !comfyActive && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision, setRevealStack)
   const boardBusy = workspace.busy || generation.pending || navigation.busy
   const { initial, message, error, setMessage, setError } = workspace
+  useEffect(() => window.desktop.onComfyEditorState(failure => {
+    // Don't cover another Mura dialog if a slow server finishes opening behind it.
+    const otherDialog = document.querySelector('dialog[open]:not(.comfy-settings), [aria-modal=true][role=dialog]:not(.excalidraw *)')
+    setComfyTab(failure ? 'closed' : otherDialog ? 'background' : 'active')
+    if (failure) setError(failure)
+  }), [setError])
+  useLayoutEffect(() => {
+    if (!comfyActive || !header.current) return
+    const show = () => void window.desktop.showComfyEditor(header.current!.getBoundingClientRect().bottom).catch(e => setError(String(e)))
+    const observer = new ResizeObserver(show)
+    observer.observe(header.current); show()
+    return () => { observer.disconnect(); void window.desktop.showComfyEditor(null).catch(e => setError(String(e))) }
+  }, [comfyActive, setError])
+  const leaveComfy = () => setComfyTab(current => current === 'active' ? 'background' : current)
   const editing = useGenerationEditing(api, container, boardBusy, editImage, navigation.visitGenerator, setError, () => void run(copySelectedImages), id => setRevealStack([id]))
   useImageSizePicker(api, container, workspace.revision, () => !boardBusy && !importing.current && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision && workspace.isCurrent(workspace.revision), setMessage)
   useImageSelection(api, container, workspace.revision, () => !boardBusy && !importing.current && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision && workspace.isCurrent(workspace.revision))
@@ -209,13 +226,18 @@ export function Board() {
     if (restoreFocus) focusBoard()
     return true
   }
-  return <div className="workspace" data-engine="excalidraw">
-    <header className="app-header">
+  return <div className={'workspace' + (comfyActive ? ' comfy-active' : '')} data-engine="excalidraw">
+    <header className="app-header" ref={header}>
       <StudioTitleBar workspace={workspace} ready={!!api} settings={() => setSettingsOpen(true)}>
         <BoardTabs key={workspace.project?.root ?? 'draft'} document={workspace.project} ids={workspace.openBoards} activeId={activeBoard?.id ?? null} draft={!workspace.project && !!initial}
-          busy={boardBusy} error={error} open={workspace.switchBoard} close={workspace.closeBoards} edit={workspace.editProject} />
+          busy={boardBusy} error={error} open={workspace.switchBoard} close={workspace.closeBoards} edit={workspace.editProject}
+          comfy={comfyTab === 'closed' ? null : { active: comfyActive, leave: leaveComfy, select: () => setComfyTab('active'), close: () => void run(async () => {
+            await window.desktop.closeComfyEditor(); setComfyTab('closed')
+          }) }} />
       </StudioTitleBar>
-      <div className="board-toolbar" role="toolbar" aria-label="Board actions">
+      {comfyActive ? <div className="board-toolbar" role="toolbar" aria-label="Workflow editor">
+        <button onClick={leaveComfy}>Back to board</button><span className="eyebrow">LOCAL WORKFLOW EDITOR</span>
+      </div> : <div className="board-toolbar" role="toolbar" aria-label="Board actions">
         <button className="import-button" title="Import images at original quality" disabled={!initial || !api || workspace.busy} onClick={() => input.current!.click()}><Icon name="image" size={16} />Import</button>
         <button disabled={!initial || !api || workspace.busy} onClick={() => void run(async () => addNote(api!))}><Icon name="note" size={16} />Add note</button>
         <button title="Create an empty image stack in the center of the view" disabled={!initial || !api || boardBusy || layers.penAssigned} onClick={() => void run(async () => {
@@ -227,15 +249,15 @@ export function Board() {
           setFocusGenerator(addGenerator(api!)); toggleDetails(true); focusBoard()
         })}><Icon name="sparkle" size={16} />Image generation</button>
         {initial && layers.penAssigned && <button className="drawing-destination" title="Show drawing destination" onClick={() => toggleDetails(true, 'Layers')}><Icon name="edit" size={15} /><span>Ink: {layers.active?.name ?? 'Choose layer'}</span></button>}
-        <button className="open-comfy" title="Open ComfyUI in your browser once the server is ready" disabled={openingComfy} onClick={() => void run(async () => {
+        <button className="open-comfy" title="Open the local workflow editor in a Mura tab" disabled={openingComfy} onClick={() => void run(async () => {
           setOpeningComfy(true)
           try { await window.desktop.openComfyUI() } finally { setOpeningComfy(false) }
-        })}>{openingComfy ? 'Opening ComfyUI...' : 'Open ComfyUI'}<Icon name="external" size={14} /></button>
+        })}>{openingComfy ? 'Opening ComfyUI...' : 'Open ComfyUI'}<Icon name="board" size={14} /></button>
         <button className="icon-button fit-board" aria-label="Fit board" title="Fit board" disabled={!initial || !api || workspace.busy} onClick={fitBoard}><Icon name="fit" size={16} /></button>
-      </div>
+      </div>}
     </header>
     {settingsOpen && <CacheSettingsDialog settings={workspace.cacheSettings} warning={workspace.cacheWarning} error={error} close={() => setSettingsOpen(false)} submit={workspace.saveCacheSettings} />}
-    <div className="workbench-body">
+    <div className="workbench-body" inert={comfyActive}>
     <ProjectSidebar document={workspace.project} busy={boardBusy} open={workspace.switchBoard} edit={workspace.editProject} saveAs={workspace.saveAs} error={workspace.error} activeId={activeBoard?.id ?? null} />
     <section className="board-workspace" aria-label="Board workspace">
     <input ref={input} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" onChange={event => {

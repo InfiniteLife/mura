@@ -63,7 +63,7 @@ export function GenerationSettingsDialog({ close }: { close: () => void }) {
       <div className="comfy-actions"><button type="button" className="primary" disabled={disabled} onClick={() => void perform(async () => {
         await save(value); await window.desktop.startLocalComfy()
       })}>{starting ? 'Starting ComfyUI...' : 'Start ComfyUI'}</button>
-        <button type="button" disabled={pending || status?.state !== 'ready'} onClick={() => void perform(async () => { await save(value); await window.desktop.openComfyUI() })}>Open ComfyUI</button></div>
+        <button type="button" disabled={pending || status?.state !== 'ready'} onClick={() => void perform(async () => { await save(value); await window.desktop.openComfyUI(); close() })}>Open ComfyUI</button></div>
       {starting && <progress aria-label="ComfyUI startup progress" />}
       {status && <p role="status" className={status.state === 'failed' ? 'entry-error' : ''}>{status.message}</p>}
       <label className="comfy-autostart"><input type="checkbox" disabled={disabled || !selected} checked={!!value.comfyAutoStart} onChange={event => {

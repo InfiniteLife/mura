@@ -4,7 +4,8 @@ import { Icon } from './Icon'
 import { TreeMenu } from './TreeMenu'
 import { EntryDialog, type Editor } from './ProjectSidebar'
 
-export function BoardTabs({ document, ids, activeId, draft, busy, error, open, close, edit }: {
+export function BoardTabs({ document, ids, activeId, draft, busy, error, open, close, edit, comfy }: {
+  comfy: { active: boolean; select: () => void; leave: () => void; close: () => void } | null
   document: ProjectDocument | null; ids: string[]; activeId: string | null; draft: boolean; busy: boolean; error: string
   open: (id: string) => Promise<unknown>; close: (ids: string[]) => Promise<void>; edit: (change: ProjectChange) => Promise<boolean>
 }) {
@@ -12,25 +13,29 @@ export function BoardTabs({ document, ids, activeId, draft, busy, error, open, c
   const [editor, setEditor] = useState<Editor | null>(null)
   const dismiss = useCallback(() => setMenu(null), [])
   const strip = useRef<HTMLDivElement>(null)
-  useEffect(() => { strip.current?.querySelector('[aria-selected=true]')?.closest('.board-tab')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [activeId])
+  useEffect(() => { strip.current?.querySelector('[aria-selected=true]')?.closest('.board-tab')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [activeId, comfy?.active])
   const byId = new Map(document?.project.boards.map(board => [board.id, board]))
   const boards = document ? ids.flatMap(id => { const board = byId.get(id); return board ? [board] : [] }) : draft ? [{ id: 'draft', name: 'Untitled board', folderId: null }] : []
   const target = boards.find(board => board.id === menu?.id)
   function showMenu(id: string, anchor: HTMLElement, x?: number, y?: number) {
-    if (busy) return
+    if (busy || comfy?.active) return
     const rect = anchor.getBoundingClientRect()
     setMenu({ id, anchor, x: x ?? rect.left, y: y ?? rect.bottom })
   }
   return <>
     <div ref={strip} className="board-tabs" role="tablist" aria-label="Boards" onScroll={dismiss}>
-      {boards.map(board => <div key={board.id} className={`board-tab ${board.id === activeId || draft ? 'active' : ''}`} role="presentation"
+      {boards.map(board => <div key={board.id} className={`board-tab ${!comfy?.active && (board.id === activeId || draft) ? 'active' : ''}`} role="presentation"
         onContextMenu={event => { event.preventDefault(); showMenu(board.id, event.currentTarget.querySelector('button')!, event.clientX, event.clientY) }}>
-        <button role="tab" aria-selected={board.id === activeId || draft} disabled={busy} onClick={() => { if (document) void open(board.id) }}
+        <button role="tab" aria-selected={!comfy?.active && (board.id === activeId || draft)} disabled={busy} onClick={() => { comfy?.leave(); if (document && board.id !== activeId) void open(board.id) }}
           onKeyDown={event => {
             if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); showMenu(board.id, event.currentTarget) }
           }}><Icon name="board" size={14} /><span>{board.name}</span></button>
         <button className="tab-close icon-button" aria-label={`Close board: ${board.name}`} title="Close board" disabled={busy} onClick={() => void close([board.id])}><Icon name="close" size={13} /></button>
       </div>)}
+      {comfy && <div className={'board-tab comfy-tab' + (comfy.active ? ' active' : '')} role="presentation">
+        <button role="tab" aria-selected={comfy.active} onClick={comfy.select}><Icon name="sparkle" size={14} /><span>ComfyUI</span></button>
+        <button className="tab-close icon-button" aria-label="Close ComfyUI tab" title="Close editor tab (keeps the server running)" onClick={comfy.close}><Icon name="close" size={13} /></button>
+      </div>}
     </div>
     <button className="tab-add icon-button" aria-label="New board tab" title={document ? 'New board' : 'Save the project to add boards'} disabled={busy || !document}
       onClick={() => setEditor({ type: 'board', mode: 'create', parent: byId.get(activeId || '')?.folderId ?? null })}><Icon name="plus" size={16} /></button>

@@ -1,4 +1,4 @@
-import { app, dialog, ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { app, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { basename, dirname } from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import type { ProjectSession } from '../projectStore'
@@ -8,6 +8,7 @@ import { runCodex } from './codex'
 import { comfyCatalog, inspectWorkflow, runComfy, unloadComfyModels } from './comfyui'
 import { authorizeCodexPath, readGenerationSettings, writeGenerationSettings } from './settings'
 import { ComfyService } from './localComfy'
+import { ComfyEditor } from './comfyEditor'
 import { discoverComfyInstallations, rememberComfyFolder, resolveComfyInstallation } from './installations'
 import { WorkflowLibrary, workflowReadiness } from './workflowLibrary'
 import { registerComfySetupIpc } from './setupIpc'
@@ -16,6 +17,7 @@ export function registerGenerationIpc(window: BrowserWindow, userData: string, a
   const locations = { appRoot: app.getAppPath(), appData: app.getPath('appData'), userData }
   const library = new WorkflowLibrary(locations.appRoot, userData)
   const setup = registerComfySetupIpc(window, locations, assertTrusted)
+  const editor = new ComfyEditor(window)
   const comfy = new ComfyService(userData, id => resolveComfyInstallation(locations, id), () => {
     if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('mura:comfy-status', comfy.status)
   })
@@ -44,8 +46,10 @@ export function registerGenerationIpc(window: BrowserWindow, userData: string, a
   handle('get-comfy-status', async () => comfy.check(await preferences()))
   handle('open-comfy-ui', async () => {
     const url = await comfy.browserUrl(await preferences())
-    if (!window.isDestroyed()) await shell.openExternal(url)
+    if (!window.isDestroyed()) await editor.open(url)
   })
+  handle('show-comfy-editor', (top: number | null) => editor.showBelow(top))
+  handle('close-comfy-editor', () => editor.close())
   handle('unload-comfy-models', async () => {
     const settings = await preferences(), status = await comfy.check(settings, { preserveFailure: false })
     if (status.state === 'stopped') return 'not-running'

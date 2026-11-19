@@ -22,6 +22,8 @@ button.primary:hover:not(:disabled) { background: #e5cba4; color: #201c16; }
 .project-controls { display: flex; align-items: center; flex: none; gap: 4px; margin-left: auto; padding-left: 24px; font-size: 12px; }
 .save-button { display: flex; align-items: center; gap: 6px; color: #c5c5bf; white-space: nowrap; }
 .workbench-body { display: flex; flex: 1; min-height: 0; }
+.comfy-active .workbench-body { visibility: hidden; }
+.comfy-active :is(.project-switcher, .project-controls, .tab-add, .board-tab:not(.comfy-tab) .tab-close) { display: none; }
 .project-sidebar { width: 232px; flex: 0 0 232px; background: #202226; border-right: 1px solid var(--border); display: flex; flex-direction: column; }
 .project-heading { display: flex; gap: 11px; align-items: center; padding: 24px 18px 26px; }
 .project-heading > div { min-width: 0; }

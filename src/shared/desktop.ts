@@ -17,6 +17,9 @@ export interface DesktopApi {
   getComfyStatus(): Promise<ComfyStatus>
   onComfyStatusChanged(callback: (status: ComfyStatus) => void): () => void
   openComfyUI(): Promise<void>
+  showComfyEditor(top: number | null): Promise<void>
+  closeComfyEditor(): Promise<void>
+  onComfyEditorState(callback: (error: string | null) => void): () => void
   unloadComfyModels(): Promise<'requested' | 'not-running'>
   getComfySetup(): Promise<ComfySetupState>
   chooseComfySetup(): Promise<ComfySetupState | null>

@@ -52,7 +52,8 @@ async function fixture() {
   server = createServer(async (req, res) => {
     const chunks = []; for await (const chunk of req) chunks.push(chunk)
     const body = Buffer.concat(chunks), send = value => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(value)) }
-    if (req.url === '/system_stats') {
+    if (req.url === '/') { res.setHeader('Content-Type', 'text/html'); res.end('<title>Workflow editor</title><input id="workflow">') }
+    else if (req.url === '/system_stats') {
       if (unhealthyServer) { res.statusCode = 500; send({ error: 'Fixture unhealthy' }) }
       else send({ system: { comfyui_version: 'fixture', argv: ['fixture.py'] } })
     }
@@ -196,10 +197,7 @@ async function run() {
     const url = await fixture()
     await app.evaluate(({ shell, ipcMain }) => {
       globalThis.openedComfyUrls = []; globalThis.comfyStartRequests = 0
-      shell.openExternal = async url => {
-        if (globalThis.failBrowserOpen) throw new Error('Fixture browser could not open')
-        globalThis.openedComfyUrls.push(url)
-      }
+      shell.openExternal = async url => { globalThis.openedComfyUrls.push(url) }
       ipcMain.removeHandler('mura:start-local-comfy')
       ipcMain.handle('mura:start-local-comfy', () => { globalThis.comfyStartRequests++; throw new Error('GUI shortcut must not start a server') })
     })
@@ -225,26 +223,42 @@ async function run() {
     // A server started externally may be running despite an older displayed status.
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('mura:comfy-status', { state: 'stopped', message: 'Older status', url: '' }))
     const openGui = page.locator('.app-header').getByRole('button', { name: 'Open ComfyUI', exact: true })
-    await openGui.click({ timeout: 2000 })
-    await page.waitForFunction(() => !document.querySelector('[role=alert]'))
-    const deadline = Date.now() + 3000
-    while (!(await app.evaluate(() => globalThis.openedComfyUrls.length))) {
-      assert.ok(Date.now() < deadline, 'The header action did not open the running server')
-      await new Promise(resolve => setTimeout(resolve, 50))
-    }
-    assert.deepEqual(await app.evaluate(() => globalThis.openedComfyUrls), [url])
-    await page.screenshot({ path: join(output, 'open-comfy.png') })
-    await app.evaluate(() => { globalThis.failBrowserOpen = true })
     await openGui.click()
-    await page.getByRole('alert').filter({ hasText: 'Fixture browser could not open' }).waitFor()
-    await app.evaluate(() => { globalThis.failBrowserOpen = false })
+    const tab = page.getByRole('tab', { name: 'ComfyUI', exact: true })
+    await tab.waitFor({ timeout: 4000 })
+    assert.equal(await tab.getAttribute('aria-selected'), 'true')
+    const guest = () => app.evaluate(({ BrowserWindow }) => {
+      const view = BrowserWindow.getAllWindows()[0].contentView.children.find(c => c.webContents)
+      return view && { id: view.webContents.id, url: view.webContents.getURL(), visible: view.getVisible(), bounds: view.getBounds() }
+    })
+    const check = await guest()
+    assert.equal(check.url, url + '/'); assert.ok(check.visible && check.bounds.y >= 40 && check.bounds.height > 100)
+    const guestState = id => app.evaluate(({ webContents }, id) => webContents.fromId(id).executeJavaScript(
+      "({ bridge: typeof window.desktop, node: typeof require, workflow: document.querySelector('#workflow').value })"), id)
+    assert.deepEqual(await guestState(check.id), { bridge: 'undefined', node: 'undefined', workflow: '' })
+    await app.evaluate(({ webContents }, id) => webContents.fromId(id).executeJavaScript("document.querySelector('#workflow').value = 'unsaved edit'"), check.id)
+    await page.getByRole('tab', { name: 'Untitled board' }).click()
+    assert.equal((await guest()).visible, false)
+    await tab.click()
+    assert.equal((await guest()).id, check.id, 'Switching back must preserve the live workflow')
+    assert.equal((await guestState(check.id)).workflow, 'unsaved edit')
+    await page.getByRole('button', { name: 'Close ComfyUI tab' }).click()
+    await tab.waitFor({ state: 'hidden' })
+    assert.equal(await guest(), undefined)
+    await page.getByRole('button', { name: 'Open AI connections', exact: true }).click()
+    await connections.getByRole('button', { name: 'Open ComfyUI', exact: true }).click()
+    await connections.waitFor({ state: 'hidden' })
+    await tab.waitFor()
+    assert.notEqual((await guest()).id, check.id, 'Reopening creates a fresh editor without starting another server')
+    await page.getByRole('button', { name: 'Close ComfyUI tab' }).click()
+    await tab.waitFor({ state: 'hidden' })
     server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); server = null
     await openGui.click()
     await page.getByRole('alert').filter({ hasText: /ComfyUI is not running.*AI connections/ }).waitFor()
-    assert.deepEqual(await app.evaluate(() => globalThis.openedComfyUrls), [url], 'A stopped server must not open a dead browser page')
+    assert.deepEqual(await app.evaluate(() => globalThis.openedComfyUrls), [], 'The tab must not open an external browser')
     assert.equal(await app.evaluate(() => globalThis.comfyStartRequests), 0)
     await close()
-    console.log('PASS Header opens the configured running ComfyUI without startup; stale status, browser failure and stopped-server feedback checked')
+    console.log('PASS Isolated ComfyUI tab opens, switches without reloading, closes and leaves stopped servers alone')
     return
   }
   if (process.argv.includes('--status-ordering')) {

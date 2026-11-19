@@ -13,6 +13,13 @@ const desktop: DesktopApi = {
   chooseComfyInstallation: () => ipcRenderer.invoke('mura:choose-comfy-installation'),
   getComfyStatus: () => ipcRenderer.invoke('mura:get-comfy-status'),
   openComfyUI: () => ipcRenderer.invoke('mura:open-comfy-ui'),
+  showComfyEditor: top => ipcRenderer.invoke('mura:show-comfy-editor', top),
+  closeComfyEditor: () => ipcRenderer.invoke('mura:close-comfy-editor'),
+  onComfyEditorState: callback => {
+    const listener = (_event: Electron.IpcRendererEvent, error: string | null) => callback(error)
+    ipcRenderer.on('mura:comfy-editor-state', listener)
+    return () => ipcRenderer.removeListener('mura:comfy-editor-state', listener)
+  },
   unloadComfyModels: () => ipcRenderer.invoke('mura:unload-comfy-models'),
   getComfySetup: () => ipcRenderer.invoke('mura:get-comfy-setup'),
   chooseComfySetup: () => ipcRenderer.invoke('mura:choose-comfy-setup'),

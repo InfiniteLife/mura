@@ -167,10 +167,11 @@ Choose its text/image bindings and **Save to library**. The import dialog rememb
 its folder and initially opens the bundled examples, not Downloads. Saved entries
 can be updated explicitly; existing boards keep their own workflow snapshots.
 
-**Open ComfyUI** is also available directly in Mura's top bar. It checks the
-configured server and opens its interface in your default browser without
-starting another server. If Mura is already starting ComfyUI, the button waits
-and opens the browser when it is ready. If ComfyUI is stopped, use **AI
+**Open ComfyUI** opens the configured server's full workflow editor in a Mura tab.
+Click a board tab to return; switching back to ComfyUI keeps the workflow open.
+Closing the tab closes only the editor, not the server or its jobs. Save any
+workflow edits you want to keep before closing it. If Mura is already starting
+ComfyUI, the button waits until the server is ready. If it is stopped, use **AI
 connections > Start ComfyUI**. If the computer won't allow the selected port,
 change it under **Connection address** and start again. This changes where
 Mura connects, not the selected installation or its models.
