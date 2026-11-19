@@ -6,6 +6,19 @@ export type MeshSource = { id: string; name: string; kind: 'blend' | 'glb'; poli
 export type MeshIndex = { version: 1; mode: MeshMode; sources: Record<string, MeshSource> }
 export type MeshPrepared = { source: MeshSource; revision: string; glb: Uint8Array; portable: boolean }
 export type MeshCandidate = { id: string; name: string }
+export type MeshStatus = 'current' | 'changed' | 'missing'
+export interface MeshApi {
+  pick(token: string): Promise<MeshCandidate | null>
+  takeDrop(token: string): Promise<MeshCandidate | null>
+  import(token: string, candidateId: string, policy: MeshPolicy): Promise<MeshPrepared>
+  inspect(token: string, id: string): Promise<MeshPrepared>
+  acknowledge(token: string, id: string, revision: string): Promise<void>
+  index(token: string): Promise<MeshIndex>
+  check(token: string, cards: { id: string; revision: string }[]): Promise<MeshStatus[]>
+  policy(token: string, id: string, policy: MeshPolicy): Promise<void>
+  locate(token: string, id: string): Promise<void>
+  mode(token: string, mode: MeshMode): Promise<void>
+}
 export const meshId = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(v)
 export const meshHash = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v)
 export const meshPolicy = (p: unknown): p is MeshPolicy => p === 'link' || p === 'copy' || p === 'follow'

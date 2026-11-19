@@ -5,6 +5,7 @@ import type { ComfySetupState } from './comfySetup'
 import type { ComfyInstallation, ComfyStatus, ComfyWorkflow, GenerationJob, GenerationRequest, GenerationSettings, SavedWorkflow, WorkflowImport, WorkflowSummary } from './generation'
 
 export interface DesktopApi {
+  mesh: import('./mesh').MeshApi
   getVersion(): Promise<string>
   copyImageFiles(selection: ImageSelection): Promise<void>
   getCacheSettings(): Promise<{ settings: CacheSettings; warning?: string }>

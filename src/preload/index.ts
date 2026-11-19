@@ -1,7 +1,30 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { DesktopApi } from '../shared/desktop'
 
+// A native drop grants one file. Renderer JS cannot manufacture a filesystem path.
+let meshDrop: { path: string; time: number } | undefined
+window.addEventListener('drop', event => {
+  meshDrop = undefined
+  const files = event.dataTransfer?.files
+  if (event.isTrusted && files?.length === 1 && /\.(blend|glb)$/i.test(files[0].name)) {
+    const path = webUtils.getPathForFile(files[0])
+    if (path) meshDrop = { path, time: Date.now() }
+  }
+}, true)
 const desktop: DesktopApi = {
+  mesh: {
+    pick: token => ipcRenderer.invoke('mura:mesh-pick', token),
+    takeDrop: token => { const drop = meshDrop; meshDrop = undefined; return drop && Date.now() - drop.time < 10_000
+      ? ipcRenderer.invoke('mura:mesh-drop', token, drop.path) : Promise.resolve(null) },
+    import: (token, id, policy) => ipcRenderer.invoke('mura:mesh-import', token, id, policy),
+    inspect: (token, id) => ipcRenderer.invoke('mura:mesh-inspect', token, id),
+    acknowledge: (token, id, rev) => ipcRenderer.invoke('mura:mesh-ack', token, id, rev),
+    index: token => ipcRenderer.invoke('mura:mesh-index', token),
+    check: (token, cards) => ipcRenderer.invoke('mura:mesh-check', token, cards),
+    policy: (token, id, p) => ipcRenderer.invoke('mura:mesh-policy', token, id, p),
+    locate: (token, id) => ipcRenderer.invoke('mura:mesh-locate', token, id),
+    mode: (token, mode) => ipcRenderer.invoke('mura:mesh-mode', token, mode),
+  },
   getVersion: () => ipcRenderer.invoke('mura:get-version'),
   copyImageFiles: selection => ipcRenderer.invoke('mura:copy-image-files', selection),
   getCacheSettings: () => ipcRenderer.invoke('mura:get-cache-settings'),

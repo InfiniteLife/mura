@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
 import { MeshSources } from '../src/main/mesh/sources'
+import { changeStorage } from '../src/main/mesh/storagePolicy'
 import { validateBoard } from '../src/main/projectFormat'
 
 const roots: string[] = []
@@ -38,4 +39,23 @@ test('mesh markers require version 4 and refuse malformed camera data', () => {
   expect(() => validateBoard(board, id)).not.toThrow()
   expect(() => validateBoard({ ...board, version: 3 }, id)).toThrow(/mesh/i)
   expect(() => validateBoard({ ...board, elements: [{ ...elem, customData: { muraMesh: { ...mesh, camera: { target: [0] } } } }] }, id)).toThrow(/camera/i)
+})
+test('collect keeps pinned links unless included; copy to link never redirects existing copies', async () => {
+  const { store, a, b, hash } = await setup()
+  const first = await store.add(a, 'follow', hash, true), pinned = await store.add(b, 'link', hash, true)
+  const before = await store.index()
+  await changeStorage(store, before, 'copy', false)
+  expect((await store.entry(first.id)).location).toBe('copy')
+  expect((await store.entry(pinned.id)).location).toBe('link')
+  await changeStorage(store, await store.index(), 'link', false)
+  expect((await store.entry(first.id)).location).toBe('copy')
+  await changeStorage(store, await store.index(), 'copy', true)
+  expect(await store.entry(pinned.id)).toMatchObject({ policy: 'follow', location: 'copy' })
+})
+test('a missing link leaves project setting and source entries unchanged', async () => {
+  const { store, a, b, hash } = await setup()
+  await store.add(a, 'follow', hash, true); await store.add(b, 'follow', hash, true)
+  const before = await store.index(); await rm(b)
+  await expect(changeStorage(store, before, 'copy', false)).rejects.toThrow()
+  expect(await store.index()).toEqual(before)
 })

@@ -6,6 +6,7 @@ import { AssetCache } from './assetCache'
 import { record } from './projectFormat'
 import { readCacheSettings, writeCacheSettings } from './cacheSettings'
 import { registerGenerationIpc } from './generation/ipc'
+import { registerMeshIpc } from './mesh/ipc'
 
 export function registerProjectIpc(window: BrowserWindow, userData: string, assertTrusted: (event: IpcMainInvokeEvent) => void) {
   let session: ProjectSession | null = null, closing = false, mayClose = false, choosing = false
@@ -66,6 +67,7 @@ export function registerProjectIpc(window: BrowserWindow, userData: string, asse
     return session
   }
   const generation = registerGenerationIpc(window, userData, active, assertTrusted)
+  registerMeshIpc(window, userData, active, handle)
   handle('switch-board', async (token: string, id: string, knownAssets: Record<string, string> = {}) => {
     const current = active(token); await current.settle()
     if (!record(knownAssets) || Object.values(knownAssets).some(value => typeof value !== 'string')) throw new Error('Invalid image cache identifiers')
