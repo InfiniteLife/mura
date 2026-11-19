@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { basename, isAbsolute, join, relative } from 'node:path'
 import type { ProviderInput, ProviderResult } from './types'
 import { CodexRpc } from './codexProtocol'
+import { findCodex } from './codexExecutable'
 import { imageMime } from './images'
 
 export async function readCodexImage(item: any, root: string): Promise<ProviderResult['images'][number]> {
@@ -17,14 +18,6 @@ export async function readCodexImage(item: any, root: string): Promise<ProviderR
   } else if (typeof item.result === 'string' && item.result.length < 180 * 1024 * 1024) data = Buffer.from(item.result, 'base64')
   else throw new Error('Codex returned no readable image artifact. Update Codex and retry; no API fallback was used.')
   return { name, data, mimeType: imageMime(data) }
-}
-export async function findCodex(configured: string): Promise<string> {
-  const executable = configured || (process.platform === 'win32' && process.env.APPDATA
-    ? join(process.env.APPDATA, 'npm/node_modules/@openai/codex/node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe') : '')
-  if (!executable || !isAbsolute(executable)) throw new Error('Choose the installed Codex executable in Generation settings.')
-  try { if (!(await stat(executable)).isFile()) throw new Error('Not a file') }
-  catch { throw new Error('Codex executable was not found. Install Codex or choose its executable in Generation settings.') }
-  return executable
 }
 export async function runCodex(input: ProviderInput): Promise<ProviderResult> {
   const executable = await findCodex(input.settings.codexPath)

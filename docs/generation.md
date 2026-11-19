@@ -123,9 +123,12 @@ Details. Preferences are stored locally on this computer, not in the project.
 
 - Install a Codex CLI with app-server and built-in image generation support, then
   sign in with ChatGPT. The verified version for this slice was 0.167.0.
-- The standard Windows npm installation is detected automatically. Use **Choose
-  Codex executable...** for another location. The native file picker approves the
-  executable; renderer settings cannot silently substitute another program.
+- On Windows, automatic location checks the standard npm installation, the currently
+  registered Codex desktop app, then the per-user standalone CLI. This setting is
+  shared by all boards. An explicitly chosen executable takes precedence: if it
+  moves, open **AI connections > Codex connection** and choose its new location or
+  **Use automatic location**. Mura never runs a project-local executable or shell
+  shim as part of automatic discovery.
 - Generate starts a separate ephemeral session, not a message in the current
   Codex desktop chat. Connected text and original reference images are sent to
   that session. It uses the signed-in account's Codex usage; no separately billed
