@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { validateGenerationSettings } from '../src/shared/generation'
 import { detectComfyFolder, discoverComfyInstallations } from '../src/main/generation/installations'
 import { ComfyService } from '../src/main/generation/localComfy'
-import { createServer } from 'node:net'
+import { createServer, Server } from 'node:net'
 import { createServer as httpServer } from 'node:http'
 import { once } from 'node:events'
 
@@ -81,6 +81,21 @@ test('automatic startup failures are visible without rejecting app startup', asy
   expect(service.status).toMatchObject({ state: 'failed', message: expect.stringContaining('moved') })
 })
 
+test('a reserved local port gives actionable feedback before starting Python or writing server files', async () => {
+  const root = await fixture(), selected = { id: 'test', name: 'Fixture', directory: root, python: '', modelDirectory: '', suggestedUrl: '' }
+  const service = new ComfyService(root, async () => selected, () => {})
+  const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(Object.assign(new Error('Connection refused'), { cause: { code: 'ECONNREFUSED' } }))
+  const listen = vi.spyOn(Server.prototype, 'listen').mockImplementation(function (this: Server) {
+    process.nextTick(() => this.emit('error', Object.assign(new Error('Permission denied'), { code: 'EACCES' })))
+    return this
+  })
+  try {
+    await expect(service.start({ codexPath: '', comfyUrl: 'http://127.0.0.1:8188', comfyInstallationId: selected.id })).rejects.toThrow(/port 8188.*AI connections.*Connection address/i)
+    expect(service.status.state).toBe('failed')
+    await expect(readFile(join(root, 'comfy/test/server.log'))).rejects.toMatchObject({ code: 'ENOENT' })
+  } finally { listen.mockRestore(); fetch.mockRestore() }
+})
+
 test('a different running server is not mistaken for the selected installation or stopped', async () => {
   const root = await fixture(), server = httpServer((_req, response) => response.end(JSON.stringify({ system: { comfyui_version: 'test', argv: ['main.py'] } }))).listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -118,10 +133,14 @@ test('an older health check cannot overwrite a newer startup status', async () =
     while (responses.length < 1) await new Promise(resolve => setTimeout(resolve, 10))
     starting = service.start(settings)
     while (responses.length < 2) await new Promise(resolve => setTimeout(resolve, 10))
+    const opening = service.browserUrl(settings)
+    expect(await Promise.race([opening, new Promise(resolve => setTimeout(() => resolve('waiting'), 0))])).toBe('waiting')
     reply(0); await checking
     expect(service.status.state).toBe('starting')
     reply(1); await starting
     expect(service.status.state).toBe('ready')
+    expect(await opening).toBe(settings.comfyUrl)
+    expect(responses).toHaveLength(2)
   } finally {
     for (const response of responses) if (!response.writableEnded) response.end(JSON.stringify({ system: { comfyui_version: 'test' } }))
     await starting?.catch(() => {})

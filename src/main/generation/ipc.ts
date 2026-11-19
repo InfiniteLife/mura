@@ -43,10 +43,8 @@ export function registerGenerationIpc(window: BrowserWindow, userData: string, a
   })
   handle('get-comfy-status', async () => comfy.check(await preferences()))
   handle('open-comfy-ui', async () => {
-    const settings = await preferences(), status = await comfy.check(settings)
-    if (status.state !== 'ready') throw new Error(status.state === 'stopped'
-      ? 'ComfyUI is not running. Start it from AI connections, then try again.' : status.message)
-    await shell.openExternal(settings.comfyUrl)
+    const url = await comfy.browserUrl(await preferences())
+    if (!window.isDestroyed()) await shell.openExternal(url)
   })
   handle('unload-comfy-models', async () => {
     const settings = await preferences(), status = await comfy.check(settings, { preserveFailure: false })

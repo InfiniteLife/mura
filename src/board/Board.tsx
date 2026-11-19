@@ -60,6 +60,7 @@ export function Board() {
   const waiting = generation.jobs.find(job => job.status === 'completed')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [unloadingModels, setUnloadingModels] = useState(false)
+  const [openingComfy, setOpeningComfy] = useState(false)
   const [focusGenerator, setFocusGenerator] = useState<string | null>(null)
   const [promptFocus, setPromptFocus] = useState<string | null>(null)
   const [nameFocus, setNameFocus] = useState<string | null>(null)
@@ -226,7 +227,10 @@ export function Board() {
           setFocusGenerator(addGenerator(api!)); toggleDetails(true); focusBoard()
         })}><Icon name="sparkle" size={16} />Image generation</button>
         {initial && layers.penAssigned && <button className="drawing-destination" title="Show drawing destination" onClick={() => toggleDetails(true, 'Layers')}><Icon name="edit" size={15} /><span>Ink: {layers.active?.name ?? 'Choose layer'}</span></button>}
-        <button className="open-comfy" title="Open the running ComfyUI in your browser" onClick={() => void run(() => window.desktop.openComfyUI())}>Open ComfyUI<Icon name="external" size={14} /></button>
+        <button className="open-comfy" title="Open ComfyUI in your browser once the server is ready" disabled={openingComfy} onClick={() => void run(async () => {
+          setOpeningComfy(true)
+          try { await window.desktop.openComfyUI() } finally { setOpeningComfy(false) }
+        })}>{openingComfy ? 'Opening ComfyUI...' : 'Open ComfyUI'}<Icon name="external" size={14} /></button>
         <button className="icon-button fit-board" aria-label="Fit board" title="Fit board" disabled={!initial || !api || workspace.busy} onClick={fitBoard}><Icon name="fit" size={16} /></button>
       </div>
     </header>

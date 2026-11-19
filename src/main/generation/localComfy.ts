@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { mkdir, open } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
+import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { validateGenerationSettings, type ComfyStatus, type GenerationSettings } from '../../shared/generation'
 import { comfyLaunchArguments, type NativeComfyInstallation } from './installations'
@@ -27,6 +28,22 @@ function requireMatchingServer(current: { argv?: unknown[] }, entry: NativeComfy
   }
 }
 
+// A refused HTTP connection does not mean Windows will let ComfyUI bind this port.
+async function checkLaunchPort(url: URL) {
+  const port = Number(url.port || 80)
+  await new Promise<void>((resolve, reject) => {
+    const listener = createServer(socket => socket.destroy())
+    listener.once('error', (error: NodeJS.ErrnoException) => {
+      const reason = error.code === 'EACCES' ? 'access was denied (the port may be reserved)' :
+        error.code === 'EADDRINUSE' ? 'the address is already in use' : error.message
+      reject(new Error(`ComfyUI cannot use port ${port}: ${reason}. Choose another port in AI connections > Connection address, then start ComfyUI again.`))
+    })
+    listener.listen(port, '127.0.0.1', () => listener.close(error => error ? reject(error) : resolve()))
+  })
+}
+
+const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error)
+
 export class ComfyService {
   private value: ComfyStatus = { state: 'stopped', message: 'ComfyUI is not started.', url: '' }
   private pending?: { key: string; promise: Promise<ComfyStatus> }
@@ -49,7 +66,20 @@ export class ComfyService {
       }
       if (preserveFailure && this.value.state === 'failed' && this.value.url === url) return this.status
       return publish('stopped', 'ComfyUI is stopped. Start it here or press Generate.')
-    } catch (error) { return publish('failed', String(error)) }
+    } catch (error) { return publish('failed', messageOf(error)) }
+  }
+  async browserUrl(input: GenerationSettings) {
+    const settings = validateGenerationSettings(input)
+    let status = await this.check(settings)
+    if (status.state === 'starting') {
+      // Join an existing start; opening the GUI must never launch a second server.
+      const pending = this.pending
+      if (pending && pending.key !== `${settings.comfyInstallationId}|${settings.comfyUrl}`) throw new Error('The ComfyUI connection has changed. Open it again.')
+      status = pending ? await pending.promise : this.status
+    }
+    if (status.state !== 'ready') throw new Error(status.state === 'stopped' ?
+      'ComfyUI is not running. Start it from AI connections, then try again.' : status.message)
+    return status.url
   }
   async autoStart(settings: GenerationSettings) {
     if (settings.comfyAutoStart) { try { await this.start(settings) } catch { /* The status remains visible; app startup must not fail. */ } }
@@ -74,7 +104,7 @@ export class ComfyService {
     this.checkRevision++
     this.set('starting', 'Starting ComfyUI. A first start can take several minutes; your board stays available.', settings.comfyUrl)
     const promise = this.launch(settings).catch(error => {
-      this.set('failed', String(error), settings.comfyUrl); throw error
+      this.set('failed', messageOf(error), settings.comfyUrl); throw error
     }).finally(() => { this.pending = undefined })
     this.pending = { key, promise }
     return promise
@@ -88,7 +118,9 @@ export class ComfyService {
       return this.set('ready', 'Using the running ComfyUI server. No new process was started.', url)
     }
     if (!entry) throw new Error('Choose a ComfyUI installation to start, or start your external server and connect to it.')
-    if (new URL(url).hostname === '[::1]') throw new Error('Use http://127.0.0.1 with a port when starting a selected installation.')
+    const address = new URL(url)
+    if (address.hostname === '[::1]') throw new Error('Use http://127.0.0.1 with a port when starting a selected installation.')
+    await checkLaunchPort(address)
     const data = join(this.userData, 'comfy', entry.id)
     for (const folder of ['input', 'output', 'user', 'temp']) await mkdir(join(data, folder), { recursive: true })
     const args = await comfyLaunchArguments(entry, url, data), logPath = join(data, 'server.log'), log = await open(logPath, 'a')
@@ -114,7 +146,7 @@ export class ComfyService {
       throw new Error(failure || 'Startup exceeded five minutes.')
     } catch (error) {
       if (!exited) child.kill()
-      throw new Error(`ComfyUI did not start: ${String(error)} See ${logPath}. Existing servers were not stopped.`)
+      throw new Error(`ComfyUI did not start: ${messageOf(error)} See ${logPath}. Existing servers were not stopped.`)
     } finally { await log.close() }
   }
 }

@@ -169,8 +169,11 @@ can be updated explicitly; existing boards keep their own workflow snapshots.
 
 **Open ComfyUI** is also available directly in Mura's top bar. It checks the
 configured server and opens its interface in your default browser without
-starting another server. If ComfyUI is stopped, Mura points to **AI connections**;
-browser-opening failures are shown in the app instead of being ignored.
+starting another server. If Mura is already starting ComfyUI, the button waits
+and opens the browser when it is ready. If ComfyUI is stopped, use **AI
+connections > Start ComfyUI**. If the computer won't allow the selected port,
+change it under **Connection address** and start again. This changes where
+Mura connects, not the selected installation or its models.
 
 **Unload models** in the bottom bar asks the configured ComfyUI server to release
 cached models and execution memory. ComfyUI stays running; the next generation
