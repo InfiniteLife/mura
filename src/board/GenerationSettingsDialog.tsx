@@ -5,18 +5,24 @@ import { ComfySetup } from './ComfySetup'
 
 export function GenerationSettingsDialog({ close }: { close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null), [value, setValue] = useState(defaultGenerationSettings)
+  const lastSaved = useRef(defaultGenerationSettings)
   const [pending, setPending] = useState(true), [error, setError] = useState('')
   const [installations, setInstallations] = useState<ComfyInstallation[]>([])
   const status = useComfyStatus(), alive = useRef(true)
   useEffect(() => {
     dialog.current?.showModal(); alive.current = true
     void Promise.all([window.desktop.getGenerationSettings(), window.desktop.listComfyInstallations()])
-      .then(([result, entries]) => { if (alive.current) { setValue(result.settings); setError(result.warning || ''); setInstallations(entries) } })
+      .then(([result, entries]) => { if (alive.current) { lastSaved.current = result.settings; setValue(result.settings); setError(result.warning || ''); setInstallations(entries) } })
       .catch(error => { if (alive.current) setError(String(error)) }).finally(() => { if (alive.current) setPending(false) })
     return () => { alive.current = false }
   }, [])
   async function save(next: GenerationSettings) {
-    const saved = await window.desktop.setGenerationSettings(next)
+    // Done, Start and Open can all be pressed without editing any settings.
+    const edits = Object.entries(next).filter(([key, value]) => value !== lastSaved.current[key as keyof GenerationSettings])
+    if (!edits.length) return
+    const current = await window.desktop.getGenerationSettings()
+    const saved = await window.desktop.setGenerationSettings({ ...current.settings, ...Object.fromEntries(edits) })
+    lastSaved.current = saved
     if (alive.current) setValue(saved)
     return saved
   }
@@ -46,7 +52,7 @@ export function GenerationSettingsDialog({ close }: { close: () => void }) {
         const entry = await window.desktop.chooseComfyInstallation()
         if (!entry || !alive.current) return
         setInstallations(await window.desktop.listComfyInstallations())
-        await save({ ...value, comfyInstallationId: entry.id, comfyUrl: entry.suggestedUrl })
+        await save({ ...value, comfyInstallationId: entry.id, comfyUrl: entry.id === value.comfyInstallationId ? value.comfyUrl : entry.suggestedUrl })
       })}>Choose another installation...</button>
       {selected && <p className="comfy-path">Models stay in <span>{selected.modelDirectory}</span></p>}
       {!installations.length && <p>No supported installation found. Choose an existing ComfyUI folder or install one below.</p>}
