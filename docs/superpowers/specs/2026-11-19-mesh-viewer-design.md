@@ -8,14 +8,17 @@ at a particular frame rate.
 
 ## On the board
 
-- Import a self-contained glTF 2.0 binary (`.glb`) via file picker or drop in a
-  saved project. On an unsaved board, explain that a project must be chosen
-  first; do not discard the draft. Unsupported formats, external dependencies,
+- Add a Blender working file (`.blend`) directly, or a self-contained glTF 2.0
+  binary (`.glb`), via picker or drop in a saved project. Offer a per-asset
+  storage override at import, before copying any original. On an unsaved board,
+  explain that a project must be chosen first; do not discard the draft.
+  Unsupported formats, unresolved dependencies,
   unsupported required extensions and failed imports get actionable errors.
 - Generate a bounded still image on import, then release the live model. A mesh
   card shows that image and a way to enter 3D. Alone on the board it behaves
   like a reference: select, move, resize, duplicate, undo, and annotate around
-  it without loading the mesh. Opening a saved board loads posters, not GLBs.
+  it without loading the mesh. Opening a board displays saved posters first;
+  unchanged cards do not load their meshes or start Blender.
 - Double-click the card or use **Inspect 3D** to open a Three.js viewport at the
   card. Orbit, pan and zoom manipulate the model only while inspecting; the
   board owns those gestures everywhere else. Start framed on the whole model.
@@ -24,13 +27,37 @@ at a particular frame rate.
   without changing the poster or moving the board camera.
 - Show authored materials initially. A neutral clay inspection mode can reveal
   surface detail without textures; it never edits the source. Animation
-  playback, extra file formats, auto-decimation and a second renderer (PixiJS)
+  playback, formats beyond GLB/Blender, auto-decimation and a second renderer (PixiJS)
   are not needed for this slice.
+
+## Blender WIP workflow (proposed)
+
+- Link `Character.blend` once. Edit it normally in Blender and save (`Ctrl+S`).
+  On returning to Mura or reopening the board, check linked source metadata;
+  offer **Refresh now** as well. No manual export or Blender add-on should be
+  required. The saved file is authoritative, not unsaved viewport changes.
+- For a changed, visible card, use an installed Blender in the background to
+  prepare a Three.js-readable preview of the saved scene's visible mesh objects.
+  Never write to the source. Reuse one derived model per source revision, and
+  regenerate posters at each card's saved angle. Skip backup files, coalesce
+  repeated saves and run one conversion at a time. Keep the board interactive
+  and discard stale results. Off-screen and closed boards can refresh on visit.
+- Publish a refreshed view only after conversion and poster generation succeed
+  and the source has stayed stable. Keep the last good poster and label it
+  stale on failure; offer Retry or Locate source. Do not restart a live orbit
+  in the middle of a gesture. A conversion has a real CPU, RAM and disk cost;
+  a linked original avoids a project copy, not the cost of deriving a preview.
+- Use only a trusted local Blender installation, a fixed Mura-owned conversion
+  script and explicitly authorized sources. Disable file-embedded script auto-
+  execution before opening the file. Do not install Blender, enable scripts or
+  fetch missing resources automatically. Surface missing dependencies or
+  unsupported Blender features; the viewer is not a Cycles render. Background
+  conversion and fidelity need verification against a real installed Blender.
 
 ## Files and compatibility (proposed)
 
-- Each project has a **Mesh storage** setting: **Copy into project** (default)
-  or **Link to source**. Store a bounded poster in the project either way. The
+- Each new project defaults to **Link to source**; **Copy into project** is
+  available project-wide or per asset. Store a bounded poster either way. The
   Details panel shows both the asset's policy and where its bytes actually
   come from: **Project copy**, **External link**, or **Missing link**.
 - **Copy -> Link** changes future imports only. Existing project copies remain
@@ -39,8 +66,12 @@ at a particular frame rate.
   mode are referenced at the file the user picked or dropped, not copied.
 - **Link -> Copy** collects the project's linked, following-default assets,
   including those on closed boards. Show the number of originals and estimated
-  disk space first. Copy the unchanged source bytes once per distinct content
-  hash into `assets/<sha256>.glb`. Update references only after the required
+  disk space first. Copy the actual source once per distinct content hash into
+  `assets/<sha256>.glb` or `.blend`; a derived GLB is not a substitute for the
+  Blender original. A `.blend` with unpacked external assets is not necessarily
+  portable. Refuse collection with an actionable explanation if dependency
+  portability cannot be verified; never claim a partial copy is self-contained.
+  Update references only after the required
   copies verify. If a link is unavailable, show which file needs relinking;
   cancellation, failure or interrupted conversion leaves the prior setting
   and usable references intact. Never delete an external original.
@@ -48,7 +79,7 @@ at a particular frame rate.
   and **Always link**. Overrides apply to the asset wherever it appears, not
   to an individual card's poster or camera. **Always copy** copies a linked
   model now. Choosing **Always link** for an existing copy asks for the
-  matching external GLB before redirecting; a project copy is not removed.
+  matching external source before redirecting; a project copy is not removed.
   Returning to **Follow project** while in Copy mode collects the asset; in
   Link mode it keeps the current location, just like the project transition.
   Explicit overrides survive ordinary project setting changes. On **Link ->
@@ -60,11 +91,12 @@ at a particular frame rate.
   does not rewrite boards or invalidate their recovery files or undo history.
   Share the same source entry for duplicate cards, but do not merge
   two separately linked files solely because today's bytes happen to match.
-  Identical project copies can still share one physical GLB. Native grants to
+  Identical project copies can still share one physical source file. Native grants to
   external files are local to this computer; on a new machine, show the saved
   poster and offer **Locate source** rather than trusting paths from a project.
-  If a linked file's contents changed, report the mismatch and don't quietly
-  use or collect different bytes under the old poster.
+  A new valid save at the authorized link is an expected update, not a broken
+  reference. A copied source remains a snapshot; later external edits do not
+  update it. Never silently collect a different revision under a stale poster.
 - The card is a native Excalidraw image with a normal poster asset and typed
   mesh metadata (source ID, display name and optional saved camera). No
   geometry, texture bytes, absolute paths or live viewer state in board JSON.
@@ -86,8 +118,8 @@ at a particular frame rate.
 
 ## Rendering and access
 
-The board draws the poster through the existing editor. Only import or explicit
-inspection starts the lazy-loaded Three.js viewer; selection and hover do not.
+The board draws the poster through the existing editor. Only import, a changed
+source refresh, or explicit inspection needs Three.js; selection and hover do not.
 Use the public editor APIs and an application-owned overlay, not an editor
 renderer patch. Avoid concurrent heavy model loads. Render when the camera,
 model, size or shading changes, without an idle animation loop. On exit, board
@@ -106,6 +138,11 @@ board switches must not retransmit, decode or hash each entire original.
 
 - Test original-byte identity, deduplication, version selection and validation,
   portable project copy, recovery, and explicit failure for invalid input.
+- In a disposable Blender scene, save a visibly changed model to the same
+  `.blend` path and verify a refreshed poster and geometry without a user export.
+  Test coalesced saves, stable camera, no conversion on an unchanged revisit,
+  missing Blender/dependencies and last-good preview on failed refresh. Verify
+  copied originals stop following external edits and retain original bytes.
 - Test Copy -> Link -> Copy with a pre-existing project copy, new links across
   two boards, and an explicitly pinned link. Verify both keep/include choices,
   per-asset changes, duplicate-card identity, stale/missing sources and failed
