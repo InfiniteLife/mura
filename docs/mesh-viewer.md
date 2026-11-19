@@ -16,8 +16,9 @@ and shading as an undoable poster change. Done or Escape closes the viewer.
 Link the actual `.blend`. Save in Blender and return to Mura: changed visible
 cards refresh at their saved angles. **Refresh now** is available in Details.
 Off-screen cards can refresh when brought into view. Mura keeps the last good
-poster if a source disappears or conversion fails. Use **Locate source** to
-reconnect a moved file; on another machine external links must be located again.
+poster if a source disappears or conversion fails. **Locate source** starts at the
+linked file, or its last folder if it moved. When that location is unavailable
+on this computer, it starts in the project folder so you can reconnect the link.
 Closing a live inspector lets deferred changes refresh.
 
 On Windows, conversion uses a local Blender installation in its standard

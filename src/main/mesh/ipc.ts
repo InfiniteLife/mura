@@ -16,8 +16,8 @@ export function registerMeshIpc(win: BrowserWindow, profile: string, active: (to
   const inspections = new Map<string, AbortController>()
   let tail: Promise<unknown> = Promise.resolve()
   const serial = <T>(fn: () => Promise<T>) => { const task = tail.then(fn); tail = task.catch(() => {}); return task }
-  const choose = async () => {
-    const result = await dialog.showOpenDialog(win, { title: 'Choose a trusted Blender scene or self-contained GLB', properties: ['openFile'],
+  const choose = async (defaultPath?: string) => {
+    const result = await dialog.showOpenDialog(win, { title: 'Choose a trusted Blender scene or self-contained GLB', defaultPath, properties: ['openFile'],
       filters: [{ name: 'Mesh files', extensions: ['blend','glb'] }] })
     return result.canceled ? null : result.filePaths[0] ?? null
   }
@@ -108,12 +108,13 @@ export function registerMeshIpc(win: BrowserWindow, profile: string, active: (to
   })
   handle('mesh-policy', (token, id, policy) => serial(async () => {
     if (!meshPolicy(policy)) throw new Error('Invalid mesh policy')
-    await setPolicy(store(token), id, policy, choose, verifyCopy)
+    const db = store(token)
+    await setPolicy(db, id, policy, async () => choose(await db.pickerStart(id)), verifyCopy)
   }))
   handle('mesh-locate', (token, id) => serial(async () => {
     const db = store(token), src = await db.entry(id)
     if (src.location !== 'link') throw new Error('Only linked meshes need locating')
-    const path = await choose(); if (!path) return
+    const path = await choose(await db.pickerStart(id)); if (!path) return
     if (!path.toLowerCase().endsWith('.' + src.kind)) throw new Error('Choose the same type of mesh source')
     if (await fileDigest(path) !== src.hash) {
       const choice = await dialog.showMessageBox(win, { message: 'Link this changed revision of ' + src.name + '?', buttons: ['Cancel','Use this file'], defaultId: 0, cancelId: 0 })

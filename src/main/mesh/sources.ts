@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { copyFile, lstat, mkdir, realpath, rename, rm } from 'node:fs/promises'
-import { basename, extname, join } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join } from 'node:path'
 import { atomicWrite, optionalText } from '../projectStore'
 import { stableJSON } from '../projectFormat'
 import { meshHash, meshId, meshPolicy, type MeshIndex, type MeshPolicy, type MeshSource } from '../../shared/mesh'
@@ -65,11 +65,27 @@ export class MeshSources {
     await mkdir(this.grantsDir, { recursive: true })
     await atomicWrite(join(this.grantsDir, id), JSON.stringify(await realpath(path)))
   }
-  async external(id: string): Promise<string> {
+  private async grantedPath(id: string): Promise<string | null> {
     if (!meshId(id)) throw new Error('Invalid mesh identity')
     const text = await optionalText(join(this.grantsDir, id))
-    if (text === null) throw new Error('Missing mesh link. Use Locate source on this computer.')
-    const path: string = JSON.parse(text)
+    if (text === null) return null
+    const path: unknown = JSON.parse(text)
+    if (typeof path !== 'string' || !isAbsolute(path)) throw new Error('Invalid saved mesh link. Locate source again.')
+    return path
+  }
+  async pickerStart(id: string) {
+    // This is only a dialog hint. It never grants access to a missing or replaced file.
+    const path = await this.grantedPath(id).catch(() => null)
+    if (path) {
+      if ((await lstat(path).catch(() => null))?.isFile()) return path
+      const folder = dirname(path)
+      if ((await lstat(folder).catch(() => null))?.isDirectory()) return folder
+    }
+    return this.root
+  }
+  async external(id: string): Promise<string> {
+    const path = await this.grantedPath(id)
+    if (!path) throw new Error('Missing mesh link. Use Locate source on this computer.')
     await regular(path)
     if ((await realpath(path)) !== path) throw new Error('Mesh link target changed. Locate source again.')
     return path

@@ -53,8 +53,12 @@ async function originalPixels(id){
   return page.evaluate(async id=>{const a=window.trial.api,e=a.getSceneElements().find(e=>e.id===id),url=a.getFiles()[e.fileId].dataURL
     const image=new Image();image.src=url;await image.decode();const c=document.createElement('canvas');c.width=c.height=64
     const ctx=c.getContext('2d');ctx.drawImage(image,0,0,64,64);const px=ctx.getImageData(0,0,64,64).data
-    let colored=0;for(let i=4;i<px.length;i+=4)if(Math.abs(px[i]-px[0])+Math.abs(px[i+1]-px[1])+Math.abs(px[i+2]-px[2])>20)colored++
-    return {colored,url}},id)
+    const surface=[]
+    for(let i=4;i<px.length;i+=4)if(Math.abs(px[i]-px[0])+Math.abs(px[i+1]-px[1])+Math.abs(px[i+2]-px[2])>20)
+      surface.push(Math.round(0.2126*px[i]+0.7152*px[i+1]+0.0722*px[i+2]))
+    surface.sort((a,b)=>a-b)
+    const percentile=p=>surface[Math.floor((surface.length-1)*p)]
+    return {colored:surface.length,url,shadow:percentile(.1),midtone:percentile(.5),highlight:percentile(.9)}},id)
 }
 async function main(){
   const temp=await mkdtemp(join(tmpdir(),'mura-verify-mesh-')),profile=join(temp,'profile'),project=join(temp,'project')
@@ -67,6 +71,9 @@ async function main(){
   await launch(profile);await choose(project);await btn('Save project as...').click();await page.getByRole('status').filter({hasText:/^Saved$/}).waitFor()
   await add(blend,'follow')
   const [first]=await cards(),initial=await originalPixels(first.id);assert(initial.colored>80);assert.equal(hash(await readFile(blend)),initialHash)
+  console.log('Material surface luminance (shadow, midtone, highlight):',initial.shadow,initial.midtone,initial.highlight)
+  assert(initial.midtone>=95 && initial.midtone<=205,'Neutral material should be readable without washing out')
+  assert(initial.highlight-initial.shadow>=22,'Different-facing surfaces should read distinctly')
   assert.equal((await readdir(join(project,'assets'))).some(n=>n.endsWith('.blend')),false)
   const before=await view(),triangles=await inspect(first.id);assert(triangles>10)
   const gpu=await page.locator('.mesh-surface canvas').evaluate(c=>{const g=c.getContext('webgl2'),x=g.getExtension('WEBGL_debug_renderer_info');return x?g.getParameter(x.UNMASKED_RENDERER_WEBGL):g.getParameter(g.RENDERER)})

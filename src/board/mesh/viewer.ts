@@ -54,7 +54,10 @@ export async function openMeshViewer(host: HTMLElement, bytes: Uint8Array, view:
     host.append(gpu.domElement)
     const room = new RoomEnvironment(), pmrem = new T.PMREMGenerator(gpu)
     try { environment = pmrem.fromScene(room, 0.035); scene.environment = environment.texture } finally { room.dispose(); pmrem.dispose() }
-    const light = new T.DirectionalLight(0xffffff, 2); light.position.set(3, 5, 4); scene.add(light)
+    // Let the room fill shadows and reflect in metal without washing out the key light.
+    scene.environmentIntensity = 0.25
+    const light = new T.DirectionalLight(0xffffff, 1.15)
+    light.position.set(-3, 5, 4); scene.add(light)
     const camera = new T.PerspectiveCamera(34, 1, radius / 10000, radius * 150)
     controls = new OrbitControls(camera, gpu.domElement)
     const orbit = controls; orbit.minDistance = radius * 0.0002; orbit.maxDistance = radius * 60

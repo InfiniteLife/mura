@@ -1,14 +1,15 @@
 import { EventEmitter } from 'node:events'
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import { afterEach, expect, test, vi } from 'vitest'
 import { registerMeshIpc } from '../src/main/mesh/ipc'
 import type { ProjectSession } from '../src/main/projectStore'
 
-vi.mock('electron', () => ({ app: { getAppPath: () => '.' }, dialog: {} }))
+const { openDialog }=vi.hoisted(()=>({openDialog:vi.fn()}))
+vi.mock('electron', () => ({ app: { getAppPath: () => '.' }, dialog: {showOpenDialog:openDialog} }))
 const roots: string[] = []
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root,{recursive:true,force:true}) })
 function glb(scene: number) {
@@ -21,7 +22,8 @@ function glb(scene: number) {
 async function fixture() {
   const root=await mkdtemp(join(tmpdir(),'mura-mesh-ipc-'));roots.push(root)
   await mkdir(join(root,'assets'))
-  const path=join(root,'wip.glb');await writeFile(path,glb(0))
+  const originals=join(root,'Blender WIPs');await mkdir(originals)
+  const path=join(originals,'wip.glb');await writeFile(path,glb(0))
   const handlers=new Map<string,(...args:any[])=>unknown>()
   const active=(token:string)=>{
     if(token!=='current')throw new Error('Inactive board')
@@ -30,8 +32,25 @@ async function fixture() {
   registerMeshIpc(new EventEmitter() as BrowserWindow,join(root,'profile'),active,(name,handler)=>handlers.set(name,handler))
   const invoke=async (name:string,...args:unknown[]):Promise<any>=>handlers.get('mesh-'+name)!(...args)
   const candidate=await invoke('drop','current',path)
-  return {invoke,candidate,path}
+  return {invoke,candidate,path,root}
 }
+test('Locate starts at the linked file, its former folder when moved, or the project if neither exists',async()=>{
+  const {invoke,candidate,path,root}=await fixture()
+  const {revision}=await invoke('prepare-import','current',candidate.id)
+  const source=await invoke('finish-import','current',candidate.id,'link',revision)
+  openDialog.mockResolvedValue({canceled:true,filePaths:[]})
+  async function locate(expected:string) {
+    await invoke('locate','current',source.id)
+    expect(openDialog).toHaveBeenLastCalledWith(expect.anything(),expect.objectContaining({defaultPath:expected}))
+  }
+  await locate(path)
+  const moved=join(root,'moved.glb')
+  await rename(path,moved);await locate(dirname(path))
+  await rm(dirname(path),{recursive:true});await locate(root)
+  openDialog.mockResolvedValueOnce({canceled:false,filePaths:[moved]})
+  await invoke('locate','current',source.id)
+  await locate(moved)
+})
 test('preparing or abandoning an import never registers a source; changed inputs must be prepared again',async()=>{
   const {invoke,candidate,path}=await fixture()
   await expect(invoke('prepare-import','obsolete',candidate.id)).rejects.toThrow(/Inactive/)
