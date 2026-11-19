@@ -58,7 +58,8 @@ export function Board() {
   const drawing = useRef(false)
   const meshes = useRef<MeshBoardHandle>(null)
   const [meshDetails, setMeshDetails] = useState<HTMLDivElement | null>(null)
-  const workspace = useProject(() => importing.current || drawing.current)
+  const syncScene = useRef<() => void>(() => {})
+  const workspace = useProject(() => importing.current || drawing.current, () => syncScene.current())
   const layers = useAnnotationLayers(api, workspace)
   const [panel, setPanel] = useState<'Details' | 'Layers'>(() => localStorage.getItem('mura-panel') === 'Layers' ? 'Layers' : 'Details')
   const generation = useGeneration(api, workspace, importing)
@@ -119,6 +120,14 @@ export function Board() {
     applied.current.revision = workspace.revision
     selectionKey.current = ''; setSelected([])
   }, [api, initial, workspace.mount, workspace.revision])
+  useLayoutEffect(() => {
+    // A native close or board switch can arrive before the SDK delivers its next onChange.
+    syncScene.current = () => {
+      if (api && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision)
+        workspace.changed(workspace.revision, api.getSceneElements(), api.getAppState(), api.getFiles())
+    }
+    return () => { syncScene.current = () => {} }
+  }, [api, workspace.mount, workspace.revision])
   function toggleDetails(value = !details, tab: typeof panel = 'Details') {
     setDetails(value); localStorage.setItem('mura-details', String(value))
     if (value) { setPanel(tab); localStorage.setItem('mura-panel', tab) }

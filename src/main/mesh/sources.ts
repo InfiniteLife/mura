@@ -25,8 +25,12 @@ export async function checkedAssets(root: string) {
 }
 export async function copyOriginal(root: string, source: string, entry: MeshSource) {
   const assets = await checkedAssets(root), dest = join(assets, entry.hash + '.' + entry.kind)
-  try { if (await fileDigest(dest) !== entry.hash) throw new Error('Existing mesh copy is damaged: ' + entry.name); return }
-  catch (e) { if (!missing(e)) throw e }
+  const existing = await fileDigest(dest).catch(e => { if (!missing(e)) throw e; return null })
+  if (existing) {
+    if (existing !== entry.hash) throw new Error('Existing mesh copy is damaged: ' + entry.name)
+    if (await fileDigest(source) !== entry.hash) throw new Error('Mesh changed before copying: ' + entry.name)
+    return
+  }
   const temp = join(assets, '.mura-' + randomUUID() + '.tmp')
   try {
     await regular(source); await copyFile(source, temp)
@@ -85,7 +89,12 @@ export class MeshSources {
     if (kind !== 'glb' && kind !== 'blend') throw new Error('Choose a .glb or .blend file')
     const before = await this.index(), location = policy === 'follow' ? before.mode : policy
     for (const e of Object.values(before.sources)) {
-      if (e.location === 'link' && e.policy === policy && e.location === location && await this.external(e.id).catch(() => '') === path) return e
+      if (e.location === 'link' && e.policy === policy && e.location === location && await this.external(e.id).catch(() => '') === path) {
+        if (e.hash === hash) return e
+        const updated = { ...e, hash }
+        await this.commit(before, { ...before, sources: { ...before.sources, [e.id]: updated } })
+        return updated
+      }
     }
     const entry: MeshSource = { id: randomUUID(), kind, hash, name: basename(path), location, policy }
     if (location === 'copy') {

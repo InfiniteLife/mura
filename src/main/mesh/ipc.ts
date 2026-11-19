@@ -1,18 +1,19 @@
 import { app, dialog, type BrowserWindow } from 'electron'
 import { randomUUID } from 'node:crypto'
+import { mkdir, realpath } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { meshHash, meshId, meshPolicy, type MeshSource, type MeshStatus } from '../../shared/mesh'
 import { MeshSources, fileDigest, regular } from './sources'
 import { MeshPreparer } from './prepare'
 import { changeStorage, collecting, setPolicy } from './storagePolicy'
-import type { ProjectSession } from '../projectStore'
+import { atomicWrite, optionalText, type ProjectSession } from '../projectStore'
 
 type Register = (name: string, fn: (...args: any[]) => unknown) => void
 export function registerMeshIpc(win: BrowserWindow, profile: string, active: (token: string) => ProjectSession, handle: Register) {
   const store = (token: string) => { const s = active(token); return new MeshSources(s.root, s.project.id, profile) }
   let worker: MeshPreparer | undefined, candidate: { token: string; id: string; path: string } | undefined
   const prep = () => worker ??= new MeshPreparer(profile, join(app.getAppPath(),'scripts','mesh-preview.py'))
-  const latest = new Map<string, string>()
+  const inspections = new Map<string, AbortController>()
   let tail: Promise<unknown> = Promise.resolve()
   const serial = <T>(fn: () => Promise<T>) => { const task = tail.then(fn); tail = task.catch(() => {}); return task }
   const choose = async () => {
@@ -23,43 +24,85 @@ export function registerMeshIpc(win: BrowserWindow, profile: string, active: (to
   const offer = async (token: string, path: string | null) => {
     active(token); if (!path) return null
     if (!/\.(blend|glb)$/i.test(path)) throw new Error('Choose a .blend or self-contained .glb file')
-    await regular(path); candidate = { token, id: randomUUID(), path }; return { id: candidate.id, name: basename(path) }
+    await regular(path); candidate = { token, id: randomUUID(), path: await realpath(path) }; return { id: candidate.id, name: basename(path) }
+  }
+  const approved = join(profile,'mesh-trusted-blends')
+  async function trust(hash: string) {
+    await mkdir(approved,{recursive:true}); await atomicWrite(join(approved,hash),'trusted')
+  }
+  async function verifyBlendCopy(s: MeshSource, path: string, interactive: boolean) {
+    if (s.location !== 'copy' || s.kind !== 'blend') return
+    if (await fileDigest(path) !== s.hash) throw new Error('Project mesh failed its integrity check: ' + s.name)
+    if (await optionalText(join(approved,s.hash)) === 'trusted') return
+    if (!interactive) throw new Error('Inspect this copied Blender file to trust it on this computer.')
+    const choice = await dialog.showMessageBox(win,{message:'Trust this Blender file?',detail:s.name + ': Blender may read linked local files while opening this scene. Only open files from a trusted source.',buttons:['Cancel','Trust file'],defaultId:0,cancelId:0})
+    if (choice.response !== 1) throw new Error('Blender file was not opened.')
+    await trust(s.hash)
   }
   const verifyCopy = async (s: MeshSource, path: string) => {
+    await verifyBlendCopy(s,path,true)
     if (s.kind === 'blend' && (await prep().read(path)).revision !== s.hash) throw new Error('Refresh the changed Blender file before copying: ' + s.name)
   }
   handle('mesh-pick', async token => { active(token); return offer(token, await choose()) })
   handle('mesh-drop', (token, path) => offer(token, path))
   handle('mesh-index', token => store(token).index())
-  handle('mesh-import', (token, id, policy) => serial(async () => {
-    const db = store(token), current = candidate; candidate = undefined
-    if (!current || current.token !== token || current.id !== id || !meshPolicy(policy)) throw new Error('Choose the mesh file again')
-    const result = await prep().read(current.path); active(token)
-    const source = await db.add(current.path, policy, result.revision, result.portable)
-    latest.set(token + source.id, result.revision)
-    return { ...result, source }
-  }))
-  handle('mesh-inspect', async (token, id) => {
-    const db = store(token), source = await db.entry(id), result = await prep().read(await db.path(id))
+  function chosen(token: string, id: string) {
     active(token)
-    if (source.location === 'copy' && source.hash !== result.revision) throw new Error('Project mesh failed its integrity check: ' + source.name)
-    latest.set(token + id, result.revision); return { ...result, source }
+    if (!candidate || candidate.token !== token || candidate.id !== id) throw new Error('Choose the mesh file again')
+    return candidate.path
+  }
+  handle('mesh-prepare-import', async (token, id) => {
+    const result = await prep().read(chosen(token,id)); chosen(token,id); return result
+  })
+  handle('mesh-finish-import', (token, id, policy, revision) => serial(async () => {
+    const db = store(token), path = chosen(token,id)
+    if (!meshPolicy(policy) || !meshHash(revision) || !await prep().stillPrepared(path,revision)) throw new Error('Mesh changed during import. Add it again.')
+    if (/\.blend$/i.test(path)) await trust(revision)
+    const source = await db.add(path, policy, revision, true)
+    candidate = undefined
+    return source
+  }))
+  handle('mesh-inspect', async (token, id, requestId, interactive) => {
+    const db = store(token), controller = new AbortController()
+    if (requestId !== undefined) {
+      if (!meshId(requestId) || inspections.has(requestId)) throw new Error('Invalid mesh inspection')
+      inspections.set(requestId, controller)
+    }
+    try {
+      const source = await db.entry(id), path = await db.path(id)
+      await verifyBlendCopy(source,path,interactive === true)
+      active(token); controller.signal.throwIfAborted()
+      const result = await prep().read(path, requestId ? controller.signal : undefined)
+      active(token); controller.signal.throwIfAborted()
+      if (source.location === 'copy' && source.hash !== result.revision) throw new Error('Project mesh failed its integrity check: ' + source.name)
+      return { ...result, source }
+    } finally { if (requestId) inspections.delete(requestId) }
+  })
+  handle('mesh-cancel-inspect', (token, requestId) => {
+    active(token); inspections.get(requestId)?.abort()
   })
   handle('mesh-ack', (token, id, revision) => serial(async () => {
     const db = store(token), before = await db.index()
-    if (!meshId(id) || !meshHash(revision) || !before.sources[id] || (latest.get(token + id) !== revision && before.sources[id].hash !== revision)) throw new Error('The mesh revision changed. Refresh again.')
+    if (!meshId(id) || !meshHash(revision) || !before.sources[id] || !await prep().stillPrepared(await db.path(id),revision)) throw new Error('The mesh changed while rendering. Refresh again.')
     if (before.sources[id].hash !== revision) { const next = structuredClone(before); next.sources[id].hash = revision; await db.commit(before, next) }
-    latest.delete(token + id)
   }))
   handle('mesh-check', async (token, cards): Promise<MeshStatus[]> => {
     const db = store(token), index = await db.index()
     if (!Array.isArray(cards) || cards.length > 10000) throw new Error('Invalid mesh check')
     const results: MeshStatus[] = []
+    const checks = new Map<string, MeshStatus>()
     for (const c of cards) {
       const s = c && meshId(c.id) && meshHash(c.revision) && index.sources[c.id]
       if (!s) throw new Error('Unknown mesh source')
-      try { results.push(s.location === 'copy' ? s.hash === c.revision ? 'current' : 'changed' : await prep().changed(await db.external(s.id), c.revision) ? 'changed' : 'current') }
-      catch { results.push('missing') }
+      const key = s.id + c.revision
+      if (!checks.has(key)) {
+        try {
+          if (s.location === 'copy') {
+            await regular(await db.path(s.id)); checks.set(key,s.hash === c.revision ? 'current' : 'changed')
+          } else checks.set(key, await prep().changed(await db.external(s.id), c.revision) ? 'changed' : 'current')
+        } catch { checks.set(key,'missing') }
+      }
+      results.push(checks.get(key)!)
     }
     return results
   })
@@ -100,6 +143,11 @@ export function registerMeshIpc(win: BrowserWindow, profile: string, active: (to
     }
     active(token); await changeStorage(db, before, mode, pins, verifyCopy)
   }))
-  win.on('closed', () => { worker?.stop(); latest.clear() })
-  return { verifyCopy }
+  function deactivate() {
+    worker?.stop(); worker=undefined; candidate=undefined
+    for (const controller of inspections.values()) controller.abort()
+    inspections.clear()
+  }
+  win.on('closed', deactivate)
+  return { verifyCopy, deactivate }
 }

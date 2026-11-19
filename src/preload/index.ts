@@ -16,8 +16,10 @@ const desktop: DesktopApi = {
     pick: token => ipcRenderer.invoke('mura:mesh-pick', token),
     takeDrop: token => { const drop = meshDrop; meshDrop = undefined; return drop && Date.now() - drop.time < 10_000
       ? ipcRenderer.invoke('mura:mesh-drop', token, drop.path) : Promise.resolve(null) },
-    import: (token, id, policy) => ipcRenderer.invoke('mura:mesh-import', token, id, policy),
-    inspect: (token, id) => ipcRenderer.invoke('mura:mesh-inspect', token, id),
+    prepareImport: (token, id) => ipcRenderer.invoke('mura:mesh-prepare-import', token, id),
+    finishImport: (token, id, policy, revision) => ipcRenderer.invoke('mura:mesh-finish-import', token, id, policy, revision),
+    inspect: (token, id, requestId, interactive) => ipcRenderer.invoke('mura:mesh-inspect', token, id, requestId, interactive),
+    cancelInspect: (token, requestId) => ipcRenderer.invoke('mura:mesh-cancel-inspect', token, requestId),
     acknowledge: (token, id, rev) => ipcRenderer.invoke('mura:mesh-ack', token, id, rev),
     index: token => ipcRenderer.invoke('mura:mesh-index', token),
     check: (token, cards) => ipcRenderer.invoke('mura:mesh-check', token, cards),

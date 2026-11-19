@@ -8,7 +8,7 @@ import { defaultCacheSettings, type CacheSettings } from '../shared/cacheSetting
 import { boardImageFiles } from '../shared/imageStack'
 
 const empty: Snapshot = { elements: [], files: {}, appState: { theme: 'dark', viewBackgroundColor: '#ffffff' } }
-export function useProject(isImporting: () => boolean) {
+export function useProject(isImporting: () => boolean, syncEditor: () => void) {
   const [initial, setInitial] = useState<Snapshot | null>(null), [mount, setMount] = useState(0)
   const [revision, setRevision] = useState(0), activeRevision = useRef(0)
   const cache = useRef(new SceneCache())
@@ -119,7 +119,7 @@ export function useProject(isImporting: () => boolean) {
   async function operation(action: () => Promise<void>) {
     if (working.current || isImporting()) { setError('Wait for the current operation to finish.'); return false }
     working.current = true; setBusy(true); setError('')
-    try { await action(); return true } catch (e) { setError(String(e)); return false }
+    try { syncEditor(); await action(); return true } catch (e) { setError(String(e)); return false }
     finally { working.current = false; setBusy(false) }
   }
   async function saveAs() {
@@ -220,6 +220,7 @@ export function useProject(isImporting: () => boolean) {
     working.current = true; setBusy(true)
     let allow = false
     try {
+      syncEditor()
       if (current.current) { await queue.current!.flush(); allow = true }
       else allow = !draftDirty.current || await window.desktop.confirmDiscard('unsaved')
     } catch (e) {

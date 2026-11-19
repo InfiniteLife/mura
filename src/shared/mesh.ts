@@ -10,8 +10,10 @@ export type MeshStatus = 'current' | 'changed' | 'missing'
 export interface MeshApi {
   pick(token: string): Promise<MeshCandidate | null>
   takeDrop(token: string): Promise<MeshCandidate | null>
-  import(token: string, candidateId: string, policy: MeshPolicy): Promise<MeshPrepared>
-  inspect(token: string, id: string): Promise<MeshPrepared>
+  prepareImport(token: string, candidateId: string): Promise<Pick<MeshPrepared, 'revision'|'glb'>>
+  finishImport(token: string, candidateId: string, policy: MeshPolicy, revision: string): Promise<MeshSource>
+  inspect(token: string, id: string, requestId: string, interactive?: boolean): Promise<MeshPrepared>
+  cancelInspect(token: string, requestId: string): Promise<void>
   acknowledge(token: string, id: string, revision: string): Promise<void>
   index(token: string): Promise<MeshIndex>
   check(token: string, cards: { id: string; revision: string }[]): Promise<MeshStatus[]>

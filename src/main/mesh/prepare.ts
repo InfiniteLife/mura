@@ -4,6 +4,7 @@ import { basename, extname, join } from 'node:path'
 import { atomicWrite, optionalText } from '../projectStore'
 import { fileDigest, regular } from './sources'
 import { convertBlend } from './blender'
+import { meshHash } from '../../shared/mesh'
 
 const extensions = new Set(['KHR_materials_unlit','KHR_materials_clearcoat','KHR_materials_ior','KHR_materials_sheen','KHR_materials_specular',
   'KHR_materials_emissive_strength','KHR_materials_transmission','KHR_materials_volume','KHR_materials_iridescence','KHR_materials_anisotropy',
@@ -41,19 +42,29 @@ export class MeshPreparer {
     const fingerprint = await stamp(path), meta = await this.metadata(path)
     return meta?.stamp !== fingerprint || meta?.revision !== revision
   }
-  private async metadata(path: string): Promise<{ stamp: string; revision: string } | null> {
+  async stillPrepared(path: string, revision: string) {
+    const info = await this.metadata(path)
+    if (info?.revision !== revision) return false
+    const before = await stamp(path)
+    if (info.stamp === before) return true
+    // A Windows file can acquire a new native stamp without a new Blender save.
+    return await fileDigest(path) === revision && await stamp(path) === before
+  }
+  private async metadata(path: string): Promise<{ stamp: string; revision: string; previewHash?: string } | null> {
     const value = await optionalText(join(this.dir(path),'state.json'))
     try { return value && JSON.parse(value) || null } catch { return null }
   }
-  read(path: string) {
-    const current = this.pending.get(path)
+  read(path: string, signal?: AbortSignal) {
+    const current = !signal && this.pending.get(path)
     if (current) return current
-    const task = this.tail.then(() => this.prepare(path)).finally(() => this.pending.delete(path))
-    this.pending.set(path, task); this.tail = task.catch(() => {}); return task
+    const cancellation = signal ? AbortSignal.any([signal, this.controller.signal]) : this.controller.signal
+    const task = this.tail.then(() => this.prepare(path, cancellation)).finally(() => { if (!signal) this.pending.delete(path) })
+    if (!signal) this.pending.set(path, task)
+    this.tail = task.catch(() => {}); return task
   }
   stop() { this.controller.abort() }
-  private async prepare(path: string): Promise<Prepared> {
-    this.controller.signal.throwIfAborted()
+  private async prepare(path: string, signal: AbortSignal): Promise<Prepared> {
+    signal.throwIfAborted()
     let start = await stamp(path)
     const dir = this.dir(path)
     // Windows can change file metadata on first access without changing content.
@@ -64,28 +75,38 @@ export class MeshPreparer {
       start = end
     }
     await mkdir(dir, { recursive: true })
-    const blend = extname(path).toLowerCase() === '.blend', out = join(dir, 'preview.glb')
+    const blend = extname(path).toLowerCase() === '.blend'
     const info = await this.metadata(path)
-    let glb: Buffer, revision: string
+    let glb: Buffer, revision: string, previewHash: string | undefined
     if (blend) {
-      const cached = info?.stamp === start ? await readFile(out).catch(() => null) : null
-      if (cached && info) { glb = cached; revision = info.revision }
+      revision = info?.stamp === start && meshHash(info.revision) ? info.revision : await fileDigest(path)
+      const cached = info?.revision === revision && meshHash(info.previewHash) ?
+        await readFile(join(dir,info.previewHash + '.glb'), {signal}).catch(() => null) : null
+      signal.throwIfAborted()
+      if (cached && info && createHash('sha256').update(cached).digest('hex') === info.previewHash) {
+        glb = cached; revision = info.revision; previewHash = info.previewHash
+      }
       else {
-        revision = await fileDigest(path)
         const temp = join(dir, randomUUID() + '.glb')
         try {
-          await convertBlend(this.script, path, temp, this.controller.signal)
-          glb = await readFile(temp); validateGLB(glb)
+          await convertBlend(this.script, path, temp, signal)
+          glb = await readFile(temp, {signal}); validateGLB(glb)
           await verifyStable(revision)
-          await rename(temp, out)
+          previewHash = createHash('sha256').update(glb).digest('hex')
+          await rename(temp, join(dir,previewHash + '.glb'))
         } finally { await rm(temp, { force: true }) }
       }
     } else {
-      glb = await readFile(path); revision = createHash('sha256').update(glb).digest('hex')
+      glb = await readFile(path,{signal}); revision = createHash('sha256').update(glb).digest('hex')
     }
     validateGLB(glb)
     await verifyStable(revision)
-    if (info?.stamp !== start || info.revision !== revision) await atomicWrite(join(dir,'state.json'), JSON.stringify({ stamp: start, revision }))
+    signal.throwIfAborted()
+    if (info?.stamp !== start || info.revision !== revision || info.previewHash !== previewHash) {
+      await atomicWrite(join(dir,'state.json'), JSON.stringify({ stamp: start, revision, previewHash }))
+      if (meshHash(info?.previewHash) && info.previewHash !== previewHash)
+        await rm(join(dir,info.previewHash + '.glb'),{force:true}).catch(() => {})
+    }
     return { glb, revision, portable: true }
   }
 }

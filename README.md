@@ -57,8 +57,11 @@ updating from an older build, unpin the old Electron entry, close/reopen Mura th
 its desktop or Start-menu shortcut, and pin the running Mura window again.
 
 **Use "Save project" and choose an empty folder** to start a project from
-the current board. Originals are copied into `assets/`; board data is readable
-JSON. Autosave starts after choosing a folder, and Ctrl+S saves immediately.
+the current board. Image originals are copied into `assets/`; board data is readable
+JSON. Use **Mesh** to add a linked Blender working file or a self-contained GLB.
+Double-click its poster to inspect it; see [mesh cards](docs/mesh-viewer.md) for
+Blender save-to-refresh and per-asset storage. Autosave starts after choosing a
+folder, and Ctrl+S saves immediately.
 Use the project dropdown beside the Mura mark to open a project; normal startup restores the last one.
 Open boards share the top row with the project menu and save status. The fixed
 row beneath it keeps **Import**, **Add note**, **Image generation**, the current

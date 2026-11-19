@@ -7,7 +7,7 @@ import { record } from './projectFormat'
 import { readCacheSettings, writeCacheSettings } from './cacheSettings'
 import { registerGenerationIpc } from './generation/ipc'
 import { registerMeshIpc } from './mesh/ipc'
-import { meshCard } from '../shared/mesh'
+import { meshCard, type MeshCard } from '../shared/mesh'
 import { allBoardImages } from '../shared/imageStack'
 import { MeshSources, regular } from './mesh/sources'
 import { copyBoardMeshes } from './mesh/portableBoard'
@@ -30,6 +30,7 @@ export function registerProjectIpc(window: BrowserWindow, userData: string, asse
   })
   const activate = async (next: ProjectSession, knownAssets?: Record<string, string>) => {
     await atomicWrite(recent, JSON.stringify({ root: next.root, boardId: next.boardId }, null, 2) + '\n')
+    if (session?.token !== next.token) meshes.deactivate()
     session = next; return next.document(knownAssets)
   }
   const load = async (root: string, boardId?: string) => {
@@ -52,7 +53,8 @@ export function registerProjectIpc(window: BrowserWindow, userData: string, asse
         properties: create ? ['openDirectory', 'createDirectory'] : ['openDirectory'] })
       if (choice.canceled || !choice.filePaths[0]) return null
       assetCache.clear()
-      const ids = create && snapshot ? [...new Set(Array.from(allBoardImages(snapshot.elements), e=>meshCard(e)?.sourceId).filter((id):id is string=>!!id))] : []
+      const cards = create && snapshot ? Array.from(allBoardImages(snapshot.elements), meshCard).filter((c): c is MeshCard => !!c) : []
+      const ids = [...new Set(cards.map(c => c.sourceId))]
       let copyMeshes: ((root:string)=>Promise<void>) | undefined
       if (ids.length) {
         if (!session) throw new Error('Open the project that owns these mesh sources before copying.')
@@ -61,7 +63,7 @@ export function registerProjectIpc(window: BrowserWindow, userData: string, asse
         for (const id of ids) bytes+=(await regular(await db.path(id))).size
         const answer=await dialog.showMessageBox(window,{message:'Make a portable copy of this board?',detail:ids.length+' mesh source(s), up to '+ Math.ceil(bytes/1048576)+' MiB of originals. The current project stays unchanged.',buttons:['Cancel','Copy board'],defaultId:0,cancelId:0})
         if(answer.response!==1)return null
-        copyMeshes=root=>copyBoardMeshes(db,ids,root,meshes.verifyCopy)
+        copyMeshes=root=>copyBoardMeshes(db,cards,root,meshes.verifyCopy)
       }
       const next = create ? await createProject(choice.filePaths[0], local, snapshot!, copyMeshes) : await load(choice.filePaths[0])
       return await activate(next)

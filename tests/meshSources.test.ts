@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
 import { MeshSources } from '../src/main/mesh/sources'
-import { changeStorage } from '../src/main/mesh/storagePolicy'
+import { changeStorage, setPolicy } from '../src/main/mesh/storagePolicy'
 import { copyBoardMeshes } from '../src/main/mesh/portableBoard'
 import { validateBoard } from '../src/main/projectFormat'
 
@@ -60,11 +60,21 @@ test('a missing link leaves project setting and source entries unchanged', async
   await expect(changeStorage(store, before, 'copy', false)).rejects.toThrow()
   expect(await store.index()).toEqual(before)
 })
+test('a preexisting copy cannot hide changes in the linked original being collected', async () => {
+  const { store, a, b, hash } = await setup()
+  await store.add(a, 'copy', hash, true)
+  const linked = await store.add(b, 'link', hash, true)
+  await writeFile(b, 'new work in progress')
+  await expect(setPolicy(store, linked.id, 'copy', async () => null, async () => {})).rejects.toThrow(/changed/i)
+  expect((await store.entry(linked.id)).location).toBe('link')
+})
 test('portable board copies only referenced sources, independent of original link and policy', async () => {
   const { root, store, a, b, hash, bytes } = await setup()
   const source=await store.add(a,'link',hash,true), unused=await store.add(b,'link',hash,true)
   const dest=join(root,'new-project');await mkdir(join(dest,'assets'),{recursive:true})
-  await copyBoardMeshes(store,[source.id],dest,async()=>{})
+  const card = {sourceId:source.id,posterRevision:hash}
+  await expect(copyBoardMeshes(store,[card,{...card,posterRevision:'0'.repeat(64)}],dest,async()=>{})).rejects.toThrow(/refresh/i)
+  await copyBoardMeshes(store,[card],dest,async()=>{})
   await rm(a)
   const copy=new MeshSources(dest,randomUUID(),join(root,'other-profile')), entry=await copy.entry(source.id)
   expect(entry.location).toBe('copy');expect(entry.policy).toBe('follow')

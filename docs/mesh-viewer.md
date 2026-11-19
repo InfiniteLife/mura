@@ -23,8 +23,11 @@ Closing a live inspector lets deferred changes refresh.
 On Windows, conversion uses a local Blender installation in its standard
 Program Files/Blender Foundation folder. Blender runs hidden, offline, with
 embedded script auto-execution disabled, to export visible mesh objects from the
-saved active scene. Mura never saves over the Blender file. Pack dependent files
-and libraries before importing; conversion refuses unpacked dependencies. It
+saved active scene. Only choose Blender files you trust: Blender may read linked
+local files while opening a scene, before it reports unpacked dependencies. A
+copied scene from another computer asks for trust before its first inspection.
+Mura never saves over the Blender file. Make linked libraries local and pack
+dependent files before importing; conversion refuses external dependencies. It
 does not reproduce arbitrary Cycles shaders, animation or scripted drivers.
 GLBs requiring external files, unsupported extensions or extra compression
 decoders are rejected. Ordinary embedded textures do not require network access.
@@ -54,3 +57,10 @@ local application profile; they are not authority granted by a project file.
 `npm run check:mesh` uses hidden Electron windows, temporary projects and
 generated Blender files. It is a functional interaction check, not a large-board
 benchmark or a guarantee for a particular high-poly character.
+
+The Windows check exercised Blender 5.2.3 and Three.js on an RTX 3080 Ti Laptop
+GPU. It verified that saving a generated scene changed both the linked poster
+pixels and the live triangle count. Orbit, zoom, clay shading, poster undo/redo,
+reopening a moved source's project copy, keeping or collecting explicitly linked
+WIPs, and copying a board with both originals were also checked. This run used
+small synthetic meshes, not a production character or a board of hundreds.

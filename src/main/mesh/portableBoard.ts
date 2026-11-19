@@ -1,14 +1,18 @@
 import { join } from 'node:path'
-import { type MeshIndex, type MeshSource } from '../../shared/mesh'
+import { type MeshCard, type MeshIndex, type MeshSource } from '../../shared/mesh'
 import { MeshSources, copyOriginal, fileDigest } from './sources'
 import { atomicWrite } from '../projectStore'
 import { stableJSON } from '../projectFormat'
 
-export async function copyBoardMeshes(store: MeshSources, ids: string[], destination: string, check: (s:MeshSource,path:string)=>Promise<void>) {
+export async function copyBoardMeshes(store: MeshSources, cards: Pick<MeshCard, 'sourceId'|'posterRevision'>[], destination: string, check: (s:MeshSource,path:string)=>Promise<void>) {
   const out:MeshIndex={version:1,mode:'copy',sources:{}}
-  for(const id of new Set(ids)){
+  const index = await store.index()
+  for (const card of cards) {
+    if (index.sources[card.sourceId]?.hash !== card.posterRevision) throw new Error('Refresh the stale mesh cards before copying this board.')
+  }
+  for(const id of new Set(cards.map(card=>card.sourceId))){
     const src=await store.entry(id), path=await store.path(id)
-    if(await fileDigest(path)!==src.hash)throw new Error('Refresh this changed mesh before copying the board: '+src.name)
+    if(index.sources[id].hash !== src.hash || await fileDigest(path)!==src.hash)throw new Error('Refresh this changed mesh before copying the board: '+src.name)
     await check(src,path);await copyOriginal(destination,path,src)
     out.sources[id]={...src,location:'copy',policy:'follow'}
   }

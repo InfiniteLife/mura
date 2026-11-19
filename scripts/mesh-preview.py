@@ -5,6 +5,11 @@ import sys
 import bpy
 
 source, output = sys.argv[sys.argv.index("--") + 1:]
+# List data-blocks without requesting any of them. Opening the scene first
+# would let Blender resolve linked .blend libraries before we could reject them.
+with bpy.data.libraries.load(source) as (available, _):
+    if available.libraries:
+        raise RuntimeError("This scene uses linked Blender libraries. Make them local and save before previewing.")
 bpy.ops.wm.open_mainfile(filepath=source, load_ui=False, use_scripts=False)
 bundled = (Path(bpy.utils.resource_path("LOCAL")) / "datafiles").resolve()
 external = [p for p in bpy.utils.blend_paths(absolute=True, packed=False) if p and not Path(p).resolve().is_relative_to(bundled)]
