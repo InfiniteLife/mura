@@ -118,7 +118,7 @@ function GenerationPanelBody({ api, item, job, busy, run, cancel, importResult, 
         }
       } catch (error) { setError(String(error)) } finally { setLoading(false) }
     }}>Import custom workflow...</button>
-      <p>Configure your own workflow in ComfyUI and export it in API format. Map inputs once, then save it to your library.</p>
+      <p>Use on board in the ComfyUI tab adds the current workflow directly. You can also import an API-format file here. Map board inputs below or keep the workflow's own values.</p>
       {workflow && inspection && <>
         <label>Connected text goes to<select value={workflow.promptInput ? JSON.stringify([workflow.promptInput.nodeId, workflow.promptInput.input]) : ''} disabled={busy} onChange={event => {
           const value = event.target.value ? JSON.parse(event.target.value) as string[] : null

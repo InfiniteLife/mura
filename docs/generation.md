@@ -161,11 +161,14 @@ presets use the installed INT8 model and Qwen3-VL encoder without an additional
 prompt-enhancer model. Seeds, steps, resolution and other supported scalar
 settings remain under **Workflow settings**. Original board images are unchanged.
 
-For custom workflows, use **Open ComfyUI** to edit the graph there. Export it in
-**API format**, then use **Advanced workflow > Import custom workflow...** once.
-Choose its text/image bindings and **Save to library**. The import dialog remembers
-its folder and initially opens the bundled examples, not Downloads. Saved entries
-can be updated explicitly; existing boards keep their own workflow snapshots.
+In the ComfyUI tab, click **Use on board** to add the active workflow to the
+board named in the toolbar. It captures unsaved edits and returns to the board
+with the new generation node selected. It does not queue a job, change the
+editor, or add a library entry. The node keeps its own copy of the graph and
+its input values; referenced models and input files stay on the ComfyUI server.
+To override those values with board text or images, map the inputs under
+**Advanced workflow** in Details. Choose **Save to library** to reuse it elsewhere.
+For workflows already on disk, **Import custom workflow...** still accepts API-format JSON.
 
 **Open ComfyUI** opens the configured server's full workflow editor in a Mura tab.
 Click a board tab to return; switching back to ComfyUI keeps the workflow open.

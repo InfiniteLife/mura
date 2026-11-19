@@ -15,6 +15,7 @@ import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import { addGenerator, isGenerator } from './generationElements'
 import { useGeneration } from './useGeneration'
 import { GenerationOverlay } from './GenerationOverlay'
+import { ComfyEditorToolbar } from './ComfyEditorToolbar'
 import { GenerationPanel } from './GenerationPanel'
 import { StudioTitleBar } from './StudioTitleBar'
 import { GenerationActivity } from './GenerationActivity'
@@ -235,9 +236,12 @@ export function Board() {
             await window.desktop.closeComfyEditor(); setComfyTab('closed')
           }) }} />
       </StudioTitleBar>
-      {comfyActive ? <div className="board-toolbar" role="toolbar" aria-label="Workflow editor">
-        <button onClick={leaveComfy}>Back to board</button><span className="eyebrow">LOCAL WORKFLOW EDITOR</span>
-      </div> : <div className="board-toolbar" role="toolbar" aria-label="Board actions">
+      {comfyActive ? <ComfyEditorToolbar key={workspace.revision} board={api && initial ? activeBoard?.name || 'Untitled board' : null}
+        busy={boardBusy} back={leaveComfy} place={workflow => {
+          if (!api || boardBusy || !workspace.isCurrent(workspace.revision)) throw new Error('The board is unavailable. No node was added.')
+          const id = addGenerator(api, { version: 1, provider: 'comfyui', prompt: '', workflow }, [])
+          leaveComfy(); setFocusGenerator(id); toggleDetails(true); requestAnimationFrame(focusBoard)
+        }} /> : <div className="board-toolbar" role="toolbar" aria-label="Board actions">
         <button className="import-button" title="Import images at original quality" disabled={!initial || !api || workspace.busy} onClick={() => input.current!.click()}><Icon name="image" size={16} />Import</button>
         <button disabled={!initial || !api || workspace.busy} onClick={() => void run(async () => addNote(api!))}><Icon name="note" size={16} />Add note</button>
         <button title="Create an empty image stack in the center of the view" disabled={!initial || !api || boardBusy || layers.penAssigned} onClick={() => void run(async () => {

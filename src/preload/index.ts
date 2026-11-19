@@ -15,6 +15,7 @@ const desktop: DesktopApi = {
   openComfyUI: () => ipcRenderer.invoke('mura:open-comfy-ui'),
   showComfyEditor: top => ipcRenderer.invoke('mura:show-comfy-editor', top),
   closeComfyEditor: () => ipcRenderer.invoke('mura:close-comfy-editor'),
+  captureComfyWorkflow: () => ipcRenderer.invoke('mura:capture-comfy-workflow'),
   onComfyEditorState: callback => {
     const listener = (_event: Electron.IpcRendererEvent, error: string | null) => callback(error)
     ipcRenderer.on('mura:comfy-editor-state', listener)

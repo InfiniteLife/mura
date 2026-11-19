@@ -1,5 +1,22 @@
 import { session, WebContentsView, type BrowserWindow } from 'electron'
-import { validateGenerationSettings } from '../../shared/generation'
+import { object, validateGenerationSettings, type SavedWorkflow } from '../../shared/generation'
+import { inspectWorkflow } from './comfyui'
+
+// Use the same serializer as ComfyUI's Export (API). No executable code or URL
+// is supplied by the renderer, and the workflow editor gets no desktop bridge.
+const captureActiveWorkflow = `(async () => {
+  const app = window.app
+  if (typeof app?.graphToPrompt !== 'function') return { error: 'The workflow editor is not ready. Open a workflow and try again.' }
+  try {
+    const store = app.extensionManager?.workflow, active = store?.activeWorkflow
+    const { output } = await app.graphToPrompt()
+    if (active !== store?.activeWorkflow) return { error: 'The active workflow changed. Click Use on board again.' }
+    if (!output || !Object.keys(output).length) return { error: 'This workflow contains no executable nodes.' }
+    const json = JSON.stringify(output)
+    if (json.length > 4 * 1024 * 1024) return { error: 'Workflow exceeds the 4 MiB limit.' }
+    return { name: String(active?.filename || 'ComfyUI workflow').slice(0, 100), json }
+  } catch (error) { return { error: 'Could not read the current workflow: ' + String(error).slice(0, 300) } }
+})()`
 
 /** Local workflows run in their own top-level page, without Mura's desktop bridge. */
 export class ComfyEditor {
@@ -57,6 +74,21 @@ export class ComfyEditor {
     this.top = top
     this.layout()
     if (focus && this.window.isFocused()) this.view?.webContents.focus()
+  }
+
+  async captureWorkflow(address: string): Promise<SavedWorkflow> {
+    const view = this.view
+    if (!view || !view.getVisible() || this.origin !== address || URL.parse(view.webContents.getURL())?.origin !== address) {
+      throw new Error('Open the configured ComfyUI editor tab before using its workflow.')
+    }
+    const snapshot: unknown = await view.webContents.executeJavaScript(captureActiveWorkflow)
+    if (object(snapshot) && typeof snapshot.error === 'string') throw new Error(snapshot.error.slice(0, 500))
+    if (!object(snapshot) || typeof snapshot.json !== 'string' || snapshot.json.length > 4 * 1024 * 1024 ||
+      typeof snapshot.name !== 'string' || snapshot.name.length > 100) throw new Error('ComfyUI returned an invalid workflow snapshot.')
+    const { graph, name } = await inspectWorkflow(address, JSON.parse(snapshot.json), snapshot.name.trim() || 'ComfyUI workflow')
+    if (this.view !== view) throw new Error('The workflow editor was closed. No node was added.')
+    // Unmapped inputs keep their exact editor values until the user chooses board inputs.
+    return { graph, name, imageInputs: [] }
   }
 
   private layout() {

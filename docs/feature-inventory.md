@@ -96,7 +96,8 @@ design requirements. The initial implementation is documented in [workbench](wor
   presets and saved custom workflows; advanced import remembers its folder.
   Existing ComfyUI installations/models can be reused, including 3D Gen Studio.
   AI connections is accessible in the header, with Start ComfyUI, a dedicated
-  workflow editor tab that stays loaded when switching boards, progress/failure
+  workflow editor tab that stays loaded when switching boards, **Use on board**
+  to capture its live workflow as a generation node without exporting, progress/failure
   feedback, and opt-in startup (disabled by default). Guided
   installation adds a reviewed, pinned Windows/NVIDIA portable package and
   Z-Image starter models, reusing existing matching files. No board-format migration.

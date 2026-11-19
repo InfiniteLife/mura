@@ -242,6 +242,32 @@ async function run() {
     await tab.click()
     assert.equal((await guest()).id, check.id, 'Switching back must preserve the live workflow')
     assert.equal((await guestState(check.id)).workflow, 'unsaved edit')
+    const useWorkflow = page.getByRole('button', { name: 'Use on board', exact: true })
+    await useWorkflow.click()
+    await page.getByRole('toolbar', { name: 'Workflow editor' }).getByRole('alert').filter({ hasText: /not ready/i }).waitFor()
+    assert.equal(await page.evaluate(() => window.trial.api.getSceneElements().length), 0)
+    await app.evaluate(({ webContents }, id) => webContents.fromId(id).executeJavaScript(`window.app = {
+      extensionManager: { workflow: { activeWorkflow: { filename: 'Lighting study' } } },
+      async graphToPrompt() { return { workflow: { nodes: [] }, output: {
+        text: { class_type: 'Text', inputs: { text: document.querySelector('#workflow').value, seed: 7 } },
+        save: { class_type: 'SaveImage', inputs: { images: ['text', 0], filename_prefix: 'lighting' } }
+      } } }
+    }; void 0`), check.id)
+    await useWorkflow.click()
+    await page.locator('.generation-node').waitFor()
+    const config = await page.evaluate(() => {
+      const api = window.trial.api, nodes = api.getSceneElements().filter(e => e.customData?.muraGenerator)
+      return nodes.length === 1 && api.getAppState().selectedElementIds[nodes[0].id] && nodes[0].customData.muraGenerator
+    })
+    assert.equal(config.provider, 'comfyui'); assert.equal(config.workflow.name, 'Lighting study')
+    assert.deepEqual(config.workflow.graph.text.inputs, { text: 'unsaved edit', seed: 7 })
+    assert.deepEqual(config.workflow.graph.save.inputs.images, ['text', 0])
+    assert.equal(submitted, undefined, 'Use on board must never queue the workflow')
+    assert.equal((await guest()).visible, false)
+    await app.evaluate(({ dialog }, dir) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] }) }, project)
+    await page.getByRole('button', { name: 'Save project as...', exact: true }).click()
+    await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor()
+    await tab.click()
     await page.getByRole('button', { name: 'Close ComfyUI tab' }).click()
     await tab.waitFor({ state: 'hidden' })
     assert.equal(await guest(), undefined)
@@ -258,7 +284,10 @@ async function run() {
     assert.deepEqual(await app.evaluate(() => globalThis.openedComfyUrls), [], 'The tab must not open an external browser')
     assert.equal(await app.evaluate(() => globalThis.comfyStartRequests), 0)
     await close()
-    console.log('PASS Isolated ComfyUI tab opens, switches without reloading, closes and leaves stopped servers alone')
+    await launch(profile)
+    assert.deepEqual(await page.evaluate(() => window.trial.api.getSceneElements().find(e => e.customData?.muraGenerator)?.customData.muraGenerator), config)
+    await close()
+    console.log('PASS Isolated ComfyUI tab preserves edits; Use on board captures a node that survives reopen without queueing a job')
     return
   }
   if (process.argv.includes('--status-ordering')) {

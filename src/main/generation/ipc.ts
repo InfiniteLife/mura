@@ -50,6 +50,7 @@ export function registerGenerationIpc(window: BrowserWindow, userData: string, a
   })
   handle('show-comfy-editor', (top: number | null) => editor.showBelow(top))
   handle('close-comfy-editor', () => editor.close())
+  handle('capture-comfy-workflow', async () => editor.captureWorkflow((await preferences()).comfyUrl))
   handle('unload-comfy-models', async () => {
     const settings = await preferences(), status = await comfy.check(settings, { preserveFailure: false })
     if (status.state === 'stopped') return 'not-running'
