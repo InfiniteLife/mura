@@ -54,7 +54,15 @@ export class MeshPreparer {
   stop() { this.controller.abort() }
   private async prepare(path: string): Promise<Prepared> {
     this.controller.signal.throwIfAborted()
-    const start = await stamp(path), dir = this.dir(path)
+    let start = await stamp(path)
+    const dir = this.dir(path)
+    // Windows can change file metadata on first access without changing content.
+    async function verifyStable(expected: string) {
+      const end = await stamp(path)
+      if (end === start) return
+      if (await fileDigest(path) !== expected || await stamp(path) !== end) throw new Error('Mesh changed while reading ' + basename(path) + '. Refresh again.')
+      start = end
+    }
     await mkdir(dir, { recursive: true })
     const blend = extname(path).toLowerCase() === '.blend', out = join(dir, 'preview.glb')
     const info = await this.metadata(path)
@@ -68,7 +76,7 @@ export class MeshPreparer {
         try {
           await convertBlend(this.script, path, temp, this.controller.signal)
           glb = await readFile(temp); validateGLB(glb)
-          if (start !== await stamp(path)) throw new Error('Mesh changed while Blender was preparing it. Refresh again.')
+          await verifyStable(revision)
           await rename(temp, out)
         } finally { await rm(temp, { force: true }) }
       }
@@ -76,7 +84,7 @@ export class MeshPreparer {
       glb = await readFile(path); revision = createHash('sha256').update(glb).digest('hex')
     }
     validateGLB(glb)
-    if (start !== await stamp(path)) throw new Error('Mesh changed while reading ' + basename(path) + '. Refresh again.')
+    await verifyStable(revision)
     if (info?.stamp !== start || info.revision !== revision) await atomicWrite(join(dir,'state.json'), JSON.stringify({ stamp: start, revision }))
     return { glb, revision, portable: true }
   }

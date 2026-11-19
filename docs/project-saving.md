@@ -84,6 +84,10 @@ Copy board as project... intentionally copies only the current live board, usefu
 even when its original save destination is broken; copy the project folder to
 duplicate the entire project. There is no automatic board/folder deletion.
 
+Mesh cards extend the board format to version 4 only when present. Their poster
+uses the ordinary image table; original sources and per-asset storage policies
+use a separate project index. See [mesh storage and linked sources](mesh-viewer.md#storage).
+
 ## Safety And Recovery
 
 The main process owns project paths selected through native dialogs. Renderer

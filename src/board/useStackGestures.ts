@@ -49,7 +49,7 @@ export function useStackGestures(api: ExcalidrawImperativeAPI, host: HTMLElement
     if (!g.ids) {
       const selected = api.getAppState().selectedElementIds
       const moving = api.getSceneElements().filter(item => selected[item.id])
-      if (!selected[g.id] || moving.some(item => item.type !== 'image' || item.locked || hasImageStack(item))) { drag.current = null; return }
+      if (!selected[g.id] || moving.some(item => item.type !== 'image' || item.locked || item.customData?.muraMesh || hasImageStack(item))) { drag.current = null; return }
       g.ids = moving.map(item => item.id)
     }
     const next = dropTarget(covers, api, e.clientX, e.clientY)

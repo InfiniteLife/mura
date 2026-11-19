@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
 import { MeshSources } from '../src/main/mesh/sources'
 import { changeStorage } from '../src/main/mesh/storagePolicy'
+import { copyBoardMeshes } from '../src/main/mesh/portableBoard'
 import { validateBoard } from '../src/main/projectFormat'
 
 const roots: string[] = []
@@ -58,4 +59,16 @@ test('a missing link leaves project setting and source entries unchanged', async
   const before = await store.index(); await rm(b)
   await expect(changeStorage(store, before, 'copy', false)).rejects.toThrow()
   expect(await store.index()).toEqual(before)
+})
+test('portable board copies only referenced sources, independent of original link and policy', async () => {
+  const { root, store, a, b, hash, bytes } = await setup()
+  const source=await store.add(a,'link',hash,true), unused=await store.add(b,'link',hash,true)
+  const dest=join(root,'new-project');await mkdir(join(dest,'assets'),{recursive:true})
+  await copyBoardMeshes(store,[source.id],dest,async()=>{})
+  await rm(a)
+  const copy=new MeshSources(dest,randomUUID(),join(root,'other-profile')), entry=await copy.entry(source.id)
+  expect(entry.location).toBe('copy');expect(entry.policy).toBe('follow')
+  expect(await readFile(await copy.path(entry.id))).toEqual(bytes)
+  expect((await copy.index()).sources[unused.id]).toBeUndefined()
+  expect((await store.entry(source.id)).policy).toBe('link')
 })

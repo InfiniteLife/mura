@@ -44,7 +44,7 @@ export function connectionTarget<T extends Item>(elements: readonly T[], end: 's
   return [...elements].reverse().find(item => {
     if (item.isDeleted || !hasBox(item)) return false
     const generator = !!item.customData?.muraGenerator
-    if (end === 'end' ? !generator : generator || !(item.type === 'image' || item.type === 'text' && !item.containerId || item.customData?.muraNote)) return false
+    if (item.customData?.muraMesh || (end === 'end' ? !generator : generator || !(item.type === 'image' || item.type === 'text' && !item.containerId || item.customData?.muraNote))) return false
     const x = point.x - item.x - item.width / 2, y = point.y - item.y - item.height / 2, a = item.angle || 0
     return Math.abs(x * Math.cos(a) + y * Math.sin(a)) <= item.width / 2 + 16 && Math.abs(y * Math.cos(a) - x * Math.sin(a)) <= item.height / 2 + 16
   })

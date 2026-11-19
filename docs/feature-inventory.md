@@ -83,7 +83,9 @@ design requirements. The initial implementation is documented in [workbench](wor
 
 ## Future Possibilities
 
-- Preview 3D meshes and characters, animations, and video.
+- [Mesh cards](mesh-viewer.md) support linked Blender scenes and self-contained
+  GLBs, still posters, and a single on-demand Three.js inspector. Mesh animation
+  playback and video remain future possibilities.
 - Tabs for small playable prototypes or mini-games, then move successful ideas into Unreal.
 - Tabs for other development tools. Embedding arbitrary native applications is not promised.
 - Full ComfyUI graph editing and remote models. The existing image-pipeline demo remains a separate reference.

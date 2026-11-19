@@ -103,7 +103,7 @@ export function ImageStacks({ api, host, selected, busy, error, reveal, revealed
       setOpen(old => new Set([...old, ...reveal])); revealed()
     }
   }, [reveal, covers])
-  const chosen = selected.filter((e): e is StackCard => !e.locked && (e.type === 'image' || isStackCard(e)))
+  const chosen = selected.filter((e): e is StackCard => !e.locked && !e.customData?.muraMesh && (e.type === 'image' || isStackCard(e)))
   const stacks = chosen.filter(isStackCard)
   const expandable = stacks.filter(e => stackVersions(e).length > 0)
   const allOpen = expandable.length > 0 && expandable.every(e => open.has(e.id))

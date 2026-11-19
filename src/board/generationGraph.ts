@@ -31,6 +31,7 @@ export function resolveGeneration(elements: readonly SceneElement[], files: Reco
     const source = byId.get(id)
     if (!source) throw new Error('A connected input is missing. Reconnect or remove its arrow.')
     if (source.type === 'image') {
+      if (object(source.customData) && source.customData.muraMesh) throw new Error('Use a still image rather than a mesh card as a generation input.')
       const original = typeof source.fileId === 'string' && files[source.fileId]
       if (!original) throw new Error('A connected image original is unavailable.')
       references.push({ elementId: source.id, name: object(source.customData) && typeof source.customData.name === 'string' ? source.customData.name : 'Reference', mimeType: original.mimeType, dataURL: original.dataURL })

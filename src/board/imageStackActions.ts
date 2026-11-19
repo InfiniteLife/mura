@@ -8,6 +8,7 @@ import { stackVersions } from './imageStackVersions'
 export { stackVersions }
 
 function checkedImage(image: ExcalidrawElement | undefined) {
+  if (image?.customData?.muraMesh) throw new Error('Mesh cards cannot be added to image stacks.')
   if (image?.type !== 'image' || image.isDeleted || !image.fileId || !Number.isFinite(image.width) || !Number.isFinite(image.height) || image.width <= 0 || image.height <= 0)
     throw new Error('Select images with available originals and a nonzero display size.')
   if (image.locked) throw new Error('Unlock the image before changing its stack.')

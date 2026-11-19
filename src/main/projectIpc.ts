@@ -7,6 +7,10 @@ import { record } from './projectFormat'
 import { readCacheSettings, writeCacheSettings } from './cacheSettings'
 import { registerGenerationIpc } from './generation/ipc'
 import { registerMeshIpc } from './mesh/ipc'
+import { meshCard } from '../shared/mesh'
+import { allBoardImages } from '../shared/imageStack'
+import { MeshSources, regular } from './mesh/sources'
+import { copyBoardMeshes } from './mesh/portableBoard'
 
 export function registerProjectIpc(window: BrowserWindow, userData: string, assertTrusted: (event: IpcMainInvokeEvent) => void) {
   let session: ProjectSession | null = null, closing = false, mayClose = false, choosing = false
@@ -48,7 +52,18 @@ export function registerProjectIpc(window: BrowserWindow, userData: string, asse
         properties: create ? ['openDirectory', 'createDirectory'] : ['openDirectory'] })
       if (choice.canceled || !choice.filePaths[0]) return null
       assetCache.clear()
-      const next = create ? await createProject(choice.filePaths[0], local, snapshot!) : await load(choice.filePaths[0])
+      const ids = create && snapshot ? [...new Set(Array.from(allBoardImages(snapshot.elements), e=>meshCard(e)?.sourceId).filter((id):id is string=>!!id))] : []
+      let copyMeshes: ((root:string)=>Promise<void>) | undefined
+      if (ids.length) {
+        if (!session) throw new Error('Open the project that owns these mesh sources before copying.')
+        const db=new MeshSources(session.root,session.project.id,userData)
+        let bytes=0
+        for (const id of ids) bytes+=(await regular(await db.path(id))).size
+        const answer=await dialog.showMessageBox(window,{message:'Make a portable copy of this board?',detail:ids.length+' mesh source(s), up to '+ Math.ceil(bytes/1048576)+' MiB of originals. The current project stays unchanged.',buttons:['Cancel','Copy board'],defaultId:0,cancelId:0})
+        if(answer.response!==1)return null
+        copyMeshes=root=>copyBoardMeshes(db,ids,root,meshes.verifyCopy)
+      }
+      const next = create ? await createProject(choice.filePaths[0], local, snapshot!, copyMeshes) : await load(choice.filePaths[0])
       return await activate(next)
     } finally { choosing = false }
   }
@@ -67,7 +82,7 @@ export function registerProjectIpc(window: BrowserWindow, userData: string, asse
     return session
   }
   const generation = registerGenerationIpc(window, userData, active, assertTrusted)
-  registerMeshIpc(window, userData, active, handle)
+  const meshes=registerMeshIpc(window, userData, active, handle)
   handle('switch-board', async (token: string, id: string, knownAssets: Record<string, string> = {}) => {
     const current = active(token); await current.settle()
     if (!record(knownAssets) || Object.values(knownAssets).some(value => typeof value !== 'string')) throw new Error('Invalid image cache identifiers')

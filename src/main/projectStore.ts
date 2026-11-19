@@ -189,7 +189,7 @@ export class ProjectSession {
   }
 }
 
-export async function createProject(root: string, localRoot: string, snapshot: BoardSnapshot): Promise<ProjectSession> {
+export async function createProject(root: string, localRoot: string, snapshot: BoardSnapshot, prepareMeshes?: (root:string)=>Promise<void>): Promise<ProjectSession> {
   validateSnapshot(snapshot)
   await directory(root, true)
   root = await realpath(root)
@@ -198,6 +198,7 @@ export async function createProject(root: string, localRoot: string, snapshot: B
   const project: ProjectManifest = { format: 'mura-project', version: 1, id, name: basename(root), boards: [{ id: boardId, name: 'Main board', folderId: null }], folders: [] }
   const manifestText = stableJSON(project)
   await directory(join(root, 'boards'), true); await directory(join(root, 'assets'), true); await directory(join(root, '.mura-local'), true)
+  await prepareMeshes?.(root)
   await atomicWrite(join(root, '.gitignore'), '/.mura-local/\n.mura-*.tmp\n')
   await atomicWrite(join(root, 'project.json'), manifestText)
   const empty: BoardFile = { format: 'mura-board', version: 1, id: boardId, elements: [], assets: {}, viewBackgroundColor: '#ffffff' }

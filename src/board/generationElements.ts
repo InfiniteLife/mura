@@ -10,7 +10,7 @@ import { hasImageStack } from '../shared/imageStack'
 import { importedGenerationOutputs } from '../shared/generationOutputs'
 
 export const isGenerator = (element: ExcalidrawElement) => !!element.customData?.muraGenerator
-export const isGenerationSource = (element: ExcalidrawElement) => !isGenerator(element) && (element.type === 'image' || element.type === 'text' && !element.containerId || !!element.customData?.muraNote)
+export const isGenerationSource = (element: ExcalidrawElement) => !element.customData?.muraMesh && !isGenerator(element) && (element.type === 'image' || element.type === 'text' && !element.containerId || !!element.customData?.muraNote)
 export function addGenerator(api: ExcalidrawImperativeAPI, config: GenerationConfig = { version: 1, provider: 'codex', prompt: '' }, sourceIds?: string[], editImageId?: string) {
   const state = api.getAppState(), selected = api.getSceneElements().filter(e => (sourceIds ? sourceIds.includes(e.id) : state.selectedElementIds[e.id]) && isGenerationSource(e))
   const point = selected.length ? { x: (Math.min(...selected.map(e => e.x)) + Math.max(...selected.map(e => e.x + e.width))) / 2 - 180, y: Math.max(...selected.map(e => e.y + e.height)) + 100 }

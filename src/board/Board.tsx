@@ -35,6 +35,9 @@ import { LayersPanel } from './LayersPanel'
 import { AnnotationCanvas } from './AnnotationCanvas'
 import { useAnnotationLayers } from './useAnnotationLayers'
 import './layers.css'
+import { MeshBoard, type MeshBoardHandle } from './mesh/MeshBoard'
+import { meshCard } from '../shared/mesh'
+import { safePastedMesh } from './mesh/meshElements'
 
 declare const __MURA_EXCALIDRAW_REVISION__: string
 declare global {
@@ -53,6 +56,8 @@ export function Board() {
   const selectionKey = useRef(''), [zoom, setZoom] = useState(1)
   const input = useRef<HTMLInputElement>(null), container = useRef<HTMLElement>(null), importing = useRef(false), copyingImages = useRef(false)
   const drawing = useRef(false)
+  const meshes = useRef<MeshBoardHandle>(null)
+  const [meshDetails, setMeshDetails] = useState<HTMLDivElement | null>(null)
   const workspace = useProject(() => importing.current || drawing.current)
   const layers = useAnnotationLayers(api, workspace)
   const [panel, setPanel] = useState<'Details' | 'Layers'>(() => localStorage.getItem('mura-panel') === 'Layers' ? 'Layers' : 'Details')
@@ -180,6 +185,11 @@ export function Board() {
     try { await importImages(api!, files, point) }
     finally { importing.current = false }
   }
+  async function cleanPastedMeshes<T extends ExcalidrawElement>(elements: readonly T[]) {
+    if (!elements.some(meshCard)) return elements.map(withoutImageStack)
+    const index = workspace.project ? await window.desktop.mesh.index(workspace.project.token) : undefined
+    return elements.map(e => withoutImageStack(safePastedMesh(e, index)))
+  }
   async function copyOriginal() {
     if (copyingImages.current) { setMessage('Still copying images. Wait for copying to finish before copying again.'); return }
     const selected = api!.getSceneElements().filter(e => api!.getAppState().selectedElementIds[e.id])
@@ -243,6 +253,7 @@ export function Board() {
           leaveComfy(); setFocusGenerator(id); toggleDetails(true); requestAnimationFrame(focusBoard)
         }} /> : <div className="board-toolbar" role="toolbar" aria-label="Board actions">
         <button className="import-button" title="Import images at original quality" disabled={!initial || !api || workspace.busy} onClick={() => input.current!.click()}><Icon name="image" size={16} />Import</button>
+        <button title="Add or manage linked Blender and GLB mesh files" disabled={!initial || !api || boardBusy} onClick={()=>meshes.current?.open()}>Mesh</button>
         <button disabled={!initial || !api || workspace.busy} onClick={() => void run(async () => addNote(api!))}><Icon name="note" size={16} />Add note</button>
         <button title="Create an empty image stack in the center of the view" disabled={!initial || !api || boardBusy || layers.penAssigned} onClick={() => void run(async () => {
           api!.setActiveTool({ type: 'selection' })
@@ -291,6 +302,10 @@ export function Board() {
       if (!api || !event.dataTransfer.files.length) return
       event.preventDefault(); event.stopPropagation()
       if (workspace.busy) return
+      if (Array.from(event.dataTransfer.files).some(f => /\.(blend|glb)$/i.test(f.name))) {
+        if (event.dataTransfer.files.length !== 1) { setError('Drop one mesh file at a time.'); return }
+        meshes.current?.drop({clientX:event.clientX,clientY:event.clientY});return
+      }
       void run(() => addImages(Array.from(event.dataTransfer.files), { clientX: event.clientX, clientY: event.clientY }))
     }} onCutCapture={event => {
       if (!api || boardShortcutBlocked(api, event.target)) return
@@ -328,7 +343,7 @@ export function Board() {
           return next.map(e => original.has(e.id) ? e : withoutImageStack(e))
         }}
         onPaste={async (data, event) => {
-          if (data.elements) data.elements = data.elements.map(withoutImageStack)
+          if (data.elements) data.elements = await cleanPastedMeshes(data.elements)
           // Keyboard and context-menu paste share the original-preserving importer.
           const files = Array.from(event?.clipboardData?.files || [])
           if (!files.length && (data.elements || data.text || data.mixedContent || data.spreadsheet)) return true
@@ -338,7 +353,7 @@ export function Board() {
           try {
             const scene = await readImageScene(files)
             if (!workspace.isCurrent(revision)) return false
-            if (scene) { Object.assign(data, scene); return true }
+            if (scene) { Object.assign(data, scene, {elements:await cleanPastedMeshes(scene.elements ?? [])}); return true }
             if (!files.length) return true
             setMessage('Importing originals...'); await importImages(api!, files)
           } catch (error) { setError(String(error)) }
@@ -356,6 +371,8 @@ export function Board() {
       {initial && api && <GenerationOverlay key={`generation-${workspace.revision}`} api={api} jobs={boardJobs} busy={boardBusy} run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} details={() => toggleDetails(true)} error={setError} visitGenerator={navigation.visitGenerator} />}
       {initial && api && container.current && <ImageStacks key={`stacks-${workspace.revision}`} api={api} host={container.current} selected={selected} busy={boardBusy || layers.penAssigned} error={setError} reveal={revealStack} revealed={() => setRevealStack(null)} />}
       {editing.menu}
+      {initial && api && container.current && !comfyActive && <MeshBoard key={`meshes-${workspace.revision}`} ref={meshes} api={api} host={container.current} selected={selected} token={workspace.project?.token} details={meshDetails}
+        importing={importing} busy={boardBusy || layers.penAssigned} error={setError} message={setMessage}/>}
       {layers.penAssigned && <div className="ink-history">
         <button aria-label="Undo annotation" title="Undo annotation (Ctrl+Z)" disabled={boardBusy || !layers.canUndo} onClick={() => layers.undo()}><Icon name="undo" size={16} /></button>
         <button aria-label="Redo annotation" title="Redo annotation (Ctrl+Shift+Z)" disabled={boardBusy || !layers.canRedo} onClick={() => layers.undo(true)}><Icon name="redo" size={16} /></button>
@@ -366,7 +383,7 @@ export function Board() {
       tabs={<div role="tablist" aria-label="Inspector" className="inspector-tabs">{(['Details', 'Layers'] as const).map(tab => <button key={tab} role="tab" aria-selected={tab === panel} onClick={() => toggleDetails(true, tab)}>{tab}</button>)}</div>}
       layerPanel={panel === 'Layers' && (initial ? <LayersPanel model={layers} busy={boardBusy || !api} /> : <p className="details-body">Open a board to see its layers.</p>)}
       renameTarget={nameFocus} renameOpened={() => setNameFocus(null)}
-      content={api && selected.length === 1 && isGenerator(selected[0]) ? <GenerationPanel key={selected[0].id} api={api} item={selected[0]} job={boardJobs.find(job => job.generatorId === selected[0].id)} busy={boardBusy}
+      content={selected.length === 1 && meshCard(selected[0]) ? <div ref={setMeshDetails}/> : api && selected.length === 1 && isGenerator(selected[0]) ? <GenerationPanel key={selected[0].id} api={api} item={selected[0]} job={boardJobs.find(job => job.generatorId === selected[0].id)} busy={boardBusy}
         focusPrompt={promptFocus === selected[0].id} promptFocused={() => setPromptFocus(null)}
         run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} importResult={job => void generation.importResult(job)} /> : undefined} />}
     </div>

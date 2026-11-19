@@ -1,0 +1,130 @@
+import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type Ref, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
+import { viewportCoordsToSceneCoords } from '@excalidraw/excalidraw'
+import type { ExcalidrawImperativeAPI as API } from '@excalidraw/excalidraw/types'
+import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
+import { meshCard, type MeshCandidate, type MeshCard, type MeshIndex, type MeshPolicy, type MeshStatus } from '../../shared/mesh'
+import { itemAtPoint } from '../generationEditing'
+import { insertCard, replacePoster } from './meshElements'
+import { MeshInspector } from './MeshInspector'
+import './mesh.css'
+
+type Point={clientX:number;clientY:number}
+export interface MeshBoardHandle { open():void; drop(at:Point):void }
+type Props={ref:Ref<MeshBoardHandle>;api:API;host:HTMLElement;token?:string;selected:readonly ExcalidrawElement[];details:HTMLElement|null;
+  importing:RefObject<boolean>;busy:boolean;error:(s:string)=>void;message:(s:string)=>void}
+async function makePoster(bytes:Uint8Array, marker:Pick<MeshCard,'camera'|'shading'>,signal:AbortSignal) {
+  const {openMeshViewer}=await import('./viewer');signal.throwIfAborted()
+  const host=document.createElement('div');host.className='mesh-poster-stage';document.body.append(host)
+  try {
+    const viewer=await openMeshViewer(host,bytes,marker,signal)
+    try {return viewer.capturePoster()} finally {viewer.dispose()}
+  } finally {host.remove()}
+}
+export function MeshBoard({ref,api,host,token,selected,details,importing,busy,error,message}:Props) {
+  const [active,setActive]=useState<string|null>(null), [open,setOpen]=useState(false), [candidate,setCandidate]=useState<MeshCandidate|null>(null)
+  const [policy,setPolicy]=useState<MeshPolicy>('follow'), [index,setIndex]=useState<MeshIndex|null>(null)
+  const [working,setWorking]=useState(false), [status,setStatus]=useState<Record<string,string>>({}), [problem,setProblem]=useState('')
+  const dialog=useRef<HTMLDialogElement>(null), point=useRef<Point|undefined>(undefined)
+  const lifecycle=useRef(new AbortController()), lock=useRef(false), inspecting=useRef<string|null>(null)
+  const card=selected.length===1 ? meshCard(selected[0]) : undefined, source=card && index?.sources[card.sourceId]
+  const reload=async()=>{if(token){const next=await window.desktop.mesh.index(token);if(!lifecycle.current.signal.aborted)setIndex(next)}}
+  function fail(e:unknown){const msg=String(e);setProblem(msg);error(msg)}
+  function closeInspect(){inspecting.current=null;setActive(null);host.querySelector<HTMLElement>('.excalidraw')?.focus({preventScroll:true})}
+  const closeInspector=useCallback(closeInspect,[host])
+  function inspect(id:string){if(lock.current || busy || importing.current || !token)return;inspecting.current=id;setActive(id)}
+  async function run(fn:()=>Promise<void>){
+    if(lock.current || busy || importing.current)return
+    lock.current=true;importing.current=true;setWorking(true);setProblem('')
+    try {await fn()}catch(e){if(!lifecycle.current.signal.aborted)fail(e)}finally{lock.current=false;importing.current=false;if(!lifecycle.current.signal.aborted)setWorking(false)}
+  }
+  function menu(){
+    if(!token){error('Save or open a project before adding a mesh. Your draft is unchanged.');return false}
+    closeInspect();setCandidate(null);setPolicy('follow');setProblem('');setOpen(true);return true
+  }
+  async function choose(drop:boolean){
+    if(!token)return
+    const result=await (drop ? window.desktop.mesh.takeDrop(token) : window.desktop.mesh.pick(token))
+    if(drop && !result)throw new Error('Could not read the dropped file. Use Choose mesh file instead.')
+    if(result&&!lifecycle.current.signal.aborted)setCandidate(result)
+  }
+  useImperativeHandle(ref,()=>({ open(){point.current=undefined;menu()},drop(at){if(menu()){point.current=at;void run(()=>choose(true))}} }))
+  useEffect(()=>{if(open)dialog.current?.showModal()},[open])
+  useEffect(()=>{lifecycle.current=new AbortController();void reload().catch(fail);return ()=>lifecycle.current.abort()},[token])
+  async function add(){
+    if(!token||!candidate)return
+    const sig=lifecycle.current.signal;message('Preparing mesh preview...')
+    const result=await window.desktop.mesh.import(token,candidate.id,policy);sig.throwIfAborted()
+    const marker:MeshCard={sourceId:result.source.id,posterRevision:result.revision,shading:'material'}
+    const poster=await makePoster(result.glb,marker,sig);sig.throwIfAborted()
+    insertCard(api,result.source.name,marker,poster,point.current)
+    await window.desktop.mesh.acknowledge(token,marker.sourceId,result.revision);await reload();setOpen(false);message('Mesh added')
+  }
+  const scan=useEffectEvent(async(force?:string)=>{
+    if(!token || busy || lock.current || inspecting.current || importing.current || open)return
+    const sig=lifecycle.current.signal, state=api.getAppState(), z=state.zoom.value
+    const cards=api.getSceneElements().filter(e=>{const m=meshCard(e);if(!m)return false
+      if(force)return m.sourceId===force
+      const x=(e.x+state.scrollX)*z,y=(e.y+state.scrollY)*z
+      return x+e.width*z>=0 && x<=state.width && y+e.height*z>=0 && y<=state.height})
+    if(!cards.length)return
+    lock.current=true
+    try{
+      const states=await window.desktop.mesh.check(token,cards.map(e=>({id:meshCard(e)!.sourceId,revision:meshCard(e)!.posterRevision})))
+      sig.throwIfAborted()
+      const pending=new Map<string, string[]>(), changes:Record<string,string>={}
+      cards.forEach((e,i)=>{const m=meshCard(e)!,s:MeshStatus=states[i]
+        changes[m.sourceId]=s==='missing'?'Missing link. Locate the source to refresh.':''
+        if(s==='changed'||force&&s!=='missing'){const ids=pending.get(m.sourceId)??[];ids.push(e.id);pending.set(m.sourceId,ids)} })
+      for(const [id,ids] of pending){
+        if(inspecting.current)break
+        try{
+          const result=await window.desktop.mesh.inspect(token,id);sig.throwIfAborted()
+          const staged:{id:string;marker:MeshCard;png:string}[]=[]
+          for(const cardId of ids){
+            const e=api.getSceneElements().find(e=>e.id===cardId), m=e&&meshCard(e)
+            if(m && m.sourceId===id){const marker={...m,posterRevision:result.revision};staged.push({id:cardId,marker,png:await makePoster(result.glb,marker,sig)})}
+          }
+          sig.throwIfAborted()
+          for(const p of staged)replacePoster(api,p.id,p.marker,p.png,false)
+          await window.desktop.mesh.acknowledge(token,id,result.revision)
+        }catch(e){if(sig.aborted)return;changes[id]='Preview stale: '+String(e);error(changes[id])}
+      }
+      sig.throwIfAborted();setStatus(s=>({...s,...changes}));if(pending.size)await reload()
+    }catch(e){if(!sig.aborted)fail(e)}finally{lock.current=false}
+  })
+  useEffect(()=>{
+    let timer:ReturnType<typeof setTimeout>
+    const schedule=()=>{clearTimeout(timer);timer=setTimeout(()=>void scan(),350)}
+    const dbl=(event:MouseEvent)=>{
+      if(!(event.target instanceof Element)||!event.target.matches('canvas.interactive'))return
+      const hit=itemAtPoint(api.getSceneElements(),viewportCoordsToSceneCoords(event,api.getAppState()))
+      if(hit && meshCard(hit)){event.preventDefault();event.stopImmediatePropagation();inspect(hit.id)}
+    }
+    host.addEventListener('dblclick',dbl,true);window.addEventListener('focus',schedule);const off=api.onScrollChange(schedule);schedule()
+    return ()=>{clearTimeout(timer);off();host.removeEventListener('dblclick',dbl,true);window.removeEventListener('focus',schedule)}
+  },[api,host,token,busy,active])
+  const storage=<label>Project mesh storage <select aria-label="Project mesh storage" disabled={working || !index} value={index?.mode??'link'}
+    onChange={e=>{const mode=e.target.value as 'copy'|'link';void run(async()=>{await window.desktop.mesh.mode(token!,mode);await reload()})}}>
+    <option value="link">Link to source</option><option value="copy">Copy into project</option></select></label>
+  const policies=<><option value="follow">Follow project</option><option value="link">Always link</option><option value="copy">Always copy</option></>
+  return <>
+    {open&&<dialog ref={dialog} className="entry-dialog mesh-dialog" aria-label="Mesh files" onCancel={e=>{if(working)e.preventDefault();else setOpen(false)}}>
+      <span className="eyebrow">PROJECT ASSETS</span><h2>Mesh files</h2>{storage}
+      <p>Link a trusted Blender scene to follow saved edits, or choose a self-contained GLB. Only the mesh you inspect stays live.</p>
+      <button disabled={working} onClick={()=>void run(()=>choose(false))}>{candidate?'Choose another file':'Choose mesh file'}</button>
+      {candidate&&<><strong>{candidate.name}</strong><label>This mesh <select aria-label="Import storage" value={policy} disabled={working} onChange={e=>setPolicy(e.target.value as MeshPolicy)}>{policies}</select></label></>}
+      {problem&&<p role="alert">{problem}</p>}
+      <div className="dialog-actions"><button disabled={working} onClick={()=>setOpen(false)}>Close</button>
+        <button className="primary" disabled={!candidate||working} onClick={()=>void run(add)}>{working?'Working...':'Add to board'}</button></div>
+    </dialog>}
+    {active&&token&&<MeshInspector key={active} api={api} host={host} id={active} token={token} close={closeInspector} error={error} ready={()=>{void reload().catch(fail);message('Mesh preview saved')}}/>}
+    {details&&card&&createPortal(<div className="details-body mesh-details"><span className="eyebrow">3D MESH</span><h2>{selected[0]?.customData?.name}</h2>
+      <p>{status[card.sourceId] || (source?.location==='copy'?'Project copy':'External link')}</p>
+      <button disabled={working} onClick={()=>inspect(selected[0].id)}>Inspect 3D</button>
+      <button disabled={working||!!active} onClick={()=>void scan(card.sourceId)}>Refresh now</button>
+      {source&&<label>Asset storage <select aria-label="Asset storage" disabled={working} value={source.policy} onChange={e=>{const policy=e.target.value as MeshPolicy;void run(async()=>{await window.desktop.mesh.policy(token!,source.id,policy);await reload()})}}>{policies}</select></label>}
+      {source?.location==='link'&&<button disabled={working} onClick={()=>void run(async()=>{await window.desktop.mesh.locate(token!,source.id);await reload();setTimeout(()=>void scan(source.id),0)})}>Locate source</button>}
+      <p>Double-click the card to orbit. Escape returns to the board.</p></div>,details)}
+  </>
+}

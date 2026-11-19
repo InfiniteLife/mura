@@ -30,6 +30,7 @@ export function useGenerationEditing(api: ExcalidrawImperativeAPI | null, contai
     if (!api || busy || boardShortcutBlocked(api, event.target) || !(event.target instanceof HTMLElement) || event.target.closest('button, [role=menu]')) return
     const point = viewportCoordsToSceneCoords(event, api.getAppState())
     const hit = itemAtPoint(api.getSceneElements(), point)
+    if (hit?.customData?.muraMesh) return
     const item = hit && !hit.locked && (hit.type === 'image' || hasImageStack(hit)) ? hit : undefined
     const keepStackActions = selection().some(hasImageStack)
     if (!item && !keepStackActions && (!hasGeneration(selection()) || hit && !api.getAppState().selectedElementIds[hit.id])) return

@@ -47,7 +47,7 @@ export function registerMeshIpc(win: BrowserWindow, profile: string, active: (to
   })
   handle('mesh-ack', (token, id, revision) => serial(async () => {
     const db = store(token), before = await db.index()
-    if (!meshId(id) || !meshHash(revision) || latest.get(token + id) !== revision || !before.sources[id]) throw new Error('The mesh revision changed. Refresh again.')
+    if (!meshId(id) || !meshHash(revision) || !before.sources[id] || (latest.get(token + id) !== revision && before.sources[id].hash !== revision)) throw new Error('The mesh revision changed. Refresh again.')
     if (before.sources[id].hash !== revision) { const next = structuredClone(before); next.sources[id].hash = revision; await db.commit(before, next) }
     latest.delete(token + id)
   }))
