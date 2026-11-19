@@ -1,0 +1,41 @@
+import { randomUUID, createHash } from 'node:crypto'
+import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, test } from 'vitest'
+import { MeshSources } from '../src/main/mesh/sources'
+import { validateBoard } from '../src/main/projectFormat'
+
+const roots: string[] = []
+afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }) })
+async function setup() {
+  const root = await mkdtemp(join(tmpdir(), 'mura-mesh-')); roots.push(root)
+  await mkdir(join(root, 'assets'))
+  const bytes = Buffer.from('original bytes'), hash = createHash('sha256').update(bytes).digest('hex')
+  const a = join(root, 'a.glb'), b = join(root, 'b.glb')
+  await writeFile(a, bytes); await writeFile(b, bytes)
+  return { root, bytes, hash, a, b, store: new MeshSources(root, randomUUID(), join(root, 'profile')) }
+}
+test('independent external sources with identical content do not collapse to one link', async () => {
+  const { store, a, b, hash } = await setup()
+  const first = await store.add(a, 'follow', hash, true), second = await store.add(b, 'follow', hash, true)
+  expect(first.id).not.toBe(second.id)
+  expect(first.location).toBe('link')
+  expect((await store.add(a, 'follow', hash, true)).id).toBe(first.id)
+  expect(await store.path(first.id)).toBe(a)
+})
+test('copies survive source deletion and deduplicate physical bytes', async () => {
+  const { store, root, a, b, bytes, hash } = await setup()
+  const first = await store.add(a, 'copy', hash, true), second = await store.add(b, 'copy', hash, true)
+  await rm(a); await rm(b)
+  expect(await store.path(first.id)).toBe(join(root, 'assets', hash + '.glb'))
+  expect(await readFile(await store.path(second.id))).toEqual(bytes)
+})
+test('mesh markers require version 4 and refuse malformed camera data', () => {
+  const id = randomUUID(), mesh = { sourceId: randomUUID(), posterRevision: 'a'.repeat(64), shading: 'material' }
+  const elem = { id: 'card', type: 'image', x: 0, y: 0, width: 200, height: 200, angle: 0, fileId: 'poster', customData: { muraMesh: mesh } }
+  const board = { format: 'mura-board', version: 4, id, elements: [elem], assets: { poster: { hash: 'a'.repeat(64), mimeType: 'image/png', created: 1 } }, viewBackgroundColor: '#fff' }
+  expect(() => validateBoard(board, id)).not.toThrow()
+  expect(() => validateBoard({ ...board, version: 3 }, id)).toThrow(/mesh/i)
+  expect(() => validateBoard({ ...board, elements: [{ ...elem, customData: { muraMesh: { ...mesh, camera: { target: [0] } } } }] }, id)).toThrow(/camera/i)
+})

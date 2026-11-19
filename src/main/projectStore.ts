@@ -5,6 +5,8 @@ import type { BoardSnapshot, ImageFile, ProjectChange, ProjectDocument, ProjectM
 import { extensions, localView, record, stableJSON, validateBoard, validateManifest, validateSnapshot, type AssetReference, type BoardFile } from './projectFormat'
 import type { AssetCache } from './assetCache'
 import { allBoardImages, hasImageStack } from '../shared/imageStack'
+import { meshCard } from '../shared/mesh'
+import { readMeshIndex } from './mesh/sources'
 
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT'
 const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
@@ -43,6 +45,13 @@ function parseBoard(text: string, id: string): BoardFile {
   let board: unknown
   try { board = JSON.parse(text) } catch { throw new Error('Board JSON is unreadable; original file was not changed') }
   validateBoard(board, id); return board
+}
+async function checkMeshRefs(root: string, elements: BoardFile['elements']) {
+  const cards = Array.from(allBoardImages(elements), meshCard).filter(c => !!c)
+  if (!cards.length) return false
+  const index = await readMeshIndex(root)
+  for (const card of cards) if (!Object.hasOwn(index.sources, card.sourceId)) throw new Error('Mesh card has no registered source: ' + card.sourceId)
+  return true
 }
 async function loadAssets(root: string, board: BoardFile, cache?: AssetCache): Promise<Record<string, ImageFile>> {
   const entries: [string, ImageFile][] = []
@@ -163,7 +172,7 @@ export class ProjectSession {
     // Scene-only updates cannot erase ink. An explicit empty list removes the last layer.
     const annotations = input.annotations ?? this.board.annotations
     const annotationData = annotations === undefined ? {} : { annotations }
-    const version = elements.some(hasImageStack) ? 3 : annotations === undefined ? 1 : 2
+    const version = await checkMeshRefs(this.root, elements) ? 4 : elements.some(hasImageStack) ? 3 : annotations === undefined ? 1 : 2
     const board: BoardFile = { format: 'mura-board', version, ...annotationData, id: this.board.id, elements,
       assets: Object.fromEntries(entries), viewBackgroundColor: input.appState.viewBackgroundColor ?? '#ffffff' }
     const text = stableJSON(board), view = localView(input.appState)
@@ -209,6 +218,7 @@ export async function openProject(root: string, localRoot: string, boardId?: str
   const boardText = await optionalText(join(root, 'boards', `${id}.json`))
   if (boardText === null) throw new Error('Board file is missing')
   const board = parseBoard(boardText, id), files = await loadAssets(root, board, cache)
+  await checkMeshRefs(root, board.elements)
   let view = localView({}), warning: string | undefined
   try {
     const saved = await optionalText(join(localRoot, `${project.id}-${id}.json`))
@@ -222,6 +232,7 @@ export async function recoverProject(root: string, localRoot: string, boardId?: 
   await directory(join(root, '.mura-local'))
   const previous = (await readSafe(join(root, '.mura-local', `${id}.previous.json`))).toString('utf8')
   const board = parseBoard(previous, id); await loadAssets(root, board)
+  await checkMeshRefs(root, board.elements)
   const path = join(root, 'boards', `${id}.json`), damaged = await optionalText(path)
   if (damaged !== null) await atomicWrite(join(root, '.mura-local', `${id}.damaged-${randomUUID()}.json`), damaged)
   await atomicWrite(path, previous)
