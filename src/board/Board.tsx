@@ -77,7 +77,10 @@ export function Board() {
   const applied = useRef({ mount: 0, revision: 0 })
   const [revealStack, setRevealStack] = useState<string[] | null>(null)
   const navigation = useGenerationNavigation(api, workspace, generation, importing, () => !comfyActive && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision, setRevealStack)
-  const boardBusy = workspace.busy || generation.pending || navigation.busy
+  // Switching the editor into view mode clears its selection. Background result imports
+  // must serialize with project/generation commands, not suspend editing.
+  const boardBusy = workspace.busy || navigation.busy
+  const commandBusy = boardBusy || generation.pending
   const { initial, message, error, setMessage, setError } = workspace
   useEffect(() => window.desktop.onComfyEditorState(failure => {
     // Don't cover another Mura dialog if a slow server finishes opening behind it.
@@ -250,7 +253,7 @@ export function Board() {
     <header className="app-header" ref={header}>
       <StudioTitleBar workspace={workspace} ready={!!api} settings={() => setSettingsOpen(true)}>
         <BoardTabs key={workspace.project?.root ?? 'draft'} document={workspace.project} ids={workspace.openBoards} activeId={activeBoard?.id ?? null} draft={!workspace.project && !!initial}
-          busy={boardBusy} error={error} open={workspace.switchBoard} close={workspace.closeBoards} edit={workspace.editProject}
+          busy={commandBusy} error={error} open={workspace.switchBoard} close={workspace.closeBoards} edit={workspace.editProject}
           comfy={comfyTab === 'closed' ? null : { active: comfyActive, leave: leaveComfy, select: () => setComfyTab('active'), close: () => void run(async () => {
             await window.desktop.closeComfyEditor(); setComfyTab('closed')
           }) }} />
@@ -262,7 +265,7 @@ export function Board() {
           leaveComfy(); setFocusGenerator(id); toggleDetails(true); requestAnimationFrame(focusBoard)
         }} /> : <div className="board-toolbar" role="toolbar" aria-label="Board actions">
         <button className="import-button" title="Import images at original quality" disabled={!initial || !api || workspace.busy} onClick={() => input.current!.click()}><Icon name="image" size={16} />Import</button>
-        <button title="Add or manage linked Blender and GLB mesh files" disabled={!initial || !api || boardBusy} onClick={()=>meshes.current?.open()}>Mesh</button>
+        <button title="Add or manage linked Blender and GLB mesh files" disabled={!initial || !api || commandBusy} onClick={()=>meshes.current?.open()}>Mesh</button>
         <button disabled={!initial || !api || workspace.busy} onClick={() => void run(async () => addNote(api!))}><Icon name="note" size={16} />Add note</button>
         <button title="Create an empty image stack in the center of the view" disabled={!initial || !api || boardBusy || layers.penAssigned} onClick={() => void run(async () => {
           api!.setActiveTool({ type: 'selection' })
@@ -282,7 +285,7 @@ export function Board() {
     </header>
     {settingsOpen && <CacheSettingsDialog settings={workspace.cacheSettings} warning={workspace.cacheWarning} error={error} close={() => setSettingsOpen(false)} submit={workspace.saveCacheSettings} />}
     <div className="workbench-body" inert={comfyActive}>
-    <ProjectSidebar document={workspace.project} busy={boardBusy} open={workspace.switchBoard} edit={workspace.editProject} saveAs={workspace.saveAs} error={workspace.error} activeId={activeBoard?.id ?? null} />
+    <ProjectSidebar document={workspace.project} busy={commandBusy} open={workspace.switchBoard} edit={workspace.editProject} saveAs={workspace.saveAs} error={workspace.error} activeId={activeBoard?.id ?? null} />
     <section className="board-workspace" aria-label="Board workspace">
     <input ref={input} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" onChange={event => {
       const files = Array.from(event.target.files || []); event.target.value = ''; void run(() => addImages(files))
@@ -377,11 +380,11 @@ export function Board() {
           if (key !== selectionKey.current) { selectionKey.current = key; setSelected(chosen) }
           workspace.changed(applied.current.revision, elements, state, files)
         }} validateEmbeddable={() => false} />}
-      {initial && api && <GenerationOverlay key={`generation-${workspace.revision}`} api={api} jobs={boardJobs} busy={boardBusy} run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} details={() => toggleDetails(true)} error={setError} visitGenerator={navigation.visitGenerator} />}
+      {initial && api && <GenerationOverlay key={`generation-${workspace.revision}`} api={api} jobs={boardJobs} busy={boardBusy} commandBusy={commandBusy} run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} details={() => toggleDetails(true)} error={setError} visitGenerator={navigation.visitGenerator} />}
       {initial && api && container.current && <ImageStacks key={`stacks-${workspace.revision}`} api={api} host={container.current} selected={selected} busy={boardBusy || layers.penAssigned} error={setError} reveal={revealStack} revealed={() => setRevealStack(null)} />}
       {editing.menu}
       {initial && api && container.current && !comfyActive && <MeshBoard key={`meshes-${workspace.revision}`} ref={meshes} api={api} host={container.current} selected={selected} token={workspace.project?.token} details={meshDetails}
-        importing={importing} busy={boardBusy || layers.penAssigned} error={setError} message={setMessage}/>}
+        importing={importing} busy={commandBusy || layers.penAssigned} error={setError} message={setMessage}/>}
       {layers.penAssigned && <div className="ink-history">
         <button aria-label="Undo annotation" title="Undo annotation (Ctrl+Z)" disabled={boardBusy || !layers.canUndo} onClick={() => layers.undo()}><Icon name="undo" size={16} /></button>
         <button aria-label="Redo annotation" title="Redo annotation (Ctrl+Shift+Z)" disabled={boardBusy || !layers.canRedo} onClick={() => layers.undo(true)}><Icon name="redo" size={16} /></button>
@@ -392,14 +395,14 @@ export function Board() {
       tabs={<div role="tablist" aria-label="Inspector" className="inspector-tabs">{(['Details', 'Layers'] as const).map(tab => <button key={tab} role="tab" aria-selected={tab === panel} onClick={() => toggleDetails(true, tab)}>{tab}</button>)}</div>}
       layerPanel={panel === 'Layers' && (initial ? <LayersPanel model={layers} busy={boardBusy || !api} /> : <p className="details-body">Open a board to see its layers.</p>)}
       renameTarget={nameFocus} renameOpened={() => setNameFocus(null)}
-      content={selected.length === 1 && meshCard(selected[0]) ? <div ref={setMeshDetails}/> : api && selected.length === 1 && isGenerator(selected[0]) ? <GenerationPanel key={selected[0].id} api={api} item={selected[0]} job={boardJobs.find(job => job.generatorId === selected[0].id)} busy={boardBusy}
+      content={selected.length === 1 && meshCard(selected[0]) ? <div ref={setMeshDetails}/> : api && selected.length === 1 && isGenerator(selected[0]) ? <GenerationPanel key={selected[0].id} api={api} item={selected[0]} job={boardJobs.find(job => job.generatorId === selected[0].id)} busy={boardBusy} commandBusy={commandBusy}
         focusPrompt={promptFocus === selected[0].id} promptFocused={() => setPromptFocus(null)}
         run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} importResult={job => void generation.importResult(job)} /> : undefined} />}
     </div>
     <footer className="bottom-bar"><div className="save-status"><span className={`status-dot ${error ? 'failed' : ''}`} /><span role="status">{message}</span></div>
       <Notifications error={error} errorVersion={workspace.errorVersion} warning={workspace.cacheWarning} />
-      <GenerationActivity job={navigation.job} outputCount={navigation.outputCount} boardName={workspace.project?.project.boards.find(board => board.id === navigation.job?.boardId)?.name} busy={boardBusy} canReturn={navigation.canReturn} visit={navigation.visit} back={navigation.back} />
-      <button className="unload-models" disabled={unloadingModels || boardBusy || generation.jobs.some(job => job.status === 'running')}
+      <GenerationActivity job={navigation.job} outputCount={navigation.outputCount} boardName={workspace.project?.project.boards.find(board => board.id === navigation.job?.boardId)?.name} busy={commandBusy} canReturn={navigation.canReturn} visit={navigation.visit} back={navigation.back} />
+      <button className="unload-models" disabled={unloadingModels || commandBusy || generation.jobs.some(job => job.status === 'running')}
         title="Release cached ComfyUI models from GPU memory. The next generation reloads them."
         onClick={() => { setUnloadingModels(true); void run(async () => {
           try {
@@ -408,7 +411,7 @@ export function Board() {
           }
           finally { setUnloadingModels(false) }
         }) }}>{unloadingModels ? 'Unloading...' : 'Unload models'}</button>
-      {waiting && <button className="generation-pending" disabled={boardBusy} onClick={() => {
+      {waiting && <button className="generation-pending" disabled={commandBusy} onClick={() => {
         if (waiting.boardId !== workspace.project?.boardId || workspace.closed) void workspace.switchBoard(waiting.boardId)
         else void generation.importResult(waiting)
       }}>{waiting.boardId === workspace.project?.boardId ? 'Add waiting results' : 'Results on another board'}</button>}

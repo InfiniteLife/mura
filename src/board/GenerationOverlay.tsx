@@ -8,8 +8,8 @@ import { generationResultGroups } from './generationLayout'
 import { connectionTarget, isGenerationConnection } from './generationConnections'
 import { GenerationWires } from './GenerationWires'
 
-export function GenerationOverlay({ api, jobs, busy, run, cancel, details, error, visitGenerator }: {
-  api: ExcalidrawImperativeAPI; jobs: GenerationJob[]; busy: boolean
+export function GenerationOverlay({ api, jobs, busy, commandBusy, run, cancel, details, error, visitGenerator }: {
+  api: ExcalidrawImperativeAPI; jobs: GenerationJob[]; busy: boolean; commandBusy: boolean
   run: (id: string) => void; cancel: (job: GenerationJob) => void; details: () => void; error: (message: string) => void
   visitGenerator: (result: { generatorId: string; runId: string }) => void
 }) {
@@ -84,7 +84,7 @@ export function GenerationOverlay({ api, jobs, busy, run, cancel, details, error
           }} title="Edit generation settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9Z" /></svg><span>{node.customData!.muraGenerator.workflow?.name || 'Image generation'}</span></button>
           <span className="generation-provider">{node.customData!.muraGenerator.provider === 'comfyui' ? 'ComfyUI' : 'Codex'}</span>
           <div className="generation-node-bottom">
-            <button disabled={busy || !running && jobs.some(j => j.status === 'running')} onClick={() => running ? cancel(job) : run(node.id)}>{running ? 'Cancel' : 'Generate'}</button>
+            <button disabled={commandBusy || !running && jobs.some(j => j.status === 'running')} onClick={() => running ? cancel(job) : run(node.id)}>{running ? 'Cancel' : 'Generate'}</button>
           </div>
           {(!job || running || job.status === 'completed' || job.status === 'imported') && <span className="generation-node-status" title={job?.message}>{running ? job.progress === undefined ? job.message : `${Math.round(job.progress * 100)}%` : job ? `${job.outputs.length} images / ${job.status === 'imported' ? 'Done' : job.status}` : 'Connect text or images'}</span>}
           <span className="generation-output" />

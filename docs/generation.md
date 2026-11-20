@@ -75,8 +75,9 @@ Mura never falls back to interrupting all work on the server.
 The bottom bar shows the active job, or the latest available result until viewed. Its
 circle fills with real reported progress; unknown-duration stages show activity
 instead. Finished images remain available without sounds, completion pop-ups,
-or moving your current view. A failed run ends its activity indicator and does
-not leave a permanent "Needs attention" label on the canvas. New failures use
+or moving your current view. When an output lands on the board you're editing,
+your selection and keyboard focus stay where they are. A failed run ends its
+activity indicator and does not leave a permanent "Needs attention" label on the canvas. New failures use
 the temporary notification described below; full diagnostics remain in the
 node's Details and the session Log. Old failures do not re-notify on board
 switches or app restart, and the node remains ready for a deliberate retry.
@@ -318,6 +319,9 @@ future work.
 fixture. It exercises real pointer connections, settings, workflow values,
 cross-tab delivery, exact file hashes, painted output, and restart deduplication.
 It does not consume provider usage or download models.
+
+`--generation-focus` completes a fixture job while a different image is being
+renamed and checks the object selection, focused field, draft and text selection.
 
 `node scripts/verify-generation.cjs --quiet-generation` additionally checks four
 outputs, strip connections/ungrouping, jump/return across boards and closed tabs,

@@ -11,7 +11,7 @@ import { inputAssignments, moveInput, rememberEditingConfig } from './generation
 import { CaptureUpdateAction } from '@excalidraw/excalidraw'
 
 interface PanelProps {
-  api: ExcalidrawImperativeAPI; item: ExcalidrawElement; job?: GenerationJob; busy: boolean
+  api: ExcalidrawImperativeAPI; item: ExcalidrawElement; job?: GenerationJob; busy: boolean; commandBusy: boolean
   run: (id: string) => void; cancel: (job: GenerationJob) => void; importResult: (job: GenerationJob) => void
   focusPrompt?: boolean; promptFocused?: () => void
 }
@@ -21,7 +21,7 @@ export function GenerationPanel(props: PanelProps) {
   catch (error) { return <div className="details-body" role="alert">{String(error)}</div> }
   return <GenerationPanelBody {...props} config={config} />
 }
-function GenerationPanelBody({ api, item, job, busy, run, cancel, importResult, config, focusPrompt, promptFocused }: PanelProps & { config: GenerationConfig }) {
+function GenerationPanelBody({ api, item, job, busy, commandBusy, run, cancel, importResult, config, focusPrompt, promptFocused }: PanelProps & { config: GenerationConfig }) {
   const prompt = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { if (focusPrompt) { prompt.current?.focus(); promptFocused?.() } }, [focusPrompt])
   const [connectionSettings, setConnectionSettings] = useState(false), [inspection, setInspection] = useState<WorkflowImport | null>(null)
@@ -143,8 +143,8 @@ function GenerationPanelBody({ api, item, job, busy, run, cancel, importResult, 
     {(error || job?.error) && <p className="entry-error" role="alert">{error || job?.error}</p>}
     {job && <p className="generation-job-message">{job.message}</p>}
     {job?.status === 'running' && <progress aria-label="Generation progress" max={1} value={job.progress} />}
-    <button className="primary details-copy" disabled={busy} onClick={() => job?.status === 'running' ? cancel(job) : run(item.id)}>{job?.status === 'running' ? 'Cancel generation' : 'Generate image'}</button>
-    {job?.status === 'completed' && <button className="details-copy" disabled={busy} onClick={() => importResult(job)}>Add waiting results</button>}
+    <button className="primary details-copy" disabled={commandBusy} onClick={() => job?.status === 'running' ? cancel(job) : run(item.id)}>{job?.status === 'running' ? 'Cancel generation' : 'Generate image'}</button>
+    {job?.status === 'completed' && <button className="details-copy" disabled={commandBusy} onClick={() => importResult(job)}>Add waiting results</button>}
     <div className="details-tip">Only Generate sends inputs. Changing settings never starts a run. Results are original images saved on this board, ready to connect again.</div>
   </div>
 }

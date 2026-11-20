@@ -14,9 +14,11 @@ const visibility = process.argv.includes('--generation-visibility')
 const visibleTestWindow = process.argv.includes('--visible-test-window')
 const quiet = process.argv.includes('--quiet-generation'), outputCount = quiet ? 4 : 1
 const notifications = process.argv.includes('--generation-notifications')
+const testFocus = process.argv.includes('--generation-focus')
 const live = process.argv.includes('--live-comfy') || liveInstallation ? 'comfyui' : process.argv.includes('--live-codex') ? 'codex' : null
 if (process.argv.includes('--generation-failure')) assert.equal(live, null, 'Failure checks must not use a real provider')
 if (notifications || visibility) assert.equal(live, null, 'Notification checks must not use a real provider')
+if (testFocus) assert.equal(live, null, 'Focus checks must not use a real provider')
 const referenceArg = process.argv.indexOf('--reference')
 let png
 let app, page, server, submitted, upload, freed
@@ -135,6 +137,10 @@ async function run() {
   ownedProfile = profile
   await mkdir(project)
   await launch(profile)
+  if (testFocus) {
+    await require('./verify-generation-focus.cjs')(app, page, project)
+    await close(); return
+  }
   if (visibility) {
     // Viewport checks do not need ComfyUI discovery, settings writes or model execution.
     const check = require('./verify-generation-visibility.cjs')
