@@ -306,8 +306,9 @@ async function renameClickAwayCheck() {
 }
 async function run() {
   temp = await mkdtemp(join(tmpdir(), 'mura-board-controls-'))
-  await launch()
   const only = process.argv.find(arg => arg.endsWith('-only'))
+  if (!only || only === '--rename-only') await require('./fixtures/generation-profile.cjs')(join(temp, 'profile'))
+  await launch()
   if (!only || only === '--rename-only') { await renameCheck(); await renameClickAwayCheck() }
   if (!only || only === '--selection-only') await selectionCheck()
   if (!only || only === '--snapping-only') await snappingCheck()

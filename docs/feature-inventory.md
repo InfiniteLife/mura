@@ -94,6 +94,12 @@ design requirements. The initial implementation is documented in [workbench](wor
 
 ## Generation: First Slice
 
+- **Optional built-in tool:** Settings > Tools controls image generation across
+  boards on this computer. New profiles start without generation controls;
+  upgrading keeps them available. Show all Mura tools also opts into future
+  built-in tools, not provider installations. Shared boards keep their result
+  images and generator setups either way. This is not a third-party plugin API.
+
 - **Convenience follow-up:** Named workflow library with prebound Z-Image/Qwen
   presets and saved custom workflows; advanced import remembers its folder.
   Existing ComfyUI installations/models can be reused, including 3D Gen Studio.

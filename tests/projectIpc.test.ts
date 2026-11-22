@@ -1,5 +1,8 @@
-import { beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import { registerProjectIpc } from '../src/main/projectIpc'
 
@@ -9,18 +12,23 @@ vi.mock('electron', () => ({
   ipcMain: { handle: (name: string, handler: (...args: any[]) => any) => ipc.handlers.set(name, handler) },
   dialog: { showMessageBox: ipc.message },
 }))
-beforeEach(() => { ipc.handlers.clear(); ipc.message.mockReset(); ipc.message.mockResolvedValue({ response: 0 }) })
-function fixture() {
+let profile: string
+beforeEach(async () => {
+  ipc.handlers.clear(); ipc.message.mockReset(); ipc.message.mockResolvedValue({ response: 0 })
+  profile = await mkdtemp(join(tmpdir(), 'mura-close-'))
+})
+afterEach(async () => { await rm(profile, { recursive: true, force: true }) })
+async function fixture() {
   const window = Object.assign(new EventEmitter(), { webContents: Object.assign(new EventEmitter(), { send: vi.fn() }), close: vi.fn() })
   const request = () => { const event = { preventDefault: vi.fn() }; window.emit('close', event); return event }
   window.close.mockImplementation(request)
-  registerProjectIpc(window as unknown as BrowserWindow, 'unused-profile', () => {})
+  await registerProjectIpc(window as unknown as BrowserWindow, profile, () => {})
   const invoke = (name: string, ...args: unknown[]) => ipc.handlers.get(`mura:${name}`)?.({}, ...args)
   return { window, request, invoke }
 }
 
 test('unavailable renderer can keep open or explicitly close without an acknowledgement deadlock', async () => {
-  const { window, request } = fixture()
+  const { window, request } = await fixture()
   expect(request().preventDefault).toHaveBeenCalled()
   await vi.waitFor(() => expect(ipc.message).toHaveBeenCalledTimes(1))
   expect(window.close).not.toHaveBeenCalled()
@@ -30,7 +38,7 @@ test('unavailable renderer can keep open or explicitly close without an acknowle
 })
 
 test('a renderer crash releases a pending close into native confirmation', async () => {
-  const { window, request, invoke } = fixture()
+  const { window, request, invoke } = await fixture()
   await invoke('close-handler-ready', true)
   request(); expect(window.webContents.send).toHaveBeenCalledTimes(1)
   expect(ipc.message).not.toHaveBeenCalled()
@@ -41,7 +49,7 @@ test('a renderer crash releases a pending close into native confirmation', async
 })
 
 test('unsubscribing the editor close handler uses native confirmation on subsequent close', async () => {
-  const { request, invoke } = fixture()
+  const { request, invoke } = await fixture()
   await invoke('close-handler-ready', true); await invoke('close-handler-ready', false)
   request(); await vi.waitFor(() => expect(ipc.message).toHaveBeenCalledTimes(1))
 })

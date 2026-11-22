@@ -31,7 +31,9 @@ async function closeApp() {
 async function run() {
   await mkdir(output, { recursive: true })
   const temp = await mkdtemp(join(tmpdir(), 'mura-tabs-')), profile = join(temp, 'profile'), root = join(temp, 'Project')
-  await mkdir(root); await launch(profile)
+  await mkdir(root)
+  if (process.argv.includes('--studio-header')) await require('./fixtures/generation-profile.cjs')(profile)
+  await launch(profile)
   await page.waitForFunction(() => window.trial)
   await app.evaluate(({ dialog }, root) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [root] }) }, root)
   await page.getByRole('button', { name: 'Save project as...', exact: true }).click()
@@ -87,7 +89,7 @@ async function run() {
     })
     assert.ok(sizes.height <= 90 && sizes.tabs > 0 && sizes.excess <= 1 && sizes.controlsRight <= sizes.right + 1 && sizes.toolsRight <= sizes.width, JSON.stringify(sizes))
     await header.getByRole('button', { name: 'Settings', exact: true }).click()
-    await page.getByRole('dialog', { name: 'Cache settings' }).waitFor(); await page.keyboard.press('Escape')
+    await page.getByRole('dialog', { name: 'Settings', exact: true }).waitFor(); await page.keyboard.press('Escape')
     await closeApp(); console.log('PASS Hidden studio header: two rows, project menu, new and existing tabs, original import picker, save status, minimum-width layout.'); return
   }
   for (const name of ['Archer', 'Environment']) {

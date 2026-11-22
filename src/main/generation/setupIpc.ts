@@ -1,13 +1,13 @@
-import { dialog, ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { dialog, shell, type BrowserWindow } from 'electron'
 import type { ComfyLocations } from './installations'
 import { ComfyInstaller } from './comfyInstaller'
 import { setupSources } from './setupManifest'
+import type { RegisterGenerationHandler } from './types'
 
-export function registerComfySetupIpc(window: BrowserWindow, locations: ComfyLocations, assertTrusted: (event: IpcMainInvokeEvent) => void) {
+export function registerComfySetupIpc(window: BrowserWindow, locations: ComfyLocations, handle: RegisterGenerationHandler) {
   const installer = new ComfyInstaller(locations, state => {
     if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('mura:comfy-setup', state)
   })
-  const handle = (name: string, action: (...args: any[]) => unknown) => ipcMain.handle(`mura:${name}`, (event, ...args) => { assertTrusted(event); return action(...args) })
   handle('get-comfy-setup', () => installer.state)
   handle('choose-comfy-setup', async () => {
     const choice = await dialog.showOpenDialog(window, { title: 'Choose where to install ComfyUI', properties: ['openDirectory', 'createDirectory'] })

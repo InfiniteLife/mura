@@ -64,8 +64,8 @@ Blender save-to-refresh and per-asset storage. Autosave starts after choosing a
 folder, and Ctrl+S saves immediately.
 Use the project dropdown beside the Mura mark to open a project; normal startup restores the last one.
 Open boards share the top row with the project menu and save status. The fixed
-row beneath it keeps **Import**, **Add note**, **Image generation**, the current
-annotation destination (when in use), **Open ComfyUI**, and **Fit board** within reach.
+row beneath it keeps board actions in reach, with **Image generation** and
+**Open ComfyUI** in their usual locations when image generation is enabled.
 Use the left sidebar to create folders and boards. Right-click an entry or use its
 three-dot button to rename or move it; F2 also renames the focused entry. Drag a
 board or folder onto a folder to move it inside, or onto **BOARDS** / the empty
@@ -76,7 +76,11 @@ Tab close buttons and right-click menus support Close, Close others, Close all,
 and Rename. Closing saves pending edits and keeps boards in the sidebar. Closed
 tabs stay closed after restart. Project autosave is always on; closing a changed
 unsaved draft asks where to save it rather than discarding it.
-**Settings** in the header configures cached boards, ready-to-display image memory,
+**Settings > Tools** chooses optional tools for this computer, not for each
+board. Turn on **Image generation** for Codex and ComfyUI, or **Show all Mura
+tools** to also see future built-in tools. Neither choice installs a provider.
+Fresh profiles start with generation off; existing Mura profiles keep it available.
+**Settings > Cache** configures cached boards, ready-to-display image memory,
 cached file memory and file count. Apply saves preferences on this computer; Restore
 defaults fills in the original limits. Image limits take effect on the next board
 switch without clearing the current board or undo history. These are cache budgets,
@@ -115,8 +119,8 @@ using its unchanged `%APPDATA%\Mura-Development` profile. The [Excalidraw trial]
 also remains separate on port 3002. Neither existing data set is migrated or replaced.
 
 Checks: `npm test`, `npm run build`, `npm run check:board`, `npm run check:project`,
-`npm run check:workbench`, `npm run check:tabs`, `npm run check:stacks`, `npm run check:settings`, and
-`npm run check:generation`, and `npm run check:desktop` (Windows).
+`npm run check:workbench`, `npm run check:tabs`, `npm run check:stacks`, `npm run check:settings`,
+`npm run check:tools`, `npm run check:generation`, and `npm run check:desktop` (Windows).
 The board check opens the built app with temporary profiles and generated images;
 it replaces clipboard contents. No installer is provided yet.
 

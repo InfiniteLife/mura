@@ -136,6 +136,7 @@ async function run() {
   const root = await mkdtemp(join(tmpdir(), 'mura-generation-ui-')), profile = join(root, 'profile'), project = join(root, 'Project')
   ownedProfile = profile
   await mkdir(project)
+  await require('./fixtures/generation-profile.cjs')(profile)
   await launch(profile)
   if (testFocus) {
     await require('./verify-generation-focus.cjs')(app, page, project)
@@ -483,6 +484,19 @@ async function run() {
     return
   }
   await page.getByRole('button', { name: 'Cancel generation', exact: true }).waitFor()
+  const checkToolTransition = !live && !quiet && !notifications
+  async function toggleTool(blocked = false) {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click()
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
+    const choice = settings.getByRole('checkbox', { name: 'Image generation', exact: true })
+    await choice.click()
+    if (blocked) {
+      await settings.getByRole('alert').filter({ hasText: /finish|cancel/i }).waitFor()
+      assert.equal(await choice.isChecked(), true, 'A refused change must keep the tool enabled')
+    }
+    await settings.getByRole('button', { name: 'Done', exact: true }).click()
+  }
+  if (checkToolTransition) await toggleTool(true)
   if (notifications) {
     await page.getByRole('button', { name: 'Go to generation', exact: true }).click()
     await page.getByRole('button', { name: 'Go to generation', exact: true }).waitFor()
@@ -508,7 +522,16 @@ async function run() {
   }
   assert.equal(job?.status, 'completed', job?.error || 'Generation did not complete')
   assert.equal(await page.evaluate(() => window.trial.api.getSceneElements().length), 0, 'Inactive-board output must not land on the current board')
-  if (quiet) {
+  if (checkToolTransition) {
+    await page.getByRole('button', { name: 'Results on another board', exact: true }).waitFor()
+    await toggleTool()
+    await page.getByRole('tab', { name: 'Main board', exact: true }).click()
+    await page.locator('.inactive-generator').waitFor()
+    assert.equal(await page.evaluate(() => window.trial.api.getSceneElements().some(e => e.customData?.muraGenerationResult)), false)
+    assert.equal(JSON.parse(await readFile(join(jobRoot, jobId, 'job.json'), 'utf8')).job.status, 'completed')
+    await toggleTool()
+    console.log('PASS A running job prevents disabling; finished output stays pending while off')
+  } else if (quiet) {
     assert.deepEqual(await page.evaluate(() => { const { scrollX, scrollY, zoom } = window.trial.api.getAppState(); return { scrollX, scrollY, zoom: zoom.value } }), otherView, 'Completion must not move the current view')
     await page.keyboard.press('Alt+j')
   } else await page.getByRole('tab', { name: 'Main board', exact: true }).click()

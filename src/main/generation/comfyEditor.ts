@@ -24,6 +24,7 @@ export class ComfyEditor {
   private origin = ''
   private loading?: Promise<void>
   private top: number | null = null
+  get isOpen() { return !!this.view }
 
   constructor(private window: BrowserWindow) {
     window.on('resize', () => this.layout())

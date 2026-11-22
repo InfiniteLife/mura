@@ -1,5 +1,6 @@
 import type { BoardSnapshot, ImageFile, ProjectChange, ProjectDocument } from './project'
 import type { CacheSettings } from './cacheSettings'
+import type { ToolSettings } from './toolSettings'
 import type { ImageSelection } from './imageClipboard'
 import type { ComfySetupState } from './comfySetup'
 import type { ComfyInstallation, ComfyStatus, ComfyWorkflow, GenerationJob, GenerationRequest, GenerationSettings, SavedWorkflow, WorkflowImport, WorkflowSummary } from './generation'
@@ -10,6 +11,8 @@ export interface DesktopApi {
   copyImageFiles(selection: ImageSelection): Promise<void>
   getCacheSettings(): Promise<{ settings: CacheSettings; warning?: string }>
   setCacheSettings(settings: CacheSettings): Promise<CacheSettings>
+  getToolSettings(): Promise<{ settings: ToolSettings; warning?: string }>
+  setToolSettings(settings: ToolSettings): Promise<ToolSettings>
   getGenerationSettings(): Promise<{ settings: GenerationSettings; warning?: string }>
   setGenerationSettings(settings: GenerationSettings): Promise<GenerationSettings>
   startLocalComfy(): Promise<ComfyStatus>

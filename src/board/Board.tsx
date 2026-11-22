@@ -9,12 +9,14 @@ import { Icon } from './Icon'
 import { ProjectSidebar } from './ProjectSidebar'
 import { ItemDetails } from './ItemDetails'
 import { BoardTabs } from './BoardTabs'
-import { CacheSettingsDialog } from './CacheSettingsDialog'
+import { WorkbenchSettingsDialog } from './WorkbenchSettingsDialog'
+import { imageGenerationEnabled, type ToolSettings } from '../shared/toolSettings'
 import { addNote } from './notes'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import { addGenerator, isGenerator } from './generationElements'
 import { useGeneration } from './useGeneration'
 import { GenerationOverlay } from './GenerationOverlay'
+import { InactiveGenerationNodes } from './InactiveGenerationNodes'
 import { ComfyEditorToolbar } from './ComfyEditorToolbar'
 import { GenerationPanel } from './GenerationPanel'
 import { StudioTitleBar } from './StudioTitleBar'
@@ -55,39 +57,57 @@ export function Board() {
   const [details, setDetails] = useState(() => localStorage.getItem('mura-details') === 'true'), [selected, setSelected] = useState<readonly ExcalidrawElement[]>([])
   const selectionKey = useRef(''), [zoom, setZoom] = useState(1)
   const input = useRef<HTMLInputElement>(null), container = useRef<HTMLElement>(null), importing = useRef(false), copyingImages = useRef(false)
+  const writingTools = useRef(false)
   const drawing = useRef(false)
   const meshes = useRef<MeshBoardHandle>(null)
   const [meshDetails, setMeshDetails] = useState<HTMLDivElement | null>(null)
   const syncScene = useRef<() => void>(() => {})
-  const workspace = useProject(() => importing.current || drawing.current, () => syncScene.current())
+  const workspace = useProject(() => importing.current || drawing.current || writingTools.current, () => syncScene.current())
   const layers = useAnnotationLayers(api, workspace)
   const [panel, setPanel] = useState<'Details' | 'Layers'>(() => localStorage.getItem('mura-panel') === 'Layers' ? 'Layers' : 'Details')
-  const generation = useGeneration(api, workspace, importing)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [toolSettings, setToolSettings] = useState<ToolSettings | null>(null), [toolWarning, setToolWarning] = useState('')
+  const [toolRead, retryToolRead] = useState(0)
+  const [toolChange, setToolChange] = useState<'saving' | 'disabling' | null>(null)
+  const generationEnabled = !!toolSettings && imageGenerationEnabled(toolSettings)
+  const generationActive = generationEnabled && toolChange !== 'disabling'
+  useEffect(() => {
+    let alive = true
+    void window.desktop.getToolSettings().then(({ settings, warning }) => {
+      if (alive) { setToolSettings(settings); setToolWarning(warning || '') }
+    }).catch(reason => {
+      if (alive) setToolWarning(`Could not read tool settings. Image generation stays off; reopen Settings to retry. ${String(reason)}`)
+    })
+    return () => { alive = false }
+  }, [toolRead])
+  const generation = useGeneration(api, workspace, importing, generationActive)
   const boardJobs = generation.jobs.filter(job => job.boardId === workspace.project?.boardId)
   const waiting = generation.jobs.find(job => job.status === 'completed')
-  const [settingsOpen, setSettingsOpen] = useState(false)
   const [unloadingModels, setUnloadingModels] = useState(false)
   const [openingComfy, setOpeningComfy] = useState(false)
   const [comfyTab, setComfyTab] = useState<'closed' | 'active' | 'background'>('closed')
   const header = useRef<HTMLElement>(null)
-  const comfyActive = comfyTab === 'active'
+  const comfyActive = generationEnabled && comfyTab === 'active'
   const [focusGenerator, setFocusGenerator] = useState<string | null>(null)
   const [promptFocus, setPromptFocus] = useState<string | null>(null)
   const [nameFocus, setNameFocus] = useState<string | null>(null)
   const applied = useRef({ mount: 0, revision: 0 })
   const [revealStack, setRevealStack] = useState<string[] | null>(null)
-  const navigation = useGenerationNavigation(api, workspace, generation, importing, () => !comfyActive && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision, setRevealStack)
+  const navigation = useGenerationNavigation(api, workspace, generation, importing, () => !comfyActive && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision, setRevealStack, generationActive)
   // Switching the editor into view mode clears its selection. Background result imports
   // must serialize with project/generation commands, not suspend editing.
   const boardBusy = workspace.busy || navigation.busy
   const commandBusy = boardBusy || generation.pending
   const { initial, message, error, setMessage, setError } = workspace
-  useEffect(() => window.desktop.onComfyEditorState(failure => {
-    // Don't cover another Mura dialog if a slow server finishes opening behind it.
-    const otherDialog = document.querySelector('dialog[open]:not(.comfy-settings), [aria-modal=true][role=dialog]:not(.excalidraw *)')
-    setComfyTab(failure ? 'closed' : otherDialog ? 'background' : 'active')
-    if (failure) setError(failure)
-  }), [setError])
+  useEffect(() => {
+    if (!generationEnabled) return
+    return window.desktop.onComfyEditorState(failure => {
+      // Don't cover another Mura dialog if a slow server finishes opening behind it.
+      const otherDialog = document.querySelector('dialog[open]:not(.comfy-settings), [aria-modal=true][role=dialog]:not(.excalidraw *)')
+      setComfyTab(failure ? 'closed' : otherDialog ? 'background' : 'active')
+      if (failure) setError(failure)
+    })
+  }, [generationEnabled, setError])
   useLayoutEffect(() => {
     if (!comfyActive || !header.current) return
     const show = () => void window.desktop.showComfyEditor(header.current!.getBoundingClientRect().bottom).catch(e => setError(String(e)))
@@ -96,11 +116,11 @@ export function Board() {
     return () => { observer.disconnect(); void window.desktop.showComfyEditor(null).catch(e => setError(String(e))) }
   }, [comfyActive, setError])
   const leaveComfy = () => setComfyTab(current => current === 'active' ? 'background' : current)
-  const editing = useGenerationEditing(api, container, boardBusy, editImage, navigation.visitGenerator, setError, () => void run(copySelectedImages), id => setRevealStack([id]))
+  const editing = useGenerationEditing(api, container, boardBusy, editImage, navigation.visitGenerator, setError, () => void run(copySelectedImages), id => setRevealStack([id]), generationActive)
   useImageSizePicker(api, container, workspace.revision, () => !boardBusy && !importing.current && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision && workspace.isCurrent(workspace.revision), setMessage)
   useImageSelection(api, container, workspace.revision, () => !boardBusy && !importing.current && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision && workspace.isCurrent(workspace.revision))
   function editImage(id: string) {
-    if (!api || boardBusy) return
+    if (!api || boardBusy || !generationActive) return
     try {
       const node = addGenerator(api, lastEditingConfig(), [id], id)
       toggleDetails(true); setFocusGenerator(node); setPromptFocus(node)
@@ -137,7 +157,7 @@ export function Board() {
   }
   useEffect(() => { if (selected.length === 1 && isGenerator(selected[0])) toggleDetails(true) }, [selected.length === 1 ? selected[0].id : null])
   useEffect(() => {
-    if (!api || !focusGenerator) return
+    if (!api || !focusGenerator || !generationActive) return
     let focused = false
     const focus = () => {
       if (focused || !container.current || Math.abs(api.getAppState().width - container.current.clientWidth) > 1) return
@@ -149,7 +169,7 @@ export function Board() {
     const unsubscribe = api.onChange(focus)
     api.refresh(); focus()
     return unsubscribe
-  }, [api, focusGenerator, details])
+  }, [api, focusGenerator, details, generationActive])
   useEffect(() => {
     localStorage.setItem('mura-grid-mode', gridMode)
     if (gridMode !== 'off') { lastGridMode.current = gridMode; localStorage.setItem('mura-last-grid-mode', gridMode) }
@@ -178,6 +198,39 @@ export function Board() {
     return api.onScrollChange(syncGrid)
   }, [api, gridMode, objectSnap])
   async function run(action: () => Promise<void>) { setError(''); try { await action() } catch (e) { setError(String(e)) } }
+  function openSettings() {
+    if (!toolSettings && toolWarning) retryToolRead(value => value + 1)
+    setSettingsOpen(true)
+  }
+  async function saveTools(value: ToolSettings) {
+    if (!toolSettings || writingTools.current) return false
+    const disabling = generationEnabled && !imageGenerationEnabled(value)
+    if (disabling && (openingComfy || comfyTab !== 'closed')) {
+      setError('Close the ComfyUI tab before turning off image generation. Closing the tab keeps the server running.')
+      return false
+    }
+    if (disabling && generation.jobs.some(job => job.status === 'running')) {
+      setError('Wait for the active generation to finish or cancel it before turning off image generation.')
+      return false
+    }
+    if (disabling && (importing.current || generation.pending || navigation.busy || unloadingModels)) {
+      setError('Wait for the current operation to finish before turning off image generation.')
+      return false
+    }
+    // A completed job can try to import while the preference is being written.
+    if (disabling) importing.current = true
+    writingTools.current = true; setToolChange(disabling ? 'disabling' : 'saving')
+    try {
+      const saved = await window.desktop.setToolSettings(value)
+      setToolSettings(saved); setToolWarning('')
+      if (!imageGenerationEnabled(saved)) { setFocusGenerator(null); setPromptFocus(null) }
+      return true
+    } catch (reason) { setError(String(reason)); return false }
+    finally {
+      if (disabling) importing.current = false
+      writingTools.current = false; setToolChange(null)
+    }
+  }
   function focusBoard() { container.current?.querySelector<HTMLElement>('.excalidraw')?.focus({ preventScroll: true }) }
   function fitBoard() {
     if (!api) return
@@ -251,10 +304,10 @@ export function Board() {
   }
   return <div className={'workspace' + (comfyActive ? ' comfy-active' : '')} data-engine="excalidraw">
     <header className="app-header" ref={header}>
-      <StudioTitleBar workspace={workspace} ready={!!api} settings={() => setSettingsOpen(true)}>
+      <StudioTitleBar workspace={workspace} ready={!!api} generationEnabled={generationEnabled} settings={openSettings}>
         <BoardTabs key={workspace.project?.root ?? 'draft'} document={workspace.project} ids={workspace.openBoards} activeId={activeBoard?.id ?? null} draft={!workspace.project && !!initial}
           busy={commandBusy} error={error} open={workspace.switchBoard} close={workspace.closeBoards} edit={workspace.editProject}
-          comfy={comfyTab === 'closed' ? null : { active: comfyActive, leave: leaveComfy, select: () => setComfyTab('active'), close: () => void run(async () => {
+          comfy={!generationEnabled || comfyTab === 'closed' ? null : { active: comfyActive, leave: leaveComfy, select: () => setComfyTab('active'), close: () => void run(async () => {
             await window.desktop.closeComfyEditor(); setComfyTab('closed')
           }) }} />
       </StudioTitleBar>
@@ -272,18 +325,19 @@ export function Board() {
           makeImageStack(api!, [])
           focusBoard()
         })}><Icon name="layers" size={16} />New stack</button>
-        <button disabled={!initial || !api || boardBusy} onClick={() => void run(async () => {
+        {generationEnabled && <button disabled={!initial || !api || boardBusy || !generationActive} onClick={() => void run(async () => {
           setFocusGenerator(addGenerator(api!)); toggleDetails(true); focusBoard()
-        })}><Icon name="sparkle" size={16} />Image generation</button>
+        })}><Icon name="sparkle" size={16} />Image generation</button>}
         {initial && layers.penAssigned && <button className="drawing-destination" title="Show drawing destination" onClick={() => toggleDetails(true, 'Layers')}><Icon name="edit" size={15} /><span>Ink: {layers.active?.name ?? 'Choose layer'}</span></button>}
-        <button className="open-comfy" title="Open the local workflow editor in a Mura tab" disabled={openingComfy} onClick={() => void run(async () => {
+        {generationEnabled && <button className="open-comfy" title="Open the local workflow editor in a Mura tab" disabled={openingComfy || !generationActive} onClick={() => void run(async () => {
           setOpeningComfy(true)
           try { await window.desktop.openComfyUI() } finally { setOpeningComfy(false) }
-        })}>{openingComfy ? 'Opening ComfyUI...' : 'Open ComfyUI'}<Icon name="board" size={14} /></button>
+        })}>{openingComfy ? 'Opening ComfyUI...' : 'Open ComfyUI'}<Icon name="board" size={14} /></button>}
         <button className="icon-button fit-board" aria-label="Fit board" title="Fit board" disabled={!initial || !api || workspace.busy} onClick={fitBoard}><Icon name="fit" size={16} /></button>
       </div>}
     </header>
-    {settingsOpen && <CacheSettingsDialog settings={workspace.cacheSettings} warning={workspace.cacheWarning} error={error} close={() => setSettingsOpen(false)} submit={workspace.saveCacheSettings} />}
+    {settingsOpen && <WorkbenchSettingsDialog settings={workspace.cacheSettings} warning={workspace.cacheWarning} error={error} close={() => setSettingsOpen(false)} submit={workspace.saveCacheSettings}
+      toolSettings={toolSettings} toolWarning={toolWarning} saveTools={saveTools} />}
     <div className="workbench-body" inert={comfyActive}>
     <ProjectSidebar document={workspace.project} busy={commandBusy} open={workspace.switchBoard} edit={workspace.editProject} saveAs={workspace.saveAs} error={workspace.error} activeId={activeBoard?.id ?? null} />
     <section className="board-workspace" aria-label="Board workspace">
@@ -380,7 +434,8 @@ export function Board() {
           if (key !== selectionKey.current) { selectionKey.current = key; setSelected(chosen) }
           workspace.changed(applied.current.revision, elements, state, files)
         }} validateEmbeddable={() => false} />}
-      {initial && api && <GenerationOverlay key={`generation-${workspace.revision}`} api={api} jobs={boardJobs} busy={boardBusy} commandBusy={commandBusy} run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} details={() => toggleDetails(true)} error={setError} visitGenerator={navigation.visitGenerator} />}
+      {initial && api && (generationEnabled ? <GenerationOverlay key={`generation-${workspace.revision}`} api={api} jobs={boardJobs} busy={boardBusy} commandBusy={commandBusy || !generationActive} run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} details={() => toggleDetails(true)} error={setError} visitGenerator={navigation.visitGenerator} />
+        : <InactiveGenerationNodes key={`inactive-${workspace.revision}`} api={api} />)}
       {initial && api && container.current && <ImageStacks key={`stacks-${workspace.revision}`} api={api} host={container.current} selected={selected} busy={boardBusy || layers.penAssigned} error={setError} reveal={revealStack} revealed={() => setRevealStack(null)} />}
       {editing.menu}
       {initial && api && container.current && !comfyActive && <MeshBoard key={`meshes-${workspace.revision}`} ref={meshes} api={api} host={container.current} selected={selected} token={workspace.project?.token} details={meshDetails}
@@ -391,18 +446,20 @@ export function Board() {
       </div>}
       {initial && api && container.current && (layers.penAssigned || workspace.annotations) && <AnnotationCanvas key={`annotations-${workspace.revision}`} api={api} host={container.current} model={layers} busy={boardBusy} drawing={drawing} />}
     </main>
-    {details && <ItemDetails key={workspace.revision} elements={selected} files={api?.getFiles() || {}} close={() => toggleDetails(false)} copy={() => void run(copyOriginal)} rename={renameImage} busy={boardBusy} editImage={editImage} visitGenerator={navigation.visitGenerator}
+    {details && <ItemDetails key={workspace.revision} elements={selected} files={api?.getFiles() || {}} close={() => toggleDetails(false)} copy={() => void run(copyOriginal)} rename={renameImage} busy={boardBusy}
+      editImage={generationActive ? editImage : undefined} visitGenerator={generationActive ? navigation.visitGenerator : undefined}
+      enableGeneration={!generationEnabled && toolSettings && !toolChange ? () => void saveTools({ ...toolSettings, imageGeneration: true }) : undefined}
       tabs={<div role="tablist" aria-label="Inspector" className="inspector-tabs">{(['Details', 'Layers'] as const).map(tab => <button key={tab} role="tab" aria-selected={tab === panel} onClick={() => toggleDetails(true, tab)}>{tab}</button>)}</div>}
       layerPanel={panel === 'Layers' && (initial ? <LayersPanel model={layers} busy={boardBusy || !api} /> : <p className="details-body">Open a board to see its layers.</p>)}
       renameTarget={nameFocus} renameOpened={() => setNameFocus(null)}
-      content={selected.length === 1 && meshCard(selected[0]) ? <div ref={setMeshDetails}/> : api && selected.length === 1 && isGenerator(selected[0]) ? <GenerationPanel key={selected[0].id} api={api} item={selected[0]} job={boardJobs.find(job => job.generatorId === selected[0].id)} busy={boardBusy} commandBusy={commandBusy}
+      content={selected.length === 1 && meshCard(selected[0]) ? <div ref={setMeshDetails}/> : generationEnabled && api && selected.length === 1 && isGenerator(selected[0]) ? <GenerationPanel key={selected[0].id} api={api} item={selected[0]} job={boardJobs.find(job => job.generatorId === selected[0].id)} busy={boardBusy} commandBusy={commandBusy || !generationActive}
         focusPrompt={promptFocus === selected[0].id} promptFocused={() => setPromptFocus(null)}
         run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} importResult={job => void generation.importResult(job)} /> : undefined} />}
     </div>
     <footer className="bottom-bar"><div className="save-status"><span className={`status-dot ${error ? 'failed' : ''}`} /><span role="status">{message}</span></div>
-      <Notifications error={error} errorVersion={workspace.errorVersion} warning={workspace.cacheWarning} />
-      <GenerationActivity job={navigation.job} outputCount={navigation.outputCount} boardName={workspace.project?.project.boards.find(board => board.id === navigation.job?.boardId)?.name} busy={commandBusy} canReturn={navigation.canReturn} visit={navigation.visit} back={navigation.back} />
-      <button className="unload-models" disabled={unloadingModels || commandBusy || generation.jobs.some(job => job.status === 'running')}
+      <Notifications error={error} errorVersion={workspace.errorVersion} warning={[workspace.cacheWarning, toolWarning].filter(Boolean).join('\n')} />
+      {generationEnabled && <><GenerationActivity job={navigation.job} outputCount={navigation.outputCount} boardName={workspace.project?.project.boards.find(board => board.id === navigation.job?.boardId)?.name} busy={commandBusy || !generationActive} canReturn={navigation.canReturn} visit={navigation.visit} back={navigation.back} />
+      <button className="unload-models" disabled={unloadingModels || !generationActive || commandBusy || generation.jobs.some(job => job.status === 'running')}
         title="Release cached ComfyUI models from GPU memory. The next generation reloads them."
         onClick={() => { setUnloadingModels(true); void run(async () => {
           try {
@@ -414,7 +471,7 @@ export function Board() {
       {waiting && <button className="generation-pending" disabled={commandBusy} onClick={() => {
         if (waiting.boardId !== workspace.project?.boardId || workspace.closed) void workspace.switchBoard(waiting.boardId)
         else void generation.importResult(waiting)
-      }}>{waiting.boardId === workspace.project?.boardId ? 'Add waiting results' : 'Results on another board'}</button>}
+      }}>{waiting.boardId === workspace.project?.boardId ? 'Add waiting results' : 'Results on another board'}</button>}</>}
       <span className="item-count">{count} items</span><div className="view-controls">
         <button className="snap-toggle" aria-label="Grid snap" aria-pressed={gridMode !== 'off'} title="Toggle dotted grid and grid snapping (Ctrl+'). Restores your last fixed/adaptive mode." onClick={() => setGridMode(gridMode === 'off' ? lastGridMode.current : 'off')}>Grid snap <span>{gridMode !== 'off' ? 'On' : 'Off'}</span></button>
         <label><select aria-label="Grid mode" value={gridMode} onChange={event => setGridMode(event.target.value)}><option value="off">Off</option><option value="fixed">Fixed dots</option><option value="adaptive">Adaptive dots</option></select></label>

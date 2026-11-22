@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { CaptureUpdateAction, exportToClipboard, restoreElements, viewportCoordsToSceneCoords } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
@@ -8,14 +8,15 @@ import { boardShortcutBlocked } from './boardShortcuts'
 import { makeImageStack, stackVersions, unstackImages } from './imageStackActions'
 import { hasImageStack, withoutImageStack } from '../shared/imageStack'
 
-export function useGenerationEditing(api: ExcalidrawImperativeAPI | null, container: RefObject<HTMLElement | null>, busy: boolean, editImage: (id: string) => void, visit: (result: { generatorId: string; runId: string }) => void, error: (message: string) => void, copyImages: () => void, revealStack: (id: string) => void) {
+export function useGenerationEditing(api: ExcalidrawImperativeAPI | null, container: RefObject<HTMLElement | null>, busy: boolean, editImage: (id: string) => void, visit: (result: { generatorId: string; runId: string }) => void, error: (message: string) => void, copyImages: () => void, revealStack: (id: string) => void, generationEnabled: boolean) {
   const [context, setContext] = useState<{ x: number; y: number; item?: ExcalidrawElement; target: HTMLElement } | null>(null)
   const nativeMenu = useRef(false)
+  useLayoutEffect(() => { setContext(null) }, [generationEnabled])
   const selection = () => api ? selectedSetup(api.getSceneElements(), api.getAppState().selectedElementIds) : []
   const copy = async () => {
     if (!api) return
     try { await exportToClipboard({ type: 'json', elements: selection().map(withoutImageStack), files: api.getFiles() }) }
-    catch (reason) { error(`Could not copy this setup: ${String(reason)}`) }
+    catch (reason) { error(`Could not copy this selection: ${String(reason)}`) }
   }
   function insert(elements: readonly ExcalidrawElement[], offset: { x: number; y: number }) {
     if (!api || busy) return
@@ -32,8 +33,8 @@ export function useGenerationEditing(api: ExcalidrawImperativeAPI | null, contai
     const hit = itemAtPoint(api.getSceneElements(), point)
     if (hit?.customData?.muraMesh) return
     const item = hit && !hit.locked && (hit.type === 'image' || hasImageStack(hit)) ? hit : undefined
-    const keepStackActions = selection().some(hasImageStack)
-    if (!item && !keepStackActions && (!hasGeneration(selection()) || hit && !api.getAppState().selectedElementIds[hit.id])) return
+    const chosen = selection()
+    if (!item && !chosen.some(hasImageStack) && (!generationEnabled || !hasGeneration(chosen) || hit && !api.getAppState().selectedElementIds[hit.id])) return
     event.preventDefault(); event.stopImmediatePropagation()
     if (item && !api.getAppState().selectedElementIds[item.id]) api.updateScene({ appState: { selectedElementIds: { [item.id]: true }, selectedGroupIds: {} }, captureUpdate: CaptureUpdateAction.NEVER })
     setContext({ x: event.clientX, y: event.clientY, item, target: event.target })
@@ -48,16 +49,18 @@ export function useGenerationEditing(api: ExcalidrawImperativeAPI | null, contai
   const result = image?.customData?.muraGenerationResult
   const chosen = context ? selection() : []
   const imagesOnly = chosen.length > 0 && chosen.every(e => e.type === 'image')
+  const containsStack = chosen.some(hasImageStack)
   const stackAction = (action: () => void) => { if (!busy && api) try { action() } catch (reason) { error(String(reason)) } }
-  return { menu: context && container.current && <TreeMenu x={context.x} y={context.y} label={image ? 'Image actions' : hit ? 'Stack actions' : 'Connected setup'} anchor={container.current.querySelector<HTMLElement>('.excalidraw') || container.current} close={() => setContext(null)} actions={[
+  return { menu: context && container.current && <TreeMenu x={context.x} y={context.y} label={image ? 'Image actions' : hit || !generationEnabled ? 'Stack actions' : 'Connected setup'} anchor={container.current.querySelector<HTMLElement>('.excalidraw') || container.current} close={() => setContext(null)} actions={[
     ...(imagesOnly ? [{ label: chosen.length === 1 ? 'Copy image' : 'Copy images as files', run: copyImages }] : []),
     ...(image && imagesOnly && chosen.every(e => !e.locked && !hasImageStack(e))
       ? [{ label: chosen.length === 1 ? 'Make stack' : 'Make stack with this cover', run: () => stackAction(() => makeImageStack(api!, [image.id, ...chosen.filter(e => e.id !== image.id).map(e => e.id)])) }] : []),
     ...(hit && stackVersions(hit).length ? [{ label: 'Show stack versions', run: () => revealStack(hit.id) }] : []),
     ...(hit && hasImageStack(hit) ? [{ label: hit.type === 'rectangle' ? 'Remove empty stack' : 'Unstack images', run: () => stackAction(() => unstackImages(api!, hit.id)) }] : []),
-    ...(image ? [{ label: 'Edit with AI', run: () => editImage(image.id) }] : []),
-    ...(result ? [{ label: 'Go to producing generator', run: () => visit(result) }] : []),
-    { label: 'Copy connected setup', run: () => void copy() }, { label: 'Duplicate connected setup', run: duplicate },
-    ...(!chosen.some(hasImageStack) ? [{ label: 'Drawing actions...', run: () => { nativeMenu.current = true; context.target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: context.x, clientY: context.y, button: 2 })) } }] : []),
+    ...(generationEnabled && image ? [{ label: 'Edit with AI', run: () => editImage(image.id) }] : []),
+    ...(generationEnabled && result ? [{ label: 'Go to producing generator', run: () => visit(result) }] : []),
+    ...(generationEnabled || containsStack && !imagesOnly ? [{ label: generationEnabled ? 'Copy connected setup' : 'Copy selection', run: () => void copy() }] : []),
+    ...(generationEnabled || containsStack ? [{ label: generationEnabled ? 'Duplicate connected setup' : 'Duplicate selection', run: duplicate }] : []),
+    ...(!containsStack ? [{ label: 'Drawing actions...', run: () => { nativeMenu.current = true; context.target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: context.x, clientY: context.y, button: 2 })) } }] : []),
   ]} /> }
 }

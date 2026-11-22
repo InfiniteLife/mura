@@ -14,3 +14,4 @@ export interface ProviderResult {
   revisedPrompt?: string
 }
 export type GenerationProviderRun = (input: ProviderInput) => Promise<ProviderResult>
+export type RegisterGenerationHandler = (name: string, action: (...args: any[]) => unknown) => void

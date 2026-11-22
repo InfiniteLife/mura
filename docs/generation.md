@@ -4,6 +4,24 @@ Mura can generate or edit images using a separate signed-in Codex session or a
 local ComfyUI workflow. These are explicit actions, not automatic graph execution.
 The board stays usable while a provider works.
 
+## Turn The Tool On Or Off
+
+Open **Settings > Tools** and turn on **Image generation** once for this
+computer. Its board actions, image context menu, and **AI connections** become
+available immediately, using your existing provider settings. **Show all Mura
+tools** includes image generation and future built-in tools. Turning that
+switch off restores your individual choices. These switches do not install
+models, sign in, start a server, or submit a job.
+
+New profiles start with generation off; existing Mura profiles retain it on
+upgrade. When off, Mura does not check ComfyUI or use its startup preference.
+Generated images are still ordinary board images. Nodes and their saved
+connections stay in the project without running: select an inactive generator
+and choose **Enable image generation** in Details to use it. Saving or sharing
+a board does not change anyone's tool preferences. Close an open ComfyUI tab
+and finish or cancel active generation or installation before turning the tool
+off. No server is stopped and no provider settings or pending outputs are erased.
+
 ## Use A Node
 
 1. Save the board to a project folder first.
@@ -314,6 +332,10 @@ multi-step execution, remote ComfyUI, dependency tabs, and general MCP setup rem
 future work.
 
 ## Verification
+
+`npm run check:tools` exercises local tool preferences, a disabled native
+request, and sharing a generated board between two hidden Electron profiles.
+It uses a local HTTP fixture and a synthetic image, not a live model.
 
 `npm run check:generation` uses hidden windows, isolated Electron profiles and a local HTTP
 fixture. It exercises real pointer connections, settings, workflow values,

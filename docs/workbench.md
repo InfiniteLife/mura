@@ -116,7 +116,7 @@ missing or damaged originals fail normally. Exact known image versions are omitt
 from the IPC response and supplied from the renderer cache. There are no hidden
 editors, disk-format changes, background file watchers, or deferred pending saves.
 
-These numbers are defaults, configurable through **Settings** in the header. The
+These numbers are defaults, configurable through **Settings > Cache** in the header. The
 dialog exposes all four limits, validates whole numbers, and offers Apply, Cancel,
 and Restore defaults. Preferences live in the app profile's `cache-settings.json`,
 not in projects or Git. Applying limits leaves the active scene and undo history

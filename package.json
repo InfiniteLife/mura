@@ -16,6 +16,7 @@
     "check:stacks": "node scripts/verify-image-stacks.cjs",
     "check:mesh": "node scripts/verify-mesh-viewer.cjs",
     "check:settings": "node scripts/verify-settings.cjs",
+    "check:tools": "node scripts/verify-tools.cjs",
     "check:generation": "node scripts/verify-generation.cjs",
     "setup:electron": "install-electron",
     "setup:excalidraw": "node scripts/excalidraw.mjs prepare",

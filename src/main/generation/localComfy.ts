@@ -50,6 +50,7 @@ export class ComfyService {
   private checkRevision = 0
   constructor(private readonly userData: string, private readonly installation: (id: string) => Promise<NativeComfyInstallation>, private readonly changed: () => void) {}
   get status() { return { ...this.value } }
+  get starting() { return !!this.pending }
   private set(state: ComfyStatus['state'], message: string, url: string) {
     this.value = { state, message, url }; this.changed(); return this.status
   }

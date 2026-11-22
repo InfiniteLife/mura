@@ -1,5 +1,8 @@
-.generation-overlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
-.generation-scene { position: absolute; inset: 0; transform-origin: 0 0; }
+.generation-overlay, .inactive-generation-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+.generation-scene, .inactive-generation-scene { position: absolute; inset: 0; transform-origin: 0 0; }
+.inactive-generator { position: absolute; display: flex; align-items: center; justify-content: space-between; gap: 8px; overflow: hidden; padding: 0 18px; border: 1px dashed #74736e; border-radius: 999px; background: #25272b; color: #b9b8b3; }
+.inactive-generator span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inactive-generator small { font-size: 11px; }
 .generation-node { position: absolute; display: flex; align-items: center; gap: 10px; padding: 0 18px; border: 1px solid #a58d68; border-radius: 999px; background: #25272b; color: #e2ddd3; }
 .generation-title { min-width: 0; flex: 1; display: flex; align-items: center; gap: 10px; padding: 5px 0; color: #e5e1d9; text-align: left; pointer-events: auto; }
 .generation-title svg { width: 20px; height: 20px; flex-shrink: 0; fill: none; stroke: #d4b586; stroke-width: 1.2; }

@@ -15,16 +15,17 @@ const suffix = (mime: string) => ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'im
 
 export class GenerationJobs {
   private records = new Map<string, StoredJob>()
-  private ready: Promise<void>
+  private restored?: Promise<void>
   private running?: { id: string; controller: AbortController; done: Promise<void> }
   private closed = false
   private directory: string
   constructor(root: string, private providers: Record<'codex' | 'comfyui', GenerationProviderRun>, private changed = () => {}) {
     this.directory = join(root, 'generation-jobs')
-    this.ready = this.restore()
-    // Startup failures remain observable through every public operation.
-    void this.ready.catch(error => console.error('Generation history could not be restored:', error))
   }
+  // Reading history may repair an interrupted job. Do not touch it until an
+  // enabled action requests it; that action also observes restoration failures.
+  private get ready() { return this.restored ??= this.restore() }
+  get isRunning() { return !!this.running }
   private async restore() {
     await mkdir(this.directory, { recursive: true })
     for (const entry of await readdir(this.directory, { withFileTypes: true })) {

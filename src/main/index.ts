@@ -73,7 +73,7 @@ if (!app.requestSingleInstanceLock()) {
     }
     ipcMain.handle('mura:get-version', event => { assertTrusted(event); return app.getVersion() })
     if (!legacy) {
-      registerProjectIpc(window, app.getPath('userData'), assertTrusted)
+      await registerProjectIpc(window, app.getPath('userData'), assertTrusted)
       registerImageClipboardIpc(join(app.getPath('temp'), 'mura-clipboard'), assertTrusted)
     }
     await window.loadURL(appUrl)

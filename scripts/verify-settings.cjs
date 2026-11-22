@@ -12,8 +12,8 @@ async function launch(profile) {
   await page.waitForFunction(() => window.trial)
 }
 const field = name => page.getByRole('spinbutton', { name, exact: true })
-const dialog = () => page.getByRole('dialog', { name: 'Cache settings' })
-async function settings() { await page.getByRole('button', { name: 'Settings', exact: true }).click(); await dialog().waitFor() }
+const dialog = () => page.getByRole('dialog', { name: 'Settings', exact: true })
+async function settings() { await page.getByRole('button', { name: 'Settings', exact: true }).click(); await dialog().getByRole('tab', { name: 'Cache' }).click() }
 async function apply() { await dialog().getByRole('button', { name: 'Apply', exact: true }).click(); await dialog().waitFor({ state: 'hidden' }) }
 async function close() { const closed = app.waitForEvent('close'); await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close()); await closed; app = null }
 async function run() {
@@ -78,6 +78,27 @@ async function run() {
   await dialog().getByRole('button', { name: 'Restore defaults' }).click(); await apply()
   assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), { boardCount: 3, imageMemoryMiB: 256, fileMemoryMiB: 192, fileCount: 512 })
   console.log('PASS All settings survive restart, fit a compact window, and restore defaults on Apply')
+
+  // Hold the native write at the IPC boundary, then use the real window-close handshake.
+  await app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('mura:set-tool-settings')
+    ipcMain.handle('mura:set-tool-settings', () => new Promise((_resolve, reject) => {
+      globalThis.finishToolWrite = () => reject(new Error('Fixture could not write tool settings'))
+    }))
+  })
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  const tool = dialog().getByRole('checkbox', { name: 'Show all Mura tools' })
+  await tool.click()
+  await app.evaluate(({ BrowserWindow }) => {
+    if (!globalThis.finishToolWrite) throw new Error('Tool write was not submitted')
+    BrowserWindow.getAllWindows()[0].close()
+  })
+  await page.waitForFunction(() => document.querySelector('.notification-toast')?.textContent.includes('before closing'))
+  await app.evaluate(() => globalThis.finishToolWrite())
+  await dialog().getByRole('alert').filter({ hasText: 'Fixture could not write tool settings' }).waitFor()
+  assert.equal(await tool.isChecked(), false)
+  await dialog().getByRole('button', { name: 'Done' }).click()
+  console.log('PASS Closing waits for an in-flight tool choice and a failed save retains the previous selection')
   await close()
 }
 run().catch(error => { console.error(error); process.exitCode = 1 }).finally(async () => { if (app) await app.evaluate(({ app }) => app.exit()).catch(() => {}) })

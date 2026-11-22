@@ -8,6 +8,7 @@ let app, page
 async function run() {
   await mkdir(output, { recursive: true })
   const profile = await mkdtemp(join(tmpdir(), 'mura-setup-ui-'))
+  await require('./fixtures/generation-profile.cjs')(profile)
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
   app = await _electron.launch({ executablePath: require('electron'), args: [process.env.MURA_CHECK_APP_ROOT || repo, `--user-data-dir=${profile}`, '--verify-board'], env })
   page = await app.firstWindow(); page.setDefaultTimeout(5000)
