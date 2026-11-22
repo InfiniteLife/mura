@@ -149,16 +149,17 @@ design requirements. The initial implementation is documented in [workbench](wor
   user-configurable general MCP connectors remain deferred; MCP is lower priority.
 - See [generation](generation.md) for setup, local models, limits, and recovery.
 
-## Tripo: Under Discussion
+## Tripo: Board Steps
 
-- Expose each step independently, from images and named turnaround views through
-  mesh generation and post-processing. Inventory the inputs, controls, outputs
-  and retry rules per model; the visual concepts show examples, not every setting.
-- In image generation Details, let the artist choose **1, 2, 3 or 4 output
+- Settings > Tools > Tripo enables independent image, turnaround, mesh,
+  processing, animation and export steps. Each step has named board inputs,
+  model-specific settings and an explicit submit action. See the
+  [controls by operation](tripo-controls.md) and [board workflow](tripo.md).
+- In image generation Details, the artist chooses **1, 2, 3 or 4 output
   images** before running, independently of reference-image count. Name the
   quantity on the Generate button. Where one output requires one API request,
-  make the number of billable requests clear before submitting and keep any
-  successful outputs if another fails. [Studio image controls](https://www.tripo3d.ai/product-doc/model-generation/image-preparation)
+  Mura shows the number of API tasks before submitting and keeps successful
+  outputs if another fails. [Studio image controls](https://www.tripo3d.ai/product-doc/model-generation/image-preparation)
   and [API image request](https://developers.tripo3d.ai/en/docs/generation-text-to-image).
 - Preserve the original mesh and each chosen retry as separate versions. The
   requested Studio workflow is **the original plus three creative retries**;
@@ -167,16 +168,16 @@ design requirements. The initial implementation is documented in [workbench](wor
   allowance and the action; otherwise let the artist use their retries in Studio.
   Do not spend a retry automatically or label a new paid API generation or a
   resumed download as an included Studio retry.
-- Proposed on a generated mesh's **Item details**: **Open in Tripo Studio**
-  opens that exact editable asset in the default browser for operations such as
+- On a generated mesh's **Item details**, **Open in Tripo Studio** opens the
+  model-specific editor link attached by the artist in the default browser for operations such as
   [regenerating a selected region](https://www.tripo3d.ai/tutorials/mesh-game-character-p-2)
   or Smart Segmentation. It is distinct from local **Inspect 3D**. The documented
   [API task result](https://developers.tripo3d.ai/en/docs/task-query) does not
   establish an editor link or retry balance. Verify a supported link first;
   otherwise offer to attach the artist's Studio editor link. Never open a
   guessed URL, substitute the temporary GLB download, or make the asset public.
-  A mesh exported after Studio editing could be imported as a new version;
-  automatic sync is not assumed. [Smart Segmentation also has a public API](https://developers.tripo3d.ai/en/docs/mesh-smartsegment).
+  A GLB exported after Studio editing can be imported as a separate version;
+  there is no automatic sync. [Smart Segmentation also has a public API](https://developers.tripo3d.ai/en/docs/mesh-smartsegment).
 
 ## Dependencies: Future Capability
 

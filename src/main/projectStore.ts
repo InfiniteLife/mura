@@ -84,6 +84,7 @@ export class ProjectSession {
   }
   get boardId() { return this.board.id }
   get savedElements() { return this.board.elements }
+  savedImage(id:string) { return Object.hasOwn(this.snapshot.files,id) ? this.snapshot.files[id] : undefined }
   save(snapshot: BoardSnapshot): Promise<void> {
     const owned = structuredClone(snapshot)
     const task = this.queue.then(() => this.write(owned))

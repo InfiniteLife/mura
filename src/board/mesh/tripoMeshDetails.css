@@ -1,0 +1,18 @@
+.tripo-result-details > h2 { margin: 0; }
+.tripo-mesh-handoff { display: grid; gap: 16px; }
+.tripo-mesh-handoff section { display: grid; gap: 8px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.tripo-mesh-handoff p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.tripo-mesh-handoff h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.tripo-mesh-handoff strong { font-size: 16px; }
+.tripo-section-heading, .tripo-version-list li, .tripo-link-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.tripo-mesh-badge, .tripo-version-list small { flex: none; font-size: 10px; background: #35363a; color: #cacbd0; padding: 2px 6px; border-radius: 4px; }
+.tripo-version-list { display: grid; gap: 4px; margin: 3px 0; padding: 0; list-style: none; }
+.tripo-version-list li { background: #2a2d30; border-radius: 5px; padding: 7px 8px; font-size: 12px; }
+.tripo-version-list li span { overflow-wrap: anywhere; min-width: 0; }
+.tripo-version-list small { color: #b8c8aa; }
+.tripo-mesh-handoff .tripo-text-button { justify-self: start; text-align: left; border: 0; padding: 2px 0; background: none; color: var(--accent); text-decoration: underline; font-size: 12px; }
+.tripo-link-form, .mesh-details .tripo-link-form label { display: grid; gap: 6px; }
+.mesh-details .tripo-link-form label { justify-content: stretch; }
+.tripo-link-form input { min-width: 0; border: 1px solid #56595d; border-radius: 4px; background: #18191b; color: inherit; padding: 6px; }
+.tripo-link-form [role=alert] { color: #f1b4a5; }
+.tripo-link-actions { justify-content: flex-end; }

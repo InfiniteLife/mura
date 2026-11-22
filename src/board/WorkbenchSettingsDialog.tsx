@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { cacheSettingRanges, defaultCacheSettings, type CacheSettings } from '../shared/cacheSettings'
-import { imageGenerationEnabled, type ToolSettings } from '../shared/toolSettings'
+import { imageGenerationEnabled, tripoEnabled, type ToolSettings } from '../shared/toolSettings'
+import { TripoConnection } from './tripo/TripoConnection'
 
 const fields: { key: keyof CacheSettings; label: string; help: string }[] = [
   { key: 'boardCount', label: 'Cached boards', help: 'Includes the active board. Set to 1 to reload when switching boards.' },
@@ -49,6 +50,10 @@ export function WorkbenchSettingsDialog({ settings, warning, error, close, submi
           onChange={e => toolSettings && void changeTools({ ...toolSettings, showAll: e.target.checked })} />
         <span><strong>Show all Mura tools</strong><small id="all-tools-help">Show every built-in tool, including future additions. Nothing is installed or run by this switch. Turn it off to return to your individual choices.</small></span>
       </label>
+      <label className="tool-choice"><input type="checkbox" aria-label="Tripo" checked={!!toolSettings && tripoEnabled(toolSettings)}
+        disabled={pending || !toolSettings || toolSettings.showAll} onChange={e=>toolSettings && void changeTools({...toolSettings,tripo:e.target.checked})}/>
+        <span><strong>Tripo</strong><small>Run selected image and 3D steps with your Tripo API account. Board items remain when the tool is off.</small></span></label>
+      {toolSettings && tripoEnabled(toolSettings) && <TripoConnection/>}
       <div className="dialog-actions">
         {toolWarning && toolSettings && <button className="restore-defaults" disabled={pending} onClick={() => void changeTools({ showAll: false, imageGeneration: false })}>Keep tools off</button>}
         <button type="button" className="primary" disabled={pending} onClick={close}>Done</button>

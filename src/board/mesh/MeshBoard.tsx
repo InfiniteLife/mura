@@ -4,23 +4,19 @@ import { viewportCoordsToSceneCoords } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI as API } from '@excalidraw/excalidraw/types'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import { meshCard, type MeshCandidate, type MeshCard, type MeshIndex, type MeshPolicy, type MeshStatus } from '../../shared/mesh'
+import { tripoMeshResult } from '../../shared/tripoStudio'
 import { itemAtPoint } from '../generationEditing'
+import { placeGenerationOutput } from '../generationLayout'
 import { insertCard, replacePoster } from './meshElements'
+import { makeMeshPoster } from './poster'
 import { MeshInspector } from './MeshInspector'
+import { TripoMeshDetails } from './TripoMeshDetails'
 import './mesh.css'
 
 type Point={clientX:number;clientY:number}
 export interface MeshBoardHandle { open():void; drop(at:Point):void }
 type Props={ref:Ref<MeshBoardHandle>;api:API;host:HTMLElement;token?:string;selected:readonly ExcalidrawElement[];details:HTMLElement|null;
   importing:RefObject<boolean>;busy:boolean;error:(s:string)=>void;message:(s:string)=>void}
-async function makePoster(bytes:Uint8Array, marker:Pick<MeshCard,'camera'|'shading'>,signal:AbortSignal) {
-  const {openMeshViewer}=await import('./viewer');signal.throwIfAborted()
-  const host=document.createElement('div');host.className='mesh-poster-stage';document.body.append(host)
-  try {
-    const viewer=await openMeshViewer(host,bytes,marker,signal)
-    try {return viewer.capturePoster()} finally {viewer.dispose()}
-  } finally {host.remove()}
-}
 export function MeshBoard({ref,api,host,token,selected,details,importing,busy,error,message}:Props) {
   const [active,setActive]=useState<string|null>(null), [open,setOpen]=useState(false), [candidate,setCandidate]=useState<MeshCandidate|null>(null)
   const [policy,setPolicy]=useState<MeshPolicy>('follow'), [index,setIndex]=useState<MeshIndex|null>(null)
@@ -29,6 +25,7 @@ export function MeshBoard({ref,api,host,token,selected,details,importing,busy,er
   const lifecycle=useRef(new AbortController()), inspecting=useRef<string|null>(null)
   const scanning=useRef<AbortController|null>(null), rescan=useRef<string|true|null>(null)
   const card=selected.length===1 ? meshCard(selected[0]) : undefined, source=card && index?.sources[card.sourceId]
+  const tripo=card && tripoMeshResult(selected[0])
   const reload=async()=>{if(token){const next=await window.desktop.mesh.index(token);if(!lifecycle.current.signal.aborted)setIndex(next)}}
   function fail(e:unknown){const msg=String(e);setProblem(msg);error(msg)}
   function closeInspect(){inspecting.current=null;setActive(null);host.querySelector<HTMLElement>('.excalidraw')?.focus({preventScroll:true})}
@@ -58,14 +55,38 @@ export function MeshBoard({ref,api,host,token,selected,details,importing,busy,er
   useImperativeHandle(ref,()=>({ open(){point.current=undefined;menu()},drop(at){if(menu()){point.current=at;void run(()=>choose(true))}} }))
   useEffect(()=>{if(open)dialog.current?.showModal()},[open])
   useEffect(()=>{lifecycle.current=new AbortController();void reload().catch(fail);return ()=>lifecycle.current.abort()},[token])
+  useEffect(()=>{if(card && !index?.sources[card.sourceId]) void reload().catch(fail)},[card?.sourceId])
+  async function prepareFile(token:string, file:MeshCandidate, policy:MeshPolicy, sig:AbortSignal, beforeCommit?:()=>void) {
+    message('Preparing mesh preview...')
+    const result=await window.desktop.mesh.prepareImport(token,file.id);sig.throwIfAborted()
+    const poster=await makeMeshPoster(result.glb,{shading:'material'},sig);sig.throwIfAborted()
+    beforeCommit?.()
+    const source=await window.desktop.mesh.finishImport(token,file.id,policy,result.revision);sig.throwIfAborted()
+    const marker:MeshCard={sourceId:source.id,posterRevision:result.revision,shading:'material'}
+    return {source,marker,poster}
+  }
   async function add(){
     if(!token||!candidate)return
-    const sig=lifecycle.current.signal;message('Preparing mesh preview...')
-    const result=await window.desktop.mesh.prepareImport(token,candidate.id);sig.throwIfAborted()
-    const poster=await makePoster(result.glb,{shading:'material'},sig);sig.throwIfAborted()
-    const source=await window.desktop.mesh.finishImport(token,candidate.id,policy,result.revision);sig.throwIfAborted()
-    insertCard(api,source.name,{sourceId:source.id,posterRevision:result.revision,shading:'material'},poster,point.current)
+    const {source,marker,poster}=await prepareFile(token,candidate,policy,lifecycle.current.signal)
+    insertCard(api,source.name,marker,poster,point.current)
     await reload();setOpen(false);message('Mesh added')
+  }
+  async function importEdit(id:string) {
+    if(!token)return
+    const sig=lifecycle.current.signal, file=await window.desktop.mesh.pickEditedGlb(token)
+    sig.throwIfAborted()
+    if(!file)return
+    const target=()=>{
+      const item=api.getSceneElements().find(e=>e.id===id), result=item && tripoMeshResult(item)
+      if(!item || !result)throw new Error('The selected mesh result is no longer on this board.')
+      return {item,result}
+    }
+    const {source,marker,poster}=await prepareFile(token,file,'copy',sig,target), {item,result}=target()
+    const side=item.width, scene=placeGenerationOutput(api.getSceneElements().filter(e=>e.type!=='arrow'),{x:item.x+side+32,y:item.y,width:side,height:side})
+    const ids=api.getAppState().selectedElementIds
+    insertCard(api,source.name,marker,poster,undefined,{scene:{...scene,side},select:!!ids[id] && Object.keys(ids).length===1,
+      customData:{muraTripoMeshVersion:result.origin}})
+    await reload();message('Edited mesh added as a separate version')
   }
   const scan=useEffectEvent(async(force?:string)=>{
     if(!token || busy || inspecting.current || importing.current || open || lifecycle.current.signal.aborted)return
@@ -95,7 +116,7 @@ export function MeshBoard({ref,api,host,token,selected,details,importing,busy,er
           const staged:{id:string;marker:MeshCard;png:string}[]=[]
           for(const cardId of ids){
             const e=api.getSceneElements().find(e=>e.id===cardId), m=e&&meshCard(e)
-            if(m && m.sourceId===id && (force || m.posterRevision!==result.revision)){const marker={...m,posterRevision:result.revision};staged.push({id:cardId,marker,png:await makePoster(result.glb,marker,sig)})}
+            if(m && m.sourceId===id && (force || m.posterRevision!==result.revision)){const marker={...m,posterRevision:result.revision};staged.push({id:cardId,marker,png:await makeMeshPoster(result.glb,marker,sig)})}
           }
           sig.throwIfAborted()
           await window.desktop.mesh.acknowledge(token,id,result.revision);sig.throwIfAborted()
@@ -138,8 +159,11 @@ export function MeshBoard({ref,api,host,token,selected,details,importing,busy,er
         <button className="primary" disabled={!candidate||working} onClick={()=>void run(add)}>{working?'Working...':'Add to board'}</button></div>
     </dialog>}
     {active&&token&&<MeshInspector key={active} api={api} host={host} id={active} token={token} close={closeInspector} error={error} ready={()=>{void reload().catch(fail);message('Mesh preview saved')}}/>}
-    {details&&card&&createPortal(<div className="details-body mesh-details"><span className="eyebrow">3D MESH</span><h2>{selected[0]?.customData?.name}</h2>
-      <p>{status[card.sourceId] || (source?.location==='copy'?'Project copy':'External link')}</p>
+    {details&&card&&createPortal(<div className={'details-body mesh-details' + (tripo?' tripo-result-details':'')}><span className="eyebrow">{tripo ? (tripo.edited?'TRIPO / EDITED VERSION':'TRIPO / MESH RESULT') : '3D MESH'}</span><h2>{selected[0]?.customData?.name}</h2>
+      {tripo&&<TripoMeshDetails key={selected[0].id} api={api} item={selected[0]} result={tripo} busy={busy||working||!token||!!active}
+        open={url=>void run(()=>window.desktop.mesh.openTripoStudio(token!,card.sourceId,url))}
+        importEdit={()=>void run(()=>importEdit(selected[0].id))}/>}
+      <p>{status[card.sourceId] || (source ? source.location==='copy'?'Project copy':'External link' : 'Checking mesh storage...')}</p>
       <button disabled={working} onClick={()=>inspect(selected[0].id)}>Inspect 3D</button>
       <button disabled={working||!!active} onClick={()=>void scan(card.sourceId)}>Refresh now</button>
       {source&&<label>Asset storage <select aria-label="Asset storage" disabled={working} value={source.policy} onChange={e=>{const policy=e.target.value as MeshPolicy;void run(async()=>{await window.desktop.mesh.policy(token!,source.id,policy);await reload()})}}>{policies}</select></label>}

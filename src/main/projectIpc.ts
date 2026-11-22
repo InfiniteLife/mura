@@ -8,6 +8,7 @@ import { readCacheSettings, writeCacheSettings } from './cacheSettings'
 import { ToolPreferences } from './toolSettings'
 import { registerGenerationIpc } from './generation/ipc'
 import { registerMeshIpc } from './mesh/ipc'
+import { registerTripoIpc } from './tripo/ipc'
 import { meshCard, type MeshCard } from '../shared/mesh'
 import { allBoardImages } from '../shared/imageStack'
 import { MeshSources, regular } from './mesh/sources'
@@ -87,8 +88,9 @@ export async function registerProjectIpc(window: BrowserWindow, userData: string
   }
   const generation = registerGenerationIpc(window, userData, active, handle, tools)
   handle('get-tool-settings', () => tools.current)
-  handle('set-tool-settings', (value: unknown) => tools.save(value, generation.assertIdle))
   const meshes=registerMeshIpc(window, userData, active, handle)
+  const tripo=registerTripoIpc(window,userData,active,handle,tools,meshes.adoptGenerated)
+  handle('set-tool-settings', (value: unknown) => tools.save(value,generation.assertIdle,tripo.assertIdle))
   handle('switch-board', async (token: string, id: string, knownAssets: Record<string, string> = {}) => {
     const current = active(token); await current.settle()
     if (!record(knownAssets) || Object.values(knownAssets).some(value => typeof value !== 'string')) throw new Error('Invalid image cache identifiers')
@@ -119,7 +121,7 @@ export async function registerProjectIpc(window: BrowserWindow, userData: string
         buttons: ['Keep open', 'Close anyway'], defaultId: 0, cancelId: 0 })
       if (choice.response === 1) {
         await session?.settle()
-        await generation.shutdown()
+        await tripo.shutdown(); await generation.shutdown()
         mayClose = true; window.close()
       }
     } catch (error) { console.error('Could not confirm closing Mura; window kept open:', error) }
@@ -148,6 +150,6 @@ export async function registerProjectIpc(window: BrowserWindow, userData: string
     if (typeof close !== 'boolean') throw new Error('Invalid close response')
     if (!closing || nativeClosing) return
     closing = false
-    if (close) { await generation.shutdown(); mayClose = true; window.close() }
+    if (close) { await tripo.shutdown(); await generation.shutdown(); mayClose = true; window.close() }
   })
 }

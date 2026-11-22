@@ -6,6 +6,7 @@ import type { ComfySetupState } from './comfySetup'
 import type { ComfyInstallation, ComfyStatus, ComfyWorkflow, GenerationJob, GenerationRequest, GenerationSettings, SavedWorkflow, WorkflowImport, WorkflowSummary } from './generation'
 
 export interface DesktopApi {
+  tripo: import('./tripo').TripoApi
   mesh: import('./mesh').MeshApi
   getVersion(): Promise<string>
   copyImageFiles(selection: ImageSelection): Promise<void>

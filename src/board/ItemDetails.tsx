@@ -5,11 +5,12 @@ import { Icon } from './Icon'
 import { hasImageStack } from '../shared/imageStack'
 import { isGenerator } from './generationElements'
 
-export function ItemDetails({ elements, files, close, copy, rename, busy, content, enableGeneration, editImage, visitGenerator, renameTarget, renameOpened, tabs, layerPanel }: {
+export function ItemDetails({ elements, files, close, copy, rename, busy, content, extra, enableGeneration, editImage, visitGenerator, renameTarget, renameOpened, tabs, layerPanel }: {
   tabs?: ReactNode; layerPanel?: ReactNode
   elements: readonly ExcalidrawElement[]; files: BinaryFiles; close: () => void; copy: () => void
   rename: (id: string, name: string, restoreFocus?: boolean) => boolean; busy: boolean
   content?: ReactNode
+  extra?: ReactNode
   renameTarget?: string | null; renameOpened?: () => void
   enableGeneration?: () => void; editImage?: (id: string) => void; visitGenerator?: (result: { generatorId: string; runId: string }) => void
 }) {
@@ -38,6 +39,7 @@ export function ItemDetails({ elements, files, close, copy, rename, busy, conten
       {file && editImage && <button className="details-copy" disabled={busy} onClick={() => editImage(item.id)}>Edit with AI</button>}
       {visitGenerator && item.customData?.muraGenerationResult && <button className="details-copy" disabled={busy} title="Visit the generator. Alt+Left returns to this view." onClick={() => visitGenerator(item.customData!.muraGenerationResult)}>Go to producing generator</button>}
       <div className="details-tip">{emptyStack ? 'Drag a board image near this stack, then release it in the tray above the outline to set the cover.' : file ? 'Alt+click an image to pick its displayed size. Select other images and press Alt+R to fit them inside that size without stretching. Original resolution is unchanged.' : 'Double-click text to edit. Drag the item to arrange it on the board.'}</div>
+      {extra}
       <details className="technical-details"><summary>Item identity</summary><code>{item.id}</code></details>
     </div>)}
   </aside>

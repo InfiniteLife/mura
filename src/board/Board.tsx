@@ -10,7 +10,13 @@ import { ProjectSidebar } from './ProjectSidebar'
 import { ItemDetails } from './ItemDetails'
 import { BoardTabs } from './BoardTabs'
 import { WorkbenchSettingsDialog } from './WorkbenchSettingsDialog'
-import { imageGenerationEnabled, type ToolSettings } from '../shared/toolSettings'
+import { imageGenerationEnabled, tripoEnabled, type ToolSettings } from '../shared/toolSettings'
+import { tripoNode, tripoMarker } from '../shared/tripo'
+import { addTripoNode } from './tripo/elements'
+import { useTripo } from './tripo/useTripo'
+import { TripoPanel, TripoHistory } from './tripo/TripoPanel'
+import { TripoOverlay } from './tripo/TripoOverlay'
+import './tripo/tripo.css'
 import { addNote } from './notes'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import { addGenerator, isGenerator } from './generationElements'
@@ -71,6 +77,11 @@ export function Board() {
   const [toolChange, setToolChange] = useState<'saving' | 'disabling' | null>(null)
   const generationEnabled = !!toolSettings && imageGenerationEnabled(toolSettings)
   const generationActive = generationEnabled && toolChange !== 'disabling'
+  const tripoOn=!!toolSettings && tripoEnabled(toolSettings)
+  const tripo=useTripo(api,workspace,importing,tripoOn)
+  const [tripoHistory,setTripoHistory]=useState(false)
+  const tripoDialog=useRef<HTMLDialogElement>(null)
+  useEffect(()=>{ if(tripoHistory && tripoOn) tripoDialog.current?.showModal() },[tripoHistory,tripoOn])
   useEffect(() => {
     let alive = true
     void window.desktop.getToolSettings().then(({ settings, warning }) => {
@@ -97,7 +108,7 @@ export function Board() {
   // Switching the editor into view mode clears its selection. Background result imports
   // must serialize with project/generation commands, not suspend editing.
   const boardBusy = workspace.busy || navigation.busy
-  const commandBusy = boardBusy || generation.pending
+  const commandBusy = boardBusy || generation.pending || tripo.pending
   const { initial, message, error, setMessage, setError } = workspace
   useEffect(() => {
     if (!generationEnabled) return
@@ -155,7 +166,7 @@ export function Board() {
     setDetails(value); localStorage.setItem('mura-details', String(value))
     if (value) { setPanel(tab); localStorage.setItem('mura-panel', tab) }
   }
-  useEffect(() => { if (selected.length === 1 && isGenerator(selected[0])) toggleDetails(true) }, [selected.length === 1 ? selected[0].id : null])
+  useEffect(() => { if (selected.length === 1 && (isGenerator(selected[0]) || tripoNode(selected[0]))) toggleDetails(true) }, [selected.length === 1 ? selected[0].id : null])
   useEffect(() => {
     if (!api || !focusGenerator || !generationActive) return
     let focused = false
@@ -302,6 +313,7 @@ export function Board() {
     if (restoreFocus) focusBoard()
     return true
   }
+  const selectedTripo=selected.length===1 ? tripoMarker(selected[0]) : undefined
   return <div className={'workspace' + (comfyActive ? ' comfy-active' : '')} data-engine="excalidraw">
     <header className="app-header" ref={header}>
       <StudioTitleBar workspace={workspace} ready={!!api} generationEnabled={generationEnabled} settings={openSettings}>
@@ -319,6 +331,9 @@ export function Board() {
         }} /> : <div className="board-toolbar" role="toolbar" aria-label="Board actions">
         <button className="import-button" title="Import images at original quality" disabled={!initial || !api || workspace.busy} onClick={() => input.current!.click()}><Icon name="image" size={16} />Import</button>
         <button title="Add or manage linked Blender and GLB mesh files" disabled={!initial || !api || commandBusy} onClick={()=>meshes.current?.open()}>Mesh</button>
+        {tripoOn && <button disabled={!initial || !api || commandBusy} title="Add a Tripo image or 3D step. Nothing is sent until you run it." onClick={()=>{
+          addTripoNode(api!);toggleDetails(true)
+        }}>Tripo step</button>}
         <button disabled={!initial || !api || workspace.busy} onClick={() => void run(async () => addNote(api!))}><Icon name="note" size={16} />Add note</button>
         <button title="Create an empty image stack in the center of the view" disabled={!initial || !api || boardBusy || layers.penAssigned} onClick={() => void run(async () => {
           api!.setActiveTool({ type: 'selection' })
@@ -338,6 +353,9 @@ export function Board() {
     </header>
     {settingsOpen && <WorkbenchSettingsDialog settings={workspace.cacheSettings} warning={workspace.cacheWarning} error={error} close={() => setSettingsOpen(false)} submit={workspace.saveCacheSettings}
       toolSettings={toolSettings} toolWarning={toolWarning} saveTools={saveTools} />}
+    {tripoOn && tripoHistory && <dialog ref={tripoDialog} className="entry-dialog tripo-runs-dialog" onCancel={()=>setTripoHistory(false)} aria-label="Tripo run history">
+      <span className="eyebrow">THIS BOARD</span><h2>Tripo runs</h2><TripoHistory runs={tripo.runs} actions={tripo} busy={commandBusy}/>
+      <div className="dialog-actions"><button onClick={()=>setTripoHistory(false)}>Done</button></div></dialog>}
     <div className="workbench-body" inert={comfyActive}>
     <ProjectSidebar document={workspace.project} busy={commandBusy} open={workspace.switchBoard} edit={workspace.editProject} saveAs={workspace.saveAs} error={workspace.error} activeId={activeBoard?.id ?? null} />
     <section className="board-workspace" aria-label="Board workspace">
@@ -353,7 +371,7 @@ export function Board() {
       event.preventDefault(); event.stopPropagation()
       if (!event.repeat) { toggleDetails(true); setNameFocus(images[0].id) }
     }}>
-    <main className={`board-canvas ${layers.penAssigned ? 'annotating' : ''} ${selected.length === 1 && isGenerator(selected[0]) ? 'generation-selected' : ''}`} ref={container} onKeyDownCapture={event => {
+    <main className={`board-canvas ${layers.penAssigned ? 'annotating' : ''} ${selected.length === 1 && (isGenerator(selected[0]) || tripoNode(selected[0])) ? 'generation-selected' : ''}`} ref={container} onKeyDownCapture={event => {
       const grid = (event.ctrlKey || event.metaKey) && event.code === 'Quote'
       const objects = event.altKey && event.code === 'KeyS' && !event.ctrlKey && !event.metaKey
       if (!grid && !objects) return
@@ -436,6 +454,7 @@ export function Board() {
         }} validateEmbeddable={() => false} />}
       {initial && api && (generationEnabled ? <GenerationOverlay key={`generation-${workspace.revision}`} api={api} jobs={boardJobs} busy={boardBusy} commandBusy={commandBusy || !generationActive} run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} details={() => toggleDetails(true)} error={setError} visitGenerator={navigation.visitGenerator} />
         : <InactiveGenerationNodes key={`inactive-${workspace.revision}`} api={api} />)}
+      {initial && api && <TripoOverlay key={'tripo-'+workspace.revision} api={api} enabled={tripoOn} runs={tripo.runs} details={()=>toggleDetails(true)}/>}
       {initial && api && container.current && <ImageStacks key={`stacks-${workspace.revision}`} api={api} host={container.current} selected={selected} busy={boardBusy || layers.penAssigned} error={setError} reveal={revealStack} revealed={() => setRevealStack(null)} />}
       {editing.menu}
       {initial && api && container.current && !comfyActive && <MeshBoard key={`meshes-${workspace.revision}`} ref={meshes} api={api} host={container.current} selected={selected} token={workspace.project?.token} details={meshDetails}
@@ -452,12 +471,19 @@ export function Board() {
       tabs={<div role="tablist" aria-label="Inspector" className="inspector-tabs">{(['Details', 'Layers'] as const).map(tab => <button key={tab} role="tab" aria-selected={tab === panel} onClick={() => toggleDetails(true, tab)}>{tab}</button>)}</div>}
       layerPanel={panel === 'Layers' && (initial ? <LayersPanel model={layers} busy={boardBusy || !api} /> : <p className="details-body">Open a board to see its layers.</p>)}
       renameTarget={nameFocus} renameOpened={() => setNameFocus(null)}
-      content={selected.length === 1 && meshCard(selected[0]) ? <div ref={setMeshDetails}/> : generationEnabled && api && selected.length === 1 && isGenerator(selected[0]) ? <GenerationPanel key={selected[0].id} api={api} item={selected[0]} job={boardJobs.find(job => job.generatorId === selected[0].id)} busy={boardBusy} commandBusy={commandBusy || !generationActive}
+      extra={selectedTripo && tripoOn && <div className="tripo-result-actions"><span className="eyebrow">TRIPO RESULT · {selectedTripo.role}</span>
+        <button disabled={commandBusy} onClick={()=>void tripo.save(selectedTripo.runId,selectedTripo.outputId)}>Save original Tripo output</button>
+        <button disabled={!api || !api.getSceneElements().some(e=>e.id===selectedTripo.generatorId)} onClick={()=>{
+          const el=api!.getSceneElements().find(e=>e.id===selectedTripo.generatorId)
+          if(el){api!.updateScene({appState:{selectedElementIds:{[el.id]:true}},captureUpdate:CaptureUpdateAction.NEVER});api!.scrollToContent(el)}
+        }}>Go to producing step</button></div>}
+      content={selected.length === 1 && meshCard(selected[0]) ? <div ref={setMeshDetails}/> : api && selected.length===1 && tripoNode(selected[0]) ? <TripoPanel key={selected[0].id} item={selected[0]} api={api} enabled={tripoOn} busy={commandBusy} actions={tripo} settings={openSettings}/> : generationEnabled && api && selected.length === 1 && isGenerator(selected[0]) ? <GenerationPanel key={selected[0].id} api={api} item={selected[0]} job={boardJobs.find(job => job.generatorId === selected[0].id)} busy={boardBusy} commandBusy={commandBusy || !generationActive}
         focusPrompt={promptFocus === selected[0].id} promptFocused={() => setPromptFocus(null)}
         run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} importResult={job => void generation.importResult(job)} /> : undefined} />}
     </div>
     <footer className="bottom-bar"><div className="save-status"><span className={`status-dot ${error ? 'failed' : ''}`} /><span role="status">{message}</span></div>
       <Notifications error={error} errorVersion={workspace.errorVersion} warning={[workspace.cacheWarning, toolWarning].filter(Boolean).join('\n')} />
+      {tripoOn && workspace.project && <button className="tripo-activity" onClick={()=>setTripoHistory(true)}>Tripo runs{tripo.runs.some(r=>r.status==='running')?' · running':''}</button>}
       {generationEnabled && <><GenerationActivity job={navigation.job} outputCount={navigation.outputCount} boardName={workspace.project?.project.boards.find(board => board.id === navigation.job?.boardId)?.name} busy={commandBusy || !generationActive} canReturn={navigation.canReturn} visit={navigation.visit} back={navigation.back} />
       <button className="unload-models" disabled={unloadingModels || !generationActive || commandBusy || generation.jobs.some(job => job.status === 'running')}
         title="Release cached ComfyUI models from GPU memory. The next generation reloads them."

@@ -1,6 +1,6 @@
 import { mkdir, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { imageGenerationEnabled, validateToolSettings, type ToolSettings } from '../shared/toolSettings'
+import { imageGenerationEnabled, tripoEnabled, validateToolSettings, type ToolSettings } from '../shared/toolSettings'
 import { atomicWrite, optionalText } from './projectStore'
 
 type Preferences = { settings: ToolSettings; warning?: string }
@@ -14,6 +14,8 @@ export class ToolPreferences {
   private saving = false
   private turningOff = false
   private activeCommands = 0
+  private stoppingTripo = false
+  private tripoCommands = 0
   private constructor(private path: string, private value: Preferences) {}
 
   static async open(root: string) {
@@ -49,18 +51,30 @@ export class ToolPreferences {
     try { return await command() } finally { this.activeCommands-- }
   }
 
-  async save(value: unknown, assertGenerationIdle: () => void): Promise<ToolSettings> {
+  async useTripo<T>(command:()=>T):Promise<Awaited<T>> {
+    if (this.stoppingTripo || !tripoEnabled(this.value.settings)) throw new Error('Enable Tripo in Settings > Tools first.')
+    this.tripoCommands++
+    try { return await command() } finally { this.tripoCommands-- }
+  }
+
+  async save(value: unknown, assertGenerationIdle: () => void, assertTripoIdle = () => {}): Promise<ToolSettings> {
     const settings = validateToolSettings(value)
     if (this.saving) throw new Error('Tool settings are being saved. Wait before changing them again.')
+    const disablingTripo = tripoEnabled(this.value.settings) && !tripoEnabled(settings)
+    if (disablingTripo) {
+      assertTripoIdle()
+      if (this.tripoCommands) throw new Error('Wait for the current Tripo action before turning it off.')
+    }
     if (this.generationEnabled && !imageGenerationEnabled(settings)) {
       assertGenerationIdle()
       if (this.activeCommands) throw new Error('Wait for the current image generation or setup action to finish before turning it off.')
       this.turningOff = true
     }
     this.saving = true
+    this.stoppingTripo = disablingTripo
     try {
       await atomicWrite(this.path, serialize(settings))
       this.value = { settings }; return settings
-    } finally { this.saving = false; this.turningOff = false }
+    } finally { this.saving = false; this.turningOff = false; this.stoppingTripo = false }
   }
 }

@@ -12,8 +12,27 @@ window.addEventListener('drop', event => {
   }
 }, true)
 const desktop: DesktopApi = {
+  tripo: {
+    credentials: () => ipcRenderer.invoke('mura:tripo-credentials'),
+    saveKey: key => ipcRenderer.invoke('mura:tripo-save-key',key),
+    clearKey: () => ipcRenderer.invoke('mura:tripo-clear-key'),
+    list: token => ipcRenderer.invoke('mura:tripo-list',token),
+    start: (token,id) => ipcRenderer.invoke('mura:tripo-start',token,id),
+    resume: (token,id) => ipcRenderer.invoke('mura:tripo-resume',token,id),
+    stop: (token,id) => ipcRenderer.invoke('mura:tripo-stop',token,id),
+    image: (token,id,output) => ipcRenderer.invoke('mura:tripo-image',token,id,output),
+    mesh: (token,id,output) => ipcRenderer.invoke('mura:tripo-mesh',token,id,output),
+    export: (token,id,output) => ipcRenderer.invoke('mura:tripo-export',token,id,output),
+    onChanged: callback => {
+      const listener = () => callback()
+      ipcRenderer.on('mura:tripo-changed',listener)
+      return () => { ipcRenderer.removeListener('mura:tripo-changed',listener) }
+    },
+  },
   mesh: {
     pick: token => ipcRenderer.invoke('mura:mesh-pick', token),
+    pickEditedGlb: token => ipcRenderer.invoke('mura:mesh-pick-edited-glb', token),
+    openTripoStudio: (token, sourceId, url) => ipcRenderer.invoke('mura:mesh-open-tripo-studio', token, sourceId, url),
     takeDrop: token => { const drop = meshDrop; meshDrop = undefined; return drop && Date.now() - drop.time < 10_000
       ? ipcRenderer.invoke('mura:mesh-drop', token, drop.path) : Promise.resolve(null) },
     prepareImport: (token, id) => ipcRenderer.invoke('mura:mesh-prepare-import', token, id),

@@ -9,6 +9,8 @@ export type MeshCandidate = { id: string; name: string }
 export type MeshStatus = 'current' | 'changed' | 'missing'
 export interface MeshApi {
   pick(token: string): Promise<MeshCandidate | null>
+  pickEditedGlb(token: string): Promise<MeshCandidate | null>
+  openTripoStudio(token: string, sourceId: string, attachedUrl: string): Promise<void>
   takeDrop(token: string): Promise<MeshCandidate | null>
   prepareImport(token: string, candidateId: string): Promise<Pick<MeshPrepared, 'revision'|'glb'>>
   finishImport(token: string, candidateId: string, policy: MeshPolicy, revision: string): Promise<MeshSource>

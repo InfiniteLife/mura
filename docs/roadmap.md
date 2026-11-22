@@ -120,3 +120,11 @@ Actual Codex reference-image editing and ComfyUI image-to-image runs passed from
 Mura, including switching tabs during execution, exact saved image hashes, and
 restart without duplicates. This does not establish a frame-rate guarantee or
 complete ComfyUI widget/editor compatibility. See [usage and boundaries](generation.md).
+
+## Tripo Board Integration
+
+Tripo is a separate opt-in tool, not an automatic pipeline or a replacement
+for Codex/ComfyUI. The board exposes 20 independently runnable v3 operations.
+Originals and retry variants stay separate. Mura tracks API jobs locally;
+Studio plan entitlements and regional edits remain in Studio. See
+[usage, recovery and verification boundaries](tripo.md).

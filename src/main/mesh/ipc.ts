@@ -1,8 +1,9 @@
-import { app, dialog, type BrowserWindow } from 'electron'
+import { app, dialog, shell, type BrowserWindow } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { mkdir, realpath } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { meshHash, meshId, meshPolicy, type MeshSource, type MeshStatus } from '../../shared/mesh'
+import { meshHash, meshId, meshPolicy, type MeshPrepared, type MeshSource, type MeshStatus } from '../../shared/mesh'
+import { tripoEditorUrl } from '../../shared/tripoStudio'
 import { MeshSources, fileDigest, regular } from './sources'
 import { MeshPreparer } from './prepare'
 import { changeStorage, collecting, setPolicy } from './storagePolicy'
@@ -11,7 +12,7 @@ import { atomicWrite, optionalText, type ProjectSession } from '../projectStore'
 type Register = (name: string, fn: (...args: any[]) => unknown) => void
 export function registerMeshIpc(win: BrowserWindow, profile: string, active: (token: string) => ProjectSession, handle: Register) {
   const store = (token: string) => { const s = active(token); return new MeshSources(s.root, s.project.id, profile) }
-  let worker: MeshPreparer | undefined, candidate: { token: string; id: string; path: string } | undefined
+  let worker: MeshPreparer | undefined, candidate: { token: string; id: string; path: string; edited: boolean } | undefined
   const prep = () => worker ??= new MeshPreparer(profile, join(app.getAppPath(),'scripts','mesh-preview.py'))
   const inspections = new Map<string, AbortController>()
   let tail: Promise<unknown> = Promise.resolve()
@@ -21,10 +22,11 @@ export function registerMeshIpc(win: BrowserWindow, profile: string, active: (to
       filters: [{ name: 'Mesh files', extensions: ['blend','glb'] }] })
     return result.canceled ? null : result.filePaths[0] ?? null
   }
-  const offer = async (token: string, path: string | null) => {
+  const offer = async (token: string, path: string | null, edited = false) => {
     active(token); if (!path) return null
+    if (edited && !/\.glb$/i.test(path)) throw new Error('Choose a self-contained edited .glb file.')
     if (!/\.(blend|glb)$/i.test(path)) throw new Error('Choose a .blend or self-contained .glb file')
-    await regular(path); candidate = { token, id: randomUUID(), path: await realpath(path) }; return { id: candidate.id, name: basename(path) }
+    await regular(path); candidate = { token, id: randomUUID(), path: await realpath(path), edited }; return { id: candidate.id, name: basename(path) }
   }
   const approved = join(profile,'mesh-trusted-blends')
   async function trust(hash: string) {
@@ -44,6 +46,19 @@ export function registerMeshIpc(win: BrowserWindow, profile: string, active: (to
     if (s.kind === 'blend' && (await prep().read(path)).revision !== s.hash) throw new Error('Refresh the changed Blender file before copying: ' + s.name)
   }
   handle('mesh-pick', async token => { active(token); return offer(token, await choose()) })
+  handle('mesh-pick-edited-glb', async token => {
+    active(token)
+    const file = await dialog.showOpenDialog(win, { title: 'Import an edited version as a new mesh card',
+      properties: ['openFile'], filters: [{name: 'Self-contained GLB', extensions: ['glb']}] })
+    return offer(token, file.canceled ? null : file.filePaths[0] ?? null, true)
+  })
+  handle('mesh-open-tripo-studio', async (token, id, attachedUrl) => {
+    const db = store(token), url = tripoEditorUrl(attachedUrl)
+    if (!url) throw new Error('Attach the model-specific Tripo Studio editor address, not a share or download link.')
+    if ((await db.entry(id)).kind !== 'glb') throw new Error('The Studio editor action requires a GLB mesh result.')
+    active(token)
+    await shell.openExternal(url)
+  })
   handle('mesh-drop', (token, path) => offer(token, path))
   handle('mesh-index', token => store(token).index())
   function chosen(token: string, id: string) {
@@ -56,6 +71,7 @@ export function registerMeshIpc(win: BrowserWindow, profile: string, active: (to
   })
   handle('mesh-finish-import', (token, id, policy, revision) => serial(async () => {
     const db = store(token), path = chosen(token,id)
+    if (candidate!.edited && policy !== 'copy') throw new Error('An edited mesh version must keep a separate project copy.')
     if (!meshPolicy(policy) || !meshHash(revision) || !await prep().stillPrepared(path,revision)) throw new Error('Mesh changed during import. Add it again.')
     if (/\.blend$/i.test(path)) await trust(revision)
     const source = await db.add(path, policy, revision, true)
@@ -149,6 +165,19 @@ export function registerMeshIpc(win: BrowserWindow, profile: string, active: (to
     for (const controller of inspections.values()) controller.abort()
     inspections.clear()
   }
+  // Only the native Tripo result store supplies this path. Do not register it as renderer IPC.
+  const adoptGenerated = (token: string, path: string, hash: string): Promise<MeshPrepared> => serial(async () => {
+    const db = store(token)
+    if (!/\.glb$/i.test(path) || !meshHash(hash)) throw new Error('Expected a generated GLB and its content hash.')
+    const result = await prep().read(path)
+    if (result.revision !== hash) throw new Error('The generated mesh does not match its recorded hash.')
+    const pinned = Object.values((await db.index()).sources).find(s => s.kind === 'glb' && s.policy === 'copy' && s.location === 'copy' && s.hash === hash)
+    active(token)
+    if (pinned && await fileDigest(await db.path(pinned.id)) !== hash) throw new Error('The project mesh copy is damaged.')
+    const source = pinned ?? await db.add(path, 'copy', hash, result.portable)
+    active(token)
+    return { ...result, source }
+  })
   win.on('closed', deactivate)
-  return { verifyCopy, deactivate }
+  return { verifyCopy, deactivate, adoptGenerated }
 }
