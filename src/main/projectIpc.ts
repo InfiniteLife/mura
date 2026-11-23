@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { BoardSnapshot, ProjectChange } from '../shared/project'
 import { atomicWrite, createProject, hasRecovery, openProject, optionalText, recoverProject, type ProjectSession } from './projectStore'
 import { AssetCache } from './assetCache'
+import { DesktopOriginals } from './projectOriginals'
 import { record } from './projectFormat'
 import { readCacheSettings, writeCacheSettings } from './cacheSettings'
 import { ToolPreferences } from './toolSettings'
@@ -19,7 +20,7 @@ export async function registerProjectIpc(window: BrowserWindow, userData: string
   let session: ProjectSession | null = null, closing = false, mayClose = false, choosing = false
   let closeHandlerReady = false, responsive = true, nativeClosing = false
   const local = join(userData, 'project-views'), recent = join(userData, 'last-project.json')
-  const assetCache = new AssetCache()
+  const assetCache = new AssetCache(), originals = new DesktopOriginals(assetCache)
   let cachePreferences: Awaited<ReturnType<typeof readCacheSettings>>
   const settingsReady = readCacheSettings(userData).then(value => { cachePreferences = value; assetCache.configure(value.settings) })
   const handle = (name: string, action: (...args: any[]) => unknown) => ipcMain.handle(`mura:${name}`, (event, ...args) => {
@@ -34,18 +35,19 @@ export async function registerProjectIpc(window: BrowserWindow, userData: string
   const activate = async (next: ProjectSession, knownAssets?: Record<string, string>) => {
     await atomicWrite(recent, JSON.stringify({ root: next.root, boardId: next.boardId }, null, 2) + '\n')
     if (session?.token !== next.token) meshes.deactivate()
-    session = next; return next.document(knownAssets)
+    const known = originals.current === next.originals ? knownAssets : undefined
+    session = next; originals.current = next.originals; return next.document(known)
   }
-  const load = async (root: string, boardId?: string) => {
+  const load = async (root: string, boardId?: string, knownAssets?: Record<string,string>) => {
     await settingsReady
-    try { return await openProject(root, local, boardId, assetCache) } catch (error) {
+    try { return await openProject(root, local, boardId, originals, knownAssets) } catch (error) {
       if (!await hasRecovery(root, boardId)) throw error
       const choice = await dialog.showMessageBox(window, { type: 'warning', title: 'Project could not be opened',
         message: 'Restore the previous saved board?', detail: `${String(error)}\n\n${root}\n\nThe damaged file will be kept. The previous saved version may not contain your latest edits.`,
         buttons: ['Cancel', 'Restore previous version'], defaultId: 0, cancelId: 0 })
       if (choice.response !== 1) throw error
       assetCache.clear()
-      return recoverProject(root, local, boardId)
+      return recoverProject(root, local, boardId, originals, knownAssets)
     }
   }
   const choose = async (create: boolean, snapshot?: BoardSnapshot) => {
@@ -68,7 +70,7 @@ export async function registerProjectIpc(window: BrowserWindow, userData: string
         if(answer.response!==1)return null
         copyMeshes=root=>copyBoardMeshes(db,cards,root,meshes.verifyCopy)
       }
-      const next = create ? await createProject(choice.filePaths[0], local, snapshot!, copyMeshes) : await load(choice.filePaths[0])
+      const next = create ? await createProject(choice.filePaths[0], local, snapshot!, copyMeshes, originals) : await load(choice.filePaths[0])
       return await activate(next)
     } finally { choosing = false }
   }
@@ -94,7 +96,7 @@ export async function registerProjectIpc(window: BrowserWindow, userData: string
   handle('switch-board', async (token: string, id: string, knownAssets: Record<string, string> = {}) => {
     const current = active(token); await current.settle()
     if (!record(knownAssets) || Object.values(knownAssets).some(value => typeof value !== 'string')) throw new Error('Invalid image cache identifiers')
-    return activate(await load(current.root, id), knownAssets)
+    return activate(await load(current.root, id, knownAssets), knownAssets)
   })
   handle('edit-project', async (token: string, change: ProjectChange) => {
     const current = active(token), id = await current.edit(change)
@@ -152,4 +154,5 @@ export async function registerProjectIpc(window: BrowserWindow, userData: string
     closing = false
     if (close) { await tripo.shutdown(); await generation.shutdown(); mayClose = true; window.close() }
   })
+  return (request: Request & { initiatorOrigin?: string }, appUrl: string) => originals.respond(request, appUrl)
 }

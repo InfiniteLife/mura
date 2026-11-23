@@ -239,5 +239,6 @@ export function useProject(isImporting: () => boolean, syncEditor: () => void) {
     return () => window.removeEventListener('keydown', shortcut, true)
   })
   return { initial, mount, revision, isCurrent, project, busy, closed, openBoards, closeBoards, message, error, errorVersion, setMessage, setError, changed, read, flush, save, saveAs, open, openOld, switchBoard, editProject, cacheSettings, cacheWarning, saveCacheSettings,
+    imageBudgetForViewport: () => cache.current.remainingImageBytes,
     annotations, changeAnnotations, saveStatus, startBlank: () => adopt(null, empty, 'Choose a project folder to enable autosave') }
 }

@@ -43,6 +43,24 @@ test('never silently supplies a missing or different cached image', () => {
   expect(() => cache.prepare({ ...a, assetVersions: { a: 'new-content' }, snapshot: { ...a.snapshot, files: {} } }, a.snapshot)).toThrow(/missing/i)
 })
 
+test('large disk-backed originals do not force a remount on every tab, but changed handles still invalidate the editor', () => {
+  const cache = new SceneCache(2048, 3)
+  const boards = ['a', 'b', 'c'].map(id => {
+    const doc = document(id)
+    doc.snapshot.files[id].dataURL = 'mura-asset://project/' + id
+    doc.snapshot.elements[0].customData = { sourceWidth: 4096, sourceHeight: 4096 }
+    return doc
+  })
+  const [a, b, c] = boards
+  cache.prepare(a, a.snapshot)
+  expect(cache.prepare(b, a.snapshot).reuseEditor).toBe(true)
+  const resident = { ...b.snapshot, files: { ...a.snapshot.files, ...b.snapshot.files } }
+  expect(cache.prepare(c, resident).reuseEditor).toBe(true)
+  expect(cache.prepare({ ...a, snapshot: { ...a.snapshot, files: {} } }, resident).document.snapshot.files.a).toEqual(a.snapshot.files.a)
+  const replaced = { ...a.snapshot.files.a, dataURL: 'mura-asset://project/replaced' }
+  expect(cache.prepare({ ...a, snapshot: { ...a.snapshot, files: { a: replaced } } }, resident).reuseEditor).toBe(false)
+})
+
 test('switching back resolves archived images omitted from transport and rejects a stale hidden original', () => {
   const cache = new SceneCache(), cover = document('cover'), archived = document('archived'), other = document('other')
   const version = { ...archived.snapshot.elements[0], x: 1, y: 1, width: 16, height: 16, angle: 0 }
@@ -87,4 +105,13 @@ test('applies new board and image budgets at the next switch without dropping cu
   expect(cache.prepare(a, b.snapshot).reuseEditor).toBe(true)
   cache.configure({ boardCount: 10, imageMemoryMiB: 0, fileMemoryMiB: 192, fileCount: 512 })
   expect(cache.prepare(b, a.snapshot).reuseEditor).toBe(false)
+})
+
+test('inline images and warm project viewports share a budget rather than each claiming the full limit', () => {
+  const cache = new SceneCache(4096), a = document('a')
+  cache.prepare(a, a.snapshot)
+  // 16x16 at 8 bytes per pixel plus the inline original's 23 UTF-16 characters.
+  expect(cache.remainingImageBytes).toBe(2002)
+  cache.configure({ boardCount: 3, imageMemoryMiB: 0, fileMemoryMiB: 192, fileCount: 512 })
+  expect(cache.remainingImageBytes).toBe(0)
 })

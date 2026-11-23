@@ -30,7 +30,7 @@ function Photo({ item, api, lazy }: { item: Image; api: API; lazy?: boolean }) {
   if (!file) return <span className="stack-missing">Original unavailable</span>
   const c = item.crop
   return <span className="stack-photo" style={{ aspectRatio: `${item.width} / ${item.height}`, transform: `scale(${item.scale[0]},${item.scale[1]})` }}>
-    <img draggable={false} alt={nameOf(item)} src={file.dataURL} loading={lazy ? 'lazy' : 'eager'} decoding="async" style={c && c.width > 0 && c.height > 0 ? {
+    <img draggable={false} alt={nameOf(item)} crossOrigin="anonymous" src={file.dataURL} loading={lazy ? 'lazy' : 'eager'} decoding="async" style={c && c.width > 0 && c.height > 0 ? {
       left: `${-100*c.x/c.width}%`, top: `${-100*c.y/c.height}%`, width: `${100*c.naturalWidth/c.width}%`, height: `${100*c.naturalHeight/c.height}%`,
     } : undefined}/>
   </span>

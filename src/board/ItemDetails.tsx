@@ -24,7 +24,7 @@ export function ItemDetails({ elements, files, close, copy, rename, busy, conten
       <button className="details-copy" disabled={!enableGeneration} onClick={enableGeneration}>Enable image generation</button>
     </div> : !item ? <div className="details-empty"><Icon name="details" size={32} /><h2>{elements.length ? `${elements.length} items selected` : 'A closer look'}</h2><p>{elements.length ? 'Select one item to inspect its properties.' : 'Select an image or a note to see its details here.'}</p></div> : <div className="details-body">
       <span className="eyebrow">{hasImageStack(item) ? 'IMAGE STACK' : item.customData?.muraNote ? 'NOTE CARD' : item.type.toUpperCase()}</span>
-      {file && <div className="asset-preview"><img src={file.dataURL} alt={item.customData?.name || 'Selected reference'} /></div>}
+      {file && <div className="asset-preview"><img crossOrigin="anonymous" src={file.dataURL} alt={item.customData?.name || 'Selected reference'} /></div>}
       {item.type === 'image' ? <ImageName key={item.id} name={item.customData?.name || 'Untitled image'} busy={busy} rename={(name, restoreFocus) => rename(item.id, name, restoreFocus)} requested={renameTarget === item.id} opened={renameOpened} />
         : <h2>{emptyStack ? 'Empty stack' : item.customData?.name || (item.customData?.muraNote ? 'Note' : item.type === 'text' ? 'Text' : 'Selected item')}</h2>}
       {item.type === 'text' && <p className="note-excerpt">{item.text}</p>}

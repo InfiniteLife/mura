@@ -1,10 +1,14 @@
 import type { SceneElement, ImageFile } from '../shared/project'
 import { isGenerationStackTarget, object, validateGenerationConfig, type GenerationRequest, type GenerationConfig, type WorkflowImport } from '../shared/generation'
 import { hasImageStack } from '../shared/imageStack'
+import { portableOriginal } from './originalImages'
 
 export async function submitGeneration<T>(elements: readonly SceneElement[], files: Record<string, ImageFile>, generatorId: string, save: () => Promise<void>, start: (request: GenerationRequest) => Promise<T>): Promise<T> {
   const request = resolveGeneration(elements, files, generatorId)
   await save()
+  for (const [index, reference] of request.references.entries()) {
+    request.references[index] = await portableOriginal(reference)
+  }
   return start(request)
 }
 export function mergeChosenWorkflow(elements: readonly SceneElement[], id: string, chosen: WorkflowImport): GenerationConfig | null {

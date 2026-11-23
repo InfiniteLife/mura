@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveGeneration } from '../src/board/generationGraph'
+import { resolveGeneration, submitGeneration } from '../src/board/generationGraph'
 import { validateGenerationConfig, validateComfyWorkflow, validateGenerationSettings } from '../src/shared/generation'
 import type { SceneElement } from '../src/shared/project'
 
@@ -24,6 +24,14 @@ describe('generation graph', () => {
     const ordinary = link('ordinary', 'missing'); delete ordinary.customData
     const result = resolveGeneration([node, note, text, ordinary, link('dep', 'missing', 'dependency'), link('a', 'note'), link('b', 'note')], files, 'generate')
     expect(result.sourceIds).toEqual(['note'])
+  })
+
+  it('never hands a provider an inaccessible local image handle in place of original bytes', async () => {
+    const unavailable = { original: { ...files.original, dataURL: 'mura-asset://expired/original' } }
+    let submitted = false
+    await expect(submitGeneration([node, picture, link('b', 'image')], unavailable, node.id,
+      async () => {}, async () => { submitted = true })).rejects.toThrow()
+    expect(submitted).toBe(false)
   })
 
   it('collects only edits explicitly started on the same still-connected stack', () => {

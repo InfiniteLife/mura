@@ -102,14 +102,37 @@ Reset clears undo and selection; revision checks prevent
 old or intermediate scene callbacks from reaching the newly selected board's save.
 The small `0005-scene-reset-isolation.patch` also cancels stale asynchronous SDK
 action results, clipboard work and fileless drops, and stops the old camera animation.
-The editor retains images for up to three visited boards, within a 256 MiB estimate
+For small boards the editor retains images for up to three visited boards, within a 256 MiB estimate
 for encoded strings plus decoded CPU/GPU copies. On the next switch, exceeding
 either limit remounts the editor with only the destination board. A single active
 board can exceed the estimate; these are retention budgets, not process RAM caps.
 Unknown source dimensions, changed contents under a reused image ID, explicit
 project open, and closing the active tab also take the fresh-editor path.
 
-The native process separately keeps a 192 MiB / 512-entry LRU of verified encoded
+Image-heavy boards do not send a board full of base64 strings to the editor.
+This path starts at 16 referenced file IDs, 16 MiB of original file data
+on disk, or a 64 MiB decoded estimate from recorded source dimensions. The
+estimate counts each file ID once, including archived stack images.
+The scene contains small, project-scoped handles to the original PNG, JPEG or
+WebP files. The editor loads the visible canvas images first, then at most three
+nearby originals. Completed images from recent views can stay warm within the
+unused portion of the configured image budget. Zooming a loaded
+image draws the same full-resolution original at the new scale; there is no
+thumbnail that needs to sharpen later. A newly revealed image can still take time
+to read and decode. A fit-all view can need more memory than a close-up with just
+a few images. The active view is not a hard memory cap.
+
+On a first visit, verifying a large board's originals on disk can still take
+noticeable time. On returns, unchanged file identities and timestamps allow
+reuse without rereading or encoding every file. Missing or changed originals
+are not hidden by the cache. Failed saves do not rotate over a valid recovery
+copy when a required disk-backed original is damaged.
+
+Clipboard copies, generation inputs, and portable project copies still receive
+the actual original bytes. Handles are local to an open project and are never
+written to a board file or exported in place of an image.
+
+The native process separately keeps a 192 MiB / 512-entry LRU for inline encoded
 originals. Each switch rereads board JSON and checks original file identity, size,
 and modification/change timestamps. Changed originals are read and hash-checked;
 missing or damaged originals fail normally. Exact known image versions are omitted
@@ -190,6 +213,27 @@ On this workstation (2026-11-15), five return switches fell from 108-116 ms
 on those cached returns. First visits were 446 ms before and 484 ms after.
 The boundary is tab click through matching scene, loaded HTML image elements,
 and two animation frames, not measured GPU presentation, FPS, or a large-board guarantee.
+
+On 2026-11-23, `node scripts/verify-demand-originals.cjs` checked three
+generated boards with 16 distinct 1024x1024 PNGs each, two images visible per
+board, and the unchanged 256 MiB image setting. On this machine, across four
+return switches:
+
+| Hidden built-app check | Before | After |
+| --- | ---: | ---: |
+| Median click to both destination images drawn with exact pixels | 126 ms | 50 ms |
+| Median click to confirmed canvas selection | 294 ms | 63 ms |
+| Image loads across startup and six switches | 112 | 6 |
+| Renderer private memory after the last switch, before forced GC | 274 MiB | 156 MiB |
+
+The first zoomed draw of both test images retained their original one-pixel
+stripes without hovering. Panning or moving a distant image into view requested
+only its original; finishing a delayed load after switching did not change the
+new board. The comparison used the same hidden frame clock on both builds and
+measured canvas drawing and input, not monitor presentation. Local reports are
+under `output/demand-originals/`. `node scripts/verify-original-operations.cjs`
+checks mixed-size tabs sharing an image, portable clipboard bytes, an intercepted
+generation request and copying never-visible images to another project.
 
 `check:settings` uses an isolated profile to exercise validation, Apply/Cancel,
 defaults, save-failure retention, restart, compact layout, and changed board-limit

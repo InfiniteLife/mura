@@ -4,14 +4,16 @@ const { _electron } = require('playwright')
 const { mkdtemp, mkdir, readFile, writeFile } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
+const { hiddenFrameArgs, enableHiddenFrames } = require('./fixtures/hidden-frames.cjs')
 const output = join(__dirname, '../output/playwright/workbench')
 const report = { checks: [], errors: [] }
 let app, page
 const pass = name => { report.checks.push(name); console.log(`PASS ${name}`) }
 async function launch(profile) {
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
-  app = await _electron.launch({ executablePath: require('electron'), args: [join(__dirname, '..'), `--user-data-dir=${profile}`, '--verify-board'], env })
+  app = await _electron.launch({ executablePath: require('electron'), args: [join(__dirname, '..'), `--user-data-dir=${profile}`, '--verify-board', ...hiddenFrameArgs], env })
   page = await app.firstWindow({ timeout: 15000 }); page.setDefaultTimeout(10000)
+  await enableHiddenFrames(page)
   page.on('pageerror', e => report.errors.push(e.message))
   await page.waitForFunction(() => window.trial)
 }

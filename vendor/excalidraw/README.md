@@ -88,6 +88,16 @@ permanently needed or universally compatible.
   offer a real image to other apps and private board properties to Mura. Keyboard
   and context-menu paste use the same host hook; run
   `node scripts/verify-image-clipboard.cjs` on updates.
+- `0009-viewport-originals.patch`: load Mura's project-backed originals in
+  visible-first order, with a 96-screen-pixel margin (up to three extra images)
+  and four concurrent decodes. Pan eviction and reset cancel obsolete work;
+  completed originals from a previous view can survive a board switch only
+  within the host's remaining byte budget. A plain reset releases them all.
+  Images still draw from original pixels using patch 0001. Anonymous CORS
+  keeps the canvas readable. Native Copy/Cut, SVG, JSON and embedded PNG
+  exports resolve referenced originals before serializing. Direct synchronous
+  JSON serialization rejects unresolved URLs rather than leaking them.
+  Run `node --test vendor/excalidraw/verify-viewport.cjs` against the built app.
 
 Image fitting, import ownership, wheel zoom and adaptive grid live in `src/board/`
 and use public SDK APIs. Prefer this separation for new work. Patch files are

@@ -5,7 +5,7 @@ import { TripoConnection } from './tripo/TripoConnection'
 
 const fields: { key: keyof CacheSettings; label: string; help: string }[] = [
   { key: 'boardCount', label: 'Cached boards', help: 'Includes the active board. Set to 1 to reload when switching boards.' },
-  { key: 'imageMemoryMiB', label: 'Ready-to-display images (MiB)', help: 'Estimated memory for original images and decoded copies. Set to 0 to disable retention between boards.' },
+  { key: 'imageMemoryMiB', label: 'Ready-to-display images (MiB)', help: 'Limits images retained between boards. Large boards load originals for the current view instead. Set to 0 to disable retention between boards.' },
   { key: 'fileMemoryMiB', label: 'Cached file data (MiB)', help: 'Avoids rereading unchanged originals from disk. Set to 0 to disable this cache.' },
   { key: 'fileCount', label: 'Cached image files', help: 'Maximum entries in the file cache. Least-recently-used files are removed first. Set to 0 to disable it.' },
 ]

@@ -3,11 +3,12 @@ import type { BinaryFileData } from '@excalidraw/excalidraw/types'
 import type { ClipboardData } from '@excalidraw/excalidraw/clipboard'
 import { imageSelectionClipboardType } from '../shared/imageClipboard'
 import { withoutImageStack } from '../shared/imageStack'
+import { originalBlob, portableOriginal } from './originalImages'
 
 const sceneType = 'web application/vnd.mura.image+json'
 
-async function originalPng(file: BinaryFileData): Promise<Blob> {
-  const blob = await (await fetch(file.dataURL)).blob()
+async function originalPng(source: Promise<Blob>): Promise<Blob> {
+  const blob = await source
   if (blob.type === 'image/png') return blob
   const bitmap = await createImageBitmap(blob)
   try {
@@ -22,10 +23,13 @@ async function originalPng(file: BinaryFileData): Promise<Blob> {
 export async function copyImage(image: ExcalidrawImageElement, file: BinaryFileData) {
   if (!ClipboardItem.supports(sceneType)) throw new Error('This desktop version does not support image copying with board properties.')
   // No text/plain flavor: other apps should receive an image, never internal JSON.
-  const scene = JSON.stringify({ type: 'excalidraw/clipboard', elements: [{ ...withoutImageStack(image), frameId: null }], files: { [file.id]: file } })
+  const source = originalBlob(file)
+  const scene = portableOriginal(file, source).then(original => new Blob([JSON.stringify({
+    type: 'excalidraw/clipboard', elements: [{ ...withoutImageStack(image), frameId: null }], files: { [file.id]: original },
+  })], { type: sceneType.slice(4) }))
   await navigator.clipboard.write([new ClipboardItem({
-    'image/png': originalPng(file),
-    [sceneType]: new Blob([scene], { type: sceneType.slice(4) }),
+    'image/png': originalPng(source),
+    [sceneType]: scene,
   })])
 }
 

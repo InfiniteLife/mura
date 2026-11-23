@@ -9,6 +9,8 @@ async function launch(profile) {
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
   app = await _electron.launch({ executablePath: require('electron'), args: [process.env.MURA_CHECK_APP_ROOT || repo, `--user-data-dir=${profile}`, '--verify-board'], env })
   page = await app.firstWindow({ timeout: 15000 }); page.setDefaultTimeout(10000)
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
   await page.getByRole('navigation', { name: 'Project boards' }).waitFor()
 }
 const tab = name => page.getByRole('tab', { name, exact: true })
@@ -135,6 +137,7 @@ async function run() {
   assert.ok((await readFile(boardPath, 'utf8')).includes('Keep this edit when saving fails'))
   console.log('PASS Failed saves keep the tab and live edits intact; right-click Rename uses the existing board identity')
   await sidebarBoard('Environment').click()
+  await page.getByRole('tab', { name: 'Environment', exact: true, selected: true, disabled: false }).waitFor()
   await tab('Archer studies').focus(); await page.keyboard.press('Shift+F10')
   await page.screenshot({ path: join(output, 'tab-menu.png') })
   await page.getByRole('menuitem', { name: 'Close others', exact: true }).click()

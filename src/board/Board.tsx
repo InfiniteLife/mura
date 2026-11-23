@@ -36,6 +36,7 @@ import { ImageStacks } from './ImageStacks'
 import { makeImageStack, stackVersions } from './imageStackActions'
 import { withoutImageStack } from '../shared/imageStack'
 import { copyImage, readImageScene } from './imageClipboard'
+import { originalBlob, portableOriginal } from './originalImages'
 import { boardShortcutBlocked } from './boardShortcuts'
 import { Notifications } from './Notifications'
 import './generation.css'
@@ -148,7 +149,8 @@ export function Board() {
     if (!api || !initial || applied.current.mount !== workspace.mount || applied.current.revision === workspace.revision) return
     // Reset history and selection, but retain the SDK's decoded images. Ignore transitional onChange events.
     applied.current.revision = 0
-    api.resetScene()
+    const resetOptions = { resetLoadingState: false, projectImageBudget: workspace.imageBudgetForViewport() }
+    api.resetScene(resetOptions)
     api.updateScene({ elements: restoreElements(initial.elements, null), appState: initialState, captureUpdate: CaptureUpdateAction.NEVER })
     api.addFiles(Object.values(initial.files))
     applied.current.revision = workspace.revision
@@ -274,7 +276,7 @@ export function Board() {
     if (!file || file.mimeType !== 'image/png') throw new Error('Original clipboard copying currently supports PNG only.')
     copyingImages.current = true
     try {
-      const blob = await (await fetch(file.dataURL)).blob()
+      const blob = await originalBlob(file)
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
       setMessage('Original PNG copied at source resolution')
     } finally { copyingImages.current = false }
@@ -293,6 +295,7 @@ export function Board() {
       }))
       if (selected.length > 1) {
         setMessage(`Copying ${selected.length} image files...`)
+        for (const [id, file] of Object.entries(files)) files[id] = await portableOriginal(file)
         await window.desktop.copyImageFiles({ elements: selected, files })
         setMessage(`Copied ${selected.length} separate original image files`)
       } else {

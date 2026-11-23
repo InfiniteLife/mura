@@ -55,11 +55,9 @@ export async function prepareTripo(session:ProjectSession,profile:string,nodeId:
     }
     let asset:Asset|undefined, hash:string|undefined
     if (slot.kind==='image' && el.type==='image' && !meshCard(el) && typeof el.fileId==='string') {
-      const file=session.savedImage(el.fileId)
-      if (!file) throw new Error('The saved original is unavailable for '+name+'.')
-      const comma=file.dataURL.indexOf(',')
-      if (comma<0 || (!previous && file.dataURL.length-comma>Math.ceil(20_000_000/3)*4+1)) throw new Error('Tripo input images must be at most 20 MB.')
-      const bytes=Buffer.from(file.dataURL.slice(comma+1),'base64'), mime=imageMime(bytes)
+      const bytes=await session.savedImage(el.fileId, previous ? undefined : 20_000_000)
+      if (!bytes) throw new Error('The saved original is unavailable for '+name+'.')
+      const mime=imageMime(bytes)
       if (config.operation==='image-to-image') checkEditImage(bytes,mime)
       asset={bytes,mime,filename:'reference.'+extensions[mime]}; hash=tripoHash(bytes)
     } else if (slot.kind==='mesh' && meshCard(el)) {

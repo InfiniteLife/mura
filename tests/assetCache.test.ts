@@ -55,3 +55,30 @@ test('lowering file limits immediately evicts cached entries and zero disables r
   cache.configure({ boardCount: 3, imageMemoryMiB: 256, fileMemoryMiB: 192, fileCount: 0 })
   await cache.read(path, hash(bytes), 'image/png'); expect(cache.stats.bytes).toBe(0)
 })
+
+test('large-board verification retains only bounded identity stamps and never encodes originals', async () => {
+  const { root, path } = await fixture(), png = Buffer.from('89504e470d0a1a0a', 'hex')
+  const second = join(root,'second.png'), third = join(root,'third.png'), cache = new AssetCache(1, 2)
+  for (const file of [path, second, third]) await writeFile(file, png)
+  const verify = (file: string) => cache.verifyOriginal(file, hash(png), 'image/png')
+  await verify(path); await verify(second); await verify(path); await verify(third); await verify(path)
+  expect(cache.stats).toMatchObject({bytes:0, hits:2, reads:3})
+  await verify(second)
+  expect(cache.stats.reads).toBe(4)
+  const before = await stat(path)
+  await writeFile(path, Buffer.alloc(png.length)); await utimes(path, before.atime, before.mtime)
+  await expect(verify(path)).rejects.toThrow(/integrity/i)
+  cache.configure({fileMemoryMiB:0, fileCount:2, boardCount:1, imageMemoryMiB:0})
+  const reads = cache.stats.reads
+  await verify(second); await verify(second)
+  expect(cache.stats.reads).toBe(reads + 2)
+})
+
+test('a matching hash is not enough to serve non-images or MIME mismatches as raster originals', async () => {
+  const { path } = await fixture(), cache = new AssetCache()
+  for (const [bytes, mime] of [[Buffer.from('<svg/>'), 'image/png'], [Buffer.from('89504e470d0a1a0a','hex'), 'image/jpeg'],
+    [Buffer.from('d2c9c6c600000000d7c5c2d0','hex'), 'image/webp']] as const) {
+    await writeFile(path, bytes)
+    await expect(cache.verifyOriginal(path, hash(bytes), mime)).rejects.toThrow(/image|type/i)
+  }
+})

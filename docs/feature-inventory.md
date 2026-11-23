@@ -31,9 +31,11 @@ Only the first development slice is planned in detail. Revisit priorities as the
   it is updated. An open window is not restarted; close/relaunch applies changes.
   Taskbar pinning must retain Mura's identity and launch the same current-version launcher.
 - Multiple saved boards and tabs within the application.
-- Cache recently used board images for frequent tab switching, without keeping
-  every board resident. Implemented with bounded retention in the single editor;
-  saved board JSON and original-file metadata are still checked on each switch.
+- Keep a single editor for frequent tab switching. Image-heavy boards open with
+  lightweight references to verified project originals, and load the images
+  around the current view. Zoom uses the original pixels, not enlarged previews.
+  Small boards retain the bounded image cache. Saved board JSON and original-file
+  metadata are still checked on each switch.
   All four cache limits are configurable in the app and saved locally per computer.
 - Close board tabs without deleting their saved boards; reopen from the sidebar.
   Tabs support right-click actions and remember which boards are open locally.

@@ -1,0 +1,475 @@
+diff --git a/packages/excalidraw/actions/actionClipboard.tsx b/packages/excalidraw/actions/actionClipboard.tsx
+index ab70e855257cd4d109b7c55e27a4f36e496b61cd..9ebc1c9094627b808ef214ed0c44ff179754b368 100644
+--- a/packages/excalidraw/actions/actionClipboard.tsx
++++ b/packages/excalidraw/actions/actionClipboard.tsx
+@@ -16,6 +16,8 @@ import { isFirefox } from "../constants";
+ import { DuplicateIcon, cutIcon, pngIcon, svgIcon } from "../components/icons";
+ import { CaptureUpdateAction } from "../store";
+ import { includeMuraConnections } from "../scene/selection";
++import { isProjectOriginal } from "../element/image";
++import { isInitializedImageElement } from "../element/typeChecks";
+ 
+ export const actionCopy = register({
+   name: "copy",
+@@ -38,8 +40,7 @@ export const actionCopy = register({
+       return {
+         captureUpdate: CaptureUpdateAction.EVENTUALLY,
+         appState: {
+-          ...appState,
+-          errorMessage: error.message,
++          errorMessage: error?.message || t("errors.copyToSystemClipboardFailed"),
+         },
+       };
+     }
+@@ -119,7 +120,18 @@ export const actionCut = register({
+   icon: cutIcon,
+   trackEvent: { category: "element" },
+   perform: (elements, appState, event: ClipboardEvent | null, app) => {
+-    actionCopy.perform(elements, appState, event, app);
++    const reset = app.scene.resetVersion;
++    const copying = actionCopy.perform(elements, appState, event, app);
++    if (app.scene.getSelectedElements({ selectedElementIds: appState.selectedElementIds, includeElementsInFrames: true })
++      .some(el => isInitializedImageElement(el) && isProjectOriginal(app.files[el.fileId]?.dataURL))) {
++      return copying.then(result => {
++        if (app.scene.resetVersion !== reset) return false as const;
++        if (result.appState) return result;
++        // A slow read must not delete a new selection or replace intervening edits.
++        if (app.scene.getElementsIncludingDeleted() !== elements || app.state.selectedElementIds !== appState.selectedElementIds) return false as const;
++        return actionDeleteSelected.perform(elements, app.state, null, app);
++      });
++    }
+     return actionDeleteSelected.perform(elements, appState, null, app);
+   },
+   keyTest: (event) => event[KEYS.CTRL_OR_CMD] && event.key === KEYS.X,
+diff --git a/packages/excalidraw/clipboard.ts b/packages/excalidraw/clipboard.ts
+index 296a3415abf1d1e6e2151c8b28560117217a8287..97bc872ca92e63178e3ec67ce9bfcfc0f8d43d53 100644
+--- a/packages/excalidraw/clipboard.ts
++++ b/packages/excalidraw/clipboard.ts
+@@ -19,6 +19,8 @@ import { mutateElement } from "./element/mutateElement";
+ import { getContainingFrame } from "./frame";
+ import { arrayToMap, isMemberOf, isPromiseLike } from "./utils";
+ import { createFile, isSupportedImageFileType } from "./data/blob";
++import { portableFiles } from "./data/json";
++import { isProjectOriginal } from "./element/image";
+ import { ExcalidrawError } from "./errors";
+ 
+ type ElementsClipboard = {
+@@ -143,7 +145,9 @@ export const serializeAsClipboardJSON = ({
+     if (isInitializedImageElement(element)) {
+       foundFile = true;
+       if (files && files[element.fileId]) {
+-        acc[element.fileId] = files[element.fileId];
++        const file = files[element.fileId];
++        if (isProjectOriginal(file.dataURL)) throw new Error("Original image bytes are required for clipboard serialization");
++        acc[element.fileId] = file;
+       }
+     }
+     return acc;
+@@ -184,8 +188,9 @@ export const copyToClipboard = async (
+   /** supply if available to make the operation more certain to succeed */
+   clipboardEvent?: ClipboardEvent | null,
+ ) => {
++  const originals = files && portableFiles(elements, files);
+   await copyTextToSystemClipboard(
+-    serializeAsClipboardJSON({ elements, files }),
++    serializeAsClipboardJSON({ elements, files: originals ? await originals : files }),
+     clipboardEvent,
+   );
+ };
+diff --git a/packages/excalidraw/components/App.tsx b/packages/excalidraw/components/App.tsx
+index 312ee1309e5501e9755254d54353acad75eb1ba3..3844772945a64bc8b32a9af0f29e0b8ccf7cb115 100644
+--- a/packages/excalidraw/components/App.tsx
++++ b/packages/excalidraw/components/App.tsx
+@@ -322,9 +322,12 @@ import {
+ } from "../data/blob";
+ import {
+   getInitializedImageElements,
++  isProjectOriginal,
+   loadHTMLImageElement,
+   normalizeSVG,
+   updateImageCache as _updateImageCache,
++  viewportOriginalIds,
++  ViewportOriginals,
+ } from "../element/image";
+ import throttle from "lodash.throttle";
+ import type { FileSystemHandle } from "../data/filesystem";
+@@ -589,6 +592,10 @@ class App extends React.Component<AppProps, AppState> {
+ 
+   public files: BinaryFiles = {};
+   public imageCache: AppClassProperties["imageCache"] = new Map();
++  private hasViewportOriginals = false;
++  private previousImageViewport: App["visibleElements"] | null = null;
++  private viewportOriginals = new ViewportOriginals(this.imageCache, () => this.scene.triggerUpdate(),
++    (id) => this.setState({ errorMessage: `Could not load the original image: ${id}` }));
+   private iFrameRefs = new Map<ExcalidrawElement["id"], HTMLIFrameElement>();
+   /**
+    * Indicates whether the embeddable's url has been validated for rendering.
+@@ -2252,8 +2259,10 @@ class App extends React.Component<AppProps, AppState> {
+    * ! Do not use to clear scene user action !
+    */
+   private resetScene = withBatchedUpdates(
+-    (opts?: { resetLoadingState: boolean }) => {
++    (opts?: { resetLoadingState: boolean; projectImageBudget?: number }) => {
+       this.scene.resetVersion++;
++      this.viewportOriginals.reset(opts?.projectImageBudget);
++      this.previousImageViewport = null;
+       this.cancelInProgressAnimation?.();
+       this.scene.replaceAllElements([]);
+       this.setState((state) => ({
+@@ -2520,6 +2529,7 @@ class App extends React.Component<AppProps, AppState> {
+   }
+ 
+   public componentWillUnmount() {
++    this.viewportOriginals.reset();
+     (window as any).launchQueue?.setConsumer(() => {});
+     this.renderer.destroy();
+     this.scene.destroy();
+@@ -2705,6 +2715,11 @@ class App extends React.Component<AppProps, AppState> {
+ 
+   componentDidUpdate(prevProps: AppProps, prevState: AppState) {
+     this.updateEmbeddables();
++    if (this.hasViewportOriginals && this.previousImageViewport !== this.visibleElements) {
++      this.previousImageViewport = this.visibleElements;
++      this.viewportOriginals.update(viewportOriginalIds(this.visibleElements,
++        this.scene.getNonDeletedElementsMap(), this.state, this.files), this.files);
++    }
+     const elements = this.scene.getElementsIncludingDeleted();
+     const elementsMap = this.scene.getElementsMapIncludingDeleted();
+     const nonDeletedElementsMap = this.scene.getNonDeletedElementsMap();
+@@ -3871,6 +3886,7 @@ class App extends React.Component<AppProps, AppState> {
+     const _files = Array.isArray(files) ? files : Object.values(files);
+ 
+     for (const fileData of _files) {
++      if (isProjectOriginal(fileData.dataURL)) this.hasViewportOriginals = true;
+       if (nextFiles[fileData.id]) {
+         continue;
+       }
+@@ -3878,7 +3894,7 @@ class App extends React.Component<AppProps, AppState> {
+       addedFiles[fileData.id] = fileData;
+       nextFiles[fileData.id] = fileData;
+ 
+-      if (fileData.mimeType === MIME_TYPES.svg) {
++      if (fileData.mimeType === MIME_TYPES.svg && !isProjectOriginal(fileData.dataURL)) {
+         try {
+           const restoredDataURL = getDataURL_sync(
+             normalizeSVG(dataURLToString(fileData.dataURL)),
+@@ -10107,7 +10123,8 @@ class App extends React.Component<AppProps, AppState> {
+     files: BinaryFiles = this.files,
+   ) => {
+     const uncachedImageElements = imageElements.filter(
+-      (element) => !element.isDeleted && !this.imageCache.has(element.fileId),
++      (element) => !element.isDeleted && !this.imageCache.has(element.fileId) &&
++        !isProjectOriginal(files[element.fileId]?.dataURL),
+     );
+ 
+     if (uncachedImageElements.length) {
+diff --git a/packages/excalidraw/data/index.ts b/packages/excalidraw/data/index.ts
+index 04cdcaf95e247c1c65dffef368fa2ab140e376bb..3b7288f6d7a1f79a42b16d00de41c09eea5d654e 100644
+--- a/packages/excalidraw/data/index.ts
++++ b/packages/excalidraw/data/index.ts
+@@ -26,7 +26,7 @@ import { cloneJSON } from "../utils";
+ import { canvasToBlob } from "./blob";
+ import type { FileSystemHandle } from "./filesystem";
+ import { fileSave } from "./filesystem";
+-import { serializeAsJSON } from "./json";
++import { portableFiles, serializeAsJSON } from "./json";
+ 
+ export { loadFromBlob } from "./blob";
+ export { loadFromJSON, saveAsJSON } from "./json";
+@@ -146,6 +146,10 @@ export const exportCanvas = async (
+     }
+   }
+ 
++  if (type === "png" && appState.exportEmbedScene) {
++    const originals = portableFiles(elements, files);
++    if (originals) files = await originals;
++  }
+   const tempCanvas = exportToCanvas(elements, appState, files, {
+     exportBackground,
+     viewBackgroundColor,
+diff --git a/packages/excalidraw/data/json.ts b/packages/excalidraw/data/json.ts
+index 1270fd1b461c4388962673548a014541ab250786..439533bf1c5109627b04b40657bde2e6ee401bd7 100644
+--- a/packages/excalidraw/data/json.ts
++++ b/packages/excalidraw/data/json.ts
+@@ -8,9 +8,10 @@ import {
+   VERSIONS,
+ } from "../constants";
+ import { clearElementsForDatabase, clearElementsForExport } from "../element";
++import { isProjectOriginal } from "../element/image";
+ import type { ExcalidrawElement } from "../element/types";
+ import type { AppState, BinaryFiles, LibraryItems } from "../types";
+-import { isImageFileHandle, loadFromBlob, normalizeFile } from "./blob";
++import { getDataURL, isImageFileHandle, loadFromBlob, normalizeFile } from "./blob";
+ 
+ import type {
+   ExportedDataState,
+@@ -40,6 +41,27 @@ const filterOutDeletedFiles = (
+   return nextFiles;
+ };
+ 
++// A sync serializer cannot read the original. Keep ordinary embedded data on
++// its synchronous path; async export/copy entry points resolve only their selection.
++export const portableFiles = (elements: readonly ExcalidrawElement[], files: BinaryFiles) => {
++  const selected = filterOutDeletedFiles(elements, files);
++  const originals = Object.values(selected).filter(file => isProjectOriginal(file.dataURL));
++  if (!originals.length) return null;
++  return (async () => {
++    for (const file of originals) {
++      try {
++        const response = await fetch(file.dataURL, { credentials: "omit", redirect: "error" });
++        if (!response.ok) throw new Error(`HTTP ${response.status}`);
++        selected[file.id] = { ...file, dataURL: await getDataURL(await response.blob()) };
++      } catch (error) {
++        const reason = error instanceof Error ? ` (${error.message})` : "";
++        throw new Error(`Could not read the original image: ${file.id}${reason}`);
++      }
++    }
++    return selected;
++  })();
++};
++
+ export const serializeAsJSON = (
+   elements: readonly ExcalidrawElement[],
+   appState: Partial<AppState>,
+@@ -65,6 +87,9 @@ export const serializeAsJSON = (
+           undefined,
+   };
+ 
++  if (data.files && Object.values(data.files).some(file => isProjectOriginal(file.dataURL))) {
++    throw new Error("Original image bytes are required for scene serialization");
++  }
+   return JSON.stringify(data, null, 2);
+ };
+ 
+@@ -75,7 +100,8 @@ export const saveAsJSON = async (
+   /** filename */
+   name: string = appState.name || DEFAULT_FILENAME,
+ ) => {
+-  const serialized = serializeAsJSON(elements, appState, files, "local");
++  const originals = portableFiles(elements, files);
++  const serialized = serializeAsJSON(elements, appState, originals ? await originals : files, "local");
+   const blob = new Blob([serialized], {
+     type: MIME_TYPES.excalidraw,
+   });
+diff --git a/packages/excalidraw/element/image.ts b/packages/excalidraw/element/image.ts
+index 32644b64d1b07ea8006b38225ca5cd5f6059ddb9..25708af9530765a122ef773bac61861a74b88016 100644
+--- a/packages/excalidraw/element/image.ts
++++ b/packages/excalidraw/element/image.ts
+@@ -3,27 +3,148 @@
+ // -----------------------------------------------------------------------------
+ 
+ import { MIME_TYPES, SVG_NS } from "../constants";
+-import type { AppClassProperties, DataURL, BinaryFiles } from "../types";
++import type { AppClassProperties, AppState, DataURL, BinaryFiles } from "../types";
++import { doBoundsIntersect, getElementBounds, getVisibleSceneBounds } from "./bounds";
+ import { isInitializedImageElement } from "./typeChecks";
+ import type {
+   ExcalidrawElement,
++  ElementsMap,
+   FileId,
+   InitializedExcalidrawImageElement,
+ } from "./types";
+ 
+-export const loadHTMLImageElement = (dataURL: DataURL) => {
++export const isProjectOriginal = (url?: string) => !!url?.startsWith("mura-asset://");
++
++export const loadHTMLImageElement = (dataURL: DataURL, signal?: AbortSignal) => {
+   return new Promise<HTMLImageElement>((resolve, reject) => {
+     const image = new Image();
++    const abort = () => {
++      image.onload = image.onerror = null;
++      image.removeAttribute("src");
++      reject(new DOMException("Original no longer in view", "AbortError"));
++    };
++    if (signal?.aborted) { abort(); return; }
++    signal?.addEventListener("abort", abort, { once: true });
++    if (isProjectOriginal(dataURL)) image.crossOrigin = "anonymous";
+     image.onload = () => {
++      signal?.removeEventListener("abort", abort);
+       resolve(image);
+     };
+     image.onerror = (error) => {
++      signal?.removeEventListener("abort", abort);
+       reject(error);
+     };
+     image.src = dataURL;
+   });
+ };
+ 
++// Ordinary embedded files keep upstream's eager behavior. For original-file
++// URLs use the renderer's actual visible list, then a small ring in CSS pixels.
++export const viewportOriginalIds = (
++  visible: readonly ExcalidrawElement[], elements: ElementsMap, state: AppState, files: BinaryFiles,
++) => {
++  const ids = new Set<FileId>();
++  if (state.width <= 0 || state.height <= 0) return ids;
++  for (const el of visible) {
++    if (isInitializedImageElement(el) && isProjectOriginal(files[el.fileId]?.dataURL)) ids.add(el.fileId);
++  }
++  const [x1, y1, x2, y2] = getVisibleSceneBounds(state);
++  const pad = 96 / state.zoom.value;
++  let near = 0;
++  for (const el of elements.values()) {
++    if (isInitializedImageElement(el) && !ids.has(el.fileId) && isProjectOriginal(files[el.fileId]?.dataURL) &&
++        doBoundsIntersect(getElementBounds(el, elements), [x1-pad, y1-pad, x2+pad, y2+pad])) {
++      ids.add(el.fileId);
++      if (++near === 3) break;
++    }
++  }
++  return ids;
++};
++
++type OriginalEntry = { url: DataURL; controller: AbortController; bytes: number; warm: boolean };
++
++// The image cache itself remains the renderer's single source of bitmaps.
++// Only completed members of a departing viewport may survive a host reset.
++export class ViewportOriginals {
++  private entries = new Map<FileId, OriginalEntry>();
++  private queue: BinaryFiles[string][] = [];
++  private pending = 0;
++  private budget = 0;
++  private repaint = 0;
++  constructor(private cache: AppClassProperties["imageCache"], private changed: () => void,
++    private failed: (id: FileId) => void) {}
++
++  private drop(id: FileId, entry: OriginalEntry) {
++    entry.controller.abort();
++    this.cache.delete(id);
++    this.entries.delete(id);
++  }
++
++  private trimWarm() {
++    let bytes = 0;
++    for (const entry of this.entries.values()) bytes += entry.bytes;
++    for (const [id, entry] of this.entries) {
++      if (bytes <= this.budget) break;
++      if (entry.warm) { bytes -= entry.bytes; this.drop(id, entry); }
++    }
++  }
++
++  reset(budget = 0) {
++    this.budget = Number.isFinite(budget) ? Math.max(0, budget) : 0;
++    cancelAnimationFrame(this.repaint);
++    this.repaint = 0;
++    this.queue = [];
++    for (const [id, entry] of this.entries) {
++      if (this.budget && entry.bytes) entry.warm = true;
++      else this.drop(id, entry);
++    }
++    this.trimWarm();
++  }
++
++  update(wanted: Set<FileId>, files: BinaryFiles) {
++    for (const [id, entry] of this.entries) {
++      if ((!entry.warm && !wanted.has(id)) || !this.cache.has(id) ||
++          (wanted.has(id) && files[id]?.dataURL !== entry.url)) this.drop(id, entry);
++    }
++    this.queue = [];
++    for (const id of wanted) {
++      const entry = this.entries.get(id);
++      if (!entry) this.queue.push(files[id]);
++      else if (entry.warm) {
++        entry.warm = false;
++        this.entries.delete(id);
++        this.entries.set(id, entry);
++      }
++    }
++    this.queue.reverse();
++    this.drain();
++  }
++
++  private drain() {
++    while (this.pending < 4 && this.queue.length) {
++      const { id, dataURL, mimeType } = this.queue.pop()!;
++      if (mimeType === MIME_TYPES.binary) continue;
++      const controller = new AbortController();
++      const entry = { controller, url: dataURL, bytes: 0, warm: false };
++      this.entries.set(id, entry);
++      this.pending++;
++      const loading = loadHTMLImageElement(dataURL, controller.signal);
++      this.cache.set(id, { image: loading, mimeType });
++      void loading.then(image => {
++        if (controller.signal.aborted) return;
++        this.cache.set(id, { image, mimeType });
++        entry.bytes = image.naturalWidth * image.naturalHeight * 8;
++        this.trimWarm();
++        if (!this.repaint) this.repaint = requestAnimationFrame(() => {
++          this.repaint = 0; this.changed();
++        });
++      }, () => {
++        if (!controller.signal.aborted) this.failed(id);
++      }).finally(() => { this.pending--; this.drain(); });
++    }
++  }
++}
++
+ /** NOTE: updates cache even if already populated with given image. Thus,
+  * you should filter out the images upstream if you want to optimize this. */
+ export const updateImageCache = async ({
+diff --git a/packages/excalidraw/scene/export.ts b/packages/excalidraw/scene/export.ts
+index 7b3325690291d72de8e57bfd587f7103b01c9125..7e05e54e5ddc54fdf8c57adf55c68e644fbc8ebe 100644
+--- a/packages/excalidraw/scene/export.ts
++++ b/packages/excalidraw/scene/export.ts
+@@ -22,9 +22,10 @@ import {
+   EXPORT_DATA_TYPES,
+ } from "../constants";
+ import { getDefaultAppState } from "../appState";
+-import { serializeAsJSON } from "../data/json";
++import { portableFiles, serializeAsJSON } from "../data/json";
+ import {
+   getInitializedImageElements,
++  isProjectOriginal,
+   updateImageCache,
+ } from "../element/image";
+ import {
+@@ -211,13 +212,16 @@ export const exportToCanvas = async (
+ 
+   const defaultAppState = getDefaultAppState();
+ 
+-  const { imageCache } = await updateImageCache({
++  const { imageCache, erroredFiles } = await updateImageCache({
+     imageCache: new Map(),
+     fileIds: getInitializedImageElements(elementsForRender).map(
+       (element) => element.fileId,
+     ),
+     files,
+   });
++  for (const id of erroredFiles.keys()) {
++    if (isProjectOriginal(files[id]?.dataURL)) throw new Error(`Could not export the original image: ${id}`);
++  }
+ 
+   renderStaticScene({
+     canvas,
+@@ -284,6 +288,8 @@ export const exportToSvg = async (
+     reuseImages?: boolean;
+   },
+ ): Promise<SVGSVGElement> => {
++  const originals = files && portableFiles(elements, files);
++  if (originals) files = await originals;
+   const frameRendering = getFrameRenderingConfig(
+     opts?.exportingFrame ?? null,
+     appState.frameRendering ?? null,
+diff --git a/packages/utils/export.ts b/packages/utils/export.ts
+index 22287ce7e6693704a738d3c9c7e3551bc181d79e..bc429a8fa4f7de5adbab3131653ade5bf1376188 100644
+--- a/packages/utils/export.ts
++++ b/packages/utils/export.ts
+@@ -12,7 +12,7 @@ import type {
+ import { restore } from "@excalidraw/excalidraw/data/restore";
+ import { MIME_TYPES } from "@excalidraw/excalidraw/constants";
+ import { encodePngMetadata } from "@excalidraw/excalidraw/data/image";
+-import { serializeAsJSON } from "@excalidraw/excalidraw/data/json";
++import { portableFiles, serializeAsJSON } from "@excalidraw/excalidraw/data/json";
+ import {
+   copyBlobToClipboardAsPng,
+   copyTextToSystemClipboard,
+@@ -123,6 +123,10 @@ export const exportToBlob = async (
+     };
+   }
+ 
++  if (mimeType === MIME_TYPES.png && opts.appState?.exportEmbedScene && opts.files) {
++    const originals = portableFiles(opts.elements, opts.files);
++    if (originals) opts = { ...opts, files: await originals };
++  }
+   const canvas = await exportToCanvas(opts);
+ 
+   quality = quality ? quality : /image\/jpe?g/.test(mimeType) ? 0.92 : 0.8;

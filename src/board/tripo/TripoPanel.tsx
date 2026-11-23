@@ -65,7 +65,7 @@ export function TripoPanel({item,api,actions,busy,enabled,settings}:{item:Elemen
           {[...bound.map(b=>b.elementId),...(bound.length<slot.max?['']:[])].map((id,i)=>{
             const chosen=elements.find(e=>e.id===id), options=choices.filter(e=>e.id===id || !bound.some(b=>b.elementId===e.id))
             return <label key={id || 'add'} className="tripo-binding">
-              {chosen?.type==='image' && chosen.fileId && <img alt="" src={api.getFiles()[chosen.fileId]?.dataURL}/>}
+              {chosen?.type==='image' && chosen.fileId && <img alt="" crossOrigin="anonymous" src={api.getFiles()[chosen.fileId]?.dataURL}/>}
               <select aria-label={slot.label+' board input '+(i+1)} value={id} onChange={e=>replace(id,e.target.value)}>
                 <option value="">{id?'Remove input':slot.kind==='prompt'?'Connect board text…':'Choose board item…'}</option>
                 {id && !options.some(e=>e.id===id) && <option value={id}>Missing input</option>}

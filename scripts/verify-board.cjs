@@ -1,9 +1,12 @@
-// Built-app check with temporary profiles and generated fixtures. Replaces clipboard.
+// Built-app check with temporary profiles, generated fixtures and an isolated clipboard.
 const assert = require('node:assert/strict')
+const { execFile } = require('node:child_process')
+const { promisify } = require('node:util')
 const { _electron } = require('playwright')
 const { mkdtemp, mkdir, writeFile, readdir, readFile } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
+const { hiddenFrameArgs, enableHiddenFrames } = require('./fixtures/hidden-frames.cjs')
 const { verifyNavigation } = require('../experiments/excalidraw/verify-navigation.cjs')
 const { verifyRenderer } = require('../experiments/excalidraw/verify-renderer.cjs')
 const pin = require('../vendor/excalidraw/upstream.json')
@@ -12,11 +15,22 @@ const report = { date: new Date().toISOString(), checks: [], errors: [], remoteR
 let app, page
 const passed = (name, evidence) => { report.checks.push({ name, evidence }); console.log(`PASS ${name}`) }
 const state = () => page.evaluate(() => window.trial.read())
+const savedContent = () => page.evaluate(async () => {
+  const snapshot = window.trial.read(), files = {}
+  for (const [id, file] of Object.entries(snapshot.files)) {
+    const response = await fetch(file.dataURL)
+    if (!response.ok) throw new Error('Could not read restored original')
+    files[id] = { id, mimeType: file.mimeType, created: file.created,
+      hash: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await response.arrayBuffer()))) }
+  }
+  return { ...snapshot, files }
+})
 const count = n => page.waitForFunction(n => window.trial.api.getSceneElements().length === n, n)
 async function launch(profile) {
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
-  app = await _electron.launch({ executablePath: require('electron'), args: [join(__dirname, '..'), `--user-data-dir=${profile}`, '--verify-board'], env })
+  app = await _electron.launch({ executablePath: require('electron'), args: [join(__dirname, '..'), `--user-data-dir=${profile}`, '--verify-board', ...hiddenFrameArgs], env })
   page = await app.firstWindow(); page.setDefaultTimeout(10000)
+  await enableHiddenFrames(page)
   page.on('pageerror', error => report.errors.push(error.message))
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()) })
   page.on('request', request => { if (/^https?:/.test(request.url())) report.remoteRequests.push(request.url()) })
@@ -74,42 +88,24 @@ async function run() {
   await page.evaluate(() => {
     const api = window.trial.api, e = api.getSceneElements()[0]
     api.updateScene({ appState: { selectedElementIds: { [e.id]: true } } })
+    Object.defineProperty(navigator.clipboard, 'write', { configurable: true, value: async items => { window.boardClipboard = items } })
   })
   await page.getByRole('button', { name: 'Details', exact: true }).click()
   await page.getByRole('button', { name: 'Copy original PNG', exact: true }).click()
   await page.getByRole('button', { name: 'Details', exact: true }).click()
   await page.getByRole('status').filter({ hasText: 'Original PNG copied' }).waitFor()
-  const clipboardSize = await app.evaluate(async ({ clipboard, nativeImage }) => {
-    const items = await clipboard.read(), item = items.find(item => item.types.includes('image/png'))
-    return nativeImage.createFromBuffer(Buffer.from(await (await item.getType('image/png')).arrayBuffer())).getSize()
-  })
-  assert.deepEqual(clipboardSize, { width: 3840, height: 2160 })
-  // Windows/Chromium may re-encode PNGs; the import must preserve the bytes
-  // actually delivered by the clipboard, not the pre-clipboard PNG encoding.
   const clipboardPNG = await page.evaluate(async () => {
-    const item = (await navigator.clipboard.read()).find(item => item.types.includes('image/png'))
+    const item = window.boardClipboard.find(item => item.types.includes('image/png'))
     const blob = await item.getType('image/png'), bitmap = await createImageBitmap(blob)
     const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].map(n => n.toString(16).padStart(2, '0')).join('')
     const result = { width: bitmap.width, height: bitmap.height, hash }; bitmap.close(); return result
   })
-  await page.mouse.click(900, 650, { button: 'right' })
-  await page.getByTestId('paste').click(); await count(3)
-  const menuImage = await page.evaluate(async () => {
-    const api = window.trial.api, element = api.getSceneElements().at(-1)
-    const blob = await (await fetch(api.getFiles()[element.fileId].dataURL)).blob(), bitmap = await createImageBitmap(blob)
-    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].map(n => n.toString(16).padStart(2, '0')).join('')
-    const result = { width: bitmap.width, height: bitmap.height, hash }; bitmap.close(); return result
-  })
-  assert.deepEqual(menuImage, clipboardPNG)
-  await page.locator('.excalidraw').focus(); await page.keyboard.press('Control+v'); await count(4)
-  await page.keyboard.press('Control+c')
-  await page.waitForFunction(async () => (await navigator.clipboard.readText()).includes('excalidraw/clipboard'))
-  // Upstream scene paste requires the pointer over the canvas, not the copy button.
-  await page.mouse.move(900, 650)
-  await page.keyboard.press('Control+v'); await count(5)
-  passed('Original PNG clipboard, keyboard/context-menu image paste, and internal scene copying')
+  assert.deepEqual(clipboardPNG, sources[0])
+  await promisify(execFile)(process.execPath, [join(__dirname, 'verify-image-clipboard.cjs')])
+  passed('Original PNG bytes, keyboard copy and private scene/context-menu paste using an isolated clipboard')
 
   // A real text-edit gesture exercises bundled font loading, not just API insertion.
+  await page.locator('.excalidraw').focus()
   await page.keyboard.press('Escape')
   await page.evaluate(() => window.trial.api.updateScene({ appState: { zoom: { value: 1 }, scrollX: 0, scrollY: 0 } }))
   await page.keyboard.press('t'); await page.mouse.click(700, 500); await page.keyboard.type('Mura offline note'); await page.keyboard.press('Escape')
@@ -140,10 +136,10 @@ async function run() {
   await app.evaluate(({ dialog }, path) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] }) }, projectRoot)
   await page.getByRole('button', { name: 'Save project as...', exact: true }).click()
   await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor()
-  const saved = await state()
+  const saved = await savedContent()
   await app.close(); app = null; await launch(profile)
   await page.getByRole('status').filter({ hasText: 'Project opened' }).waitFor()
-  const reopened = await state()
+  const reopened = await savedContent()
   const normalize = elements => JSON.parse(JSON.stringify(elements.map(e => ({ ...e, boundElements: e.boundElements || [] }))))
   assert.deepEqual(normalize(reopened.elements), normalize(saved.elements)); assert.deepEqual(reopened.files, saved.files)
   assert.deepEqual(reopened.appState, saved.appState)

@@ -1,14 +1,17 @@
-import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, protocol, session } from 'electron'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isAllowedNavigation } from './windowPolicy'
 import { registerProjectIpc } from './projectIpc'
+import { originalScheme } from './projectOriginals'
 import { registerImageClipboardIpc } from './imageClipboard'
 import { muraAppId, windowsLaunch } from '../../scripts/windows-launch.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const legacy = process.env.MURA_LEGACY_BOARD === '1'
 const hiddenCheck = app.commandLine.hasSwitch('verify-board') && !app.commandLine.hasSwitch('verify-visible')
+if (!legacy) protocol.registerSchemesAsPrivileged([{ scheme: originalScheme,
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
 app.setName('Mura')
 if (process.platform === 'win32') app.setAppUserModelId(muraAppId)
 app.setPath('userData', app.commandLine.getSwitchValue('user-data-dir') ||
@@ -73,7 +76,8 @@ if (!app.requestSingleInstanceLock()) {
     }
     ipcMain.handle('mura:get-version', event => { assertTrusted(event); return app.getVersion() })
     if (!legacy) {
-      await registerProjectIpc(window, app.getPath('userData'), assertTrusted)
+      const serveOriginal = await registerProjectIpc(window, app.getPath('userData'), assertTrusted)
+      window.webContents.session.protocol.handle(originalScheme, request => serveOriginal(request, appUrl))
       registerImageClipboardIpc(join(app.getPath('temp'), 'mura-clipboard'), assertTrusted)
     }
     await window.loadURL(appUrl)

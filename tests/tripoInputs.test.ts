@@ -6,6 +6,8 @@ import { crc32, deflateSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MeshSources } from '../src/main/mesh/sources'
 import { createProject } from '../src/main/projectStore'
+import { AssetCache } from '../src/main/assetCache'
+import { DesktopOriginals } from '../src/main/projectOriginals'
 import { originOf, prepareTripo } from '../src/main/tripo/inputs'
 import { tripoHash, TripoRuns } from '../src/main/tripo/runs'
 import type { ImageFile, SceneElement } from '../src/shared/project'
@@ -49,11 +51,12 @@ function image(id: string, extra: Record<string, unknown> = {}): SceneElement {
 }
 const file = (id: string, bytes: Buffer): ImageFile => ({ id, mimeType: 'image/png', created: 0, dataURL: 'data:image/png;base64,' + bytes.toString('base64') })
 
-async function fixture() {
+async function fixture(desktop = false) {
   const dir = await mkdtemp(join(tmpdir(), 'mura-tripo-inputs-'))
   clean.push(() => rm(dir, { recursive: true, force: true }))
   const profile = join(dir, 'profile')
-  const session = await createProject(join(dir, 'project'), profile, { elements: [], appState: {}, files: {} })
+  const session = await createProject(join(dir, 'project'), profile, { elements: [], appState: {}, files: {} }, undefined,
+    desktop ? new DesktopOriginals(new AssetCache()) : undefined)
   const runs = new TripoRuns(profile, () => {})
   clean.push(() => runs.shutdown())
   const save = async (elements: SceneElement[], files: ImageFile[]) => session.save({ elements, appState: {}, files: Object.fromEntries(files.map(f => [f.id, f])) })
@@ -79,10 +82,21 @@ async function fixture() {
       taskType: first.taskType, kind: first.kind, role: first.role }
     return marker
   }
-  return { save, prepare, makeMesh, produce }
+  return { save, prepare, makeMesh, produce, session }
 }
 
 describe('saved Tripo inputs', () => {
+  it('resolves just the selected native original from a heavy board without loading unrelated images', async () => {
+    const f = await fixture(true), images = Array.from({ length:16 }, (_, i) => file('item-' + i, png(i)))
+    await f.save([...images.map(f => image(f.id)), step(defaultTripoConfig('image-to-model'), [bind('image', 'item-2')])], images)
+    expect(f.session.document().snapshot.files['item-2'].dataURL).toMatch(/^mura-asset:\/\//)
+    await rm(join(f.session.root, 'assets', tripoHash(png(1)) + '.png'))
+    const prepared = await f.prepare(), send = vi.fn(async () => 'file_selected')
+    await prepared.upload(send)
+    expect(send).toHaveBeenCalledExactlyOnceWith(png(2), 'reference.png', 'image/png')
+    await writeFile(join(f.session.root, 'assets', tripoHash(png(2)) + '.png'), png(3))
+    await expect(f.prepare()).rejects.toThrow(/integrity/i)
+  })
   it('uploads a linked GLB original rather than its display poster, then refuses a changed file', async () => {
     const f = await fixture(), { bytes, poster, source, card } = await f.makeMesh()
     await f.save([image('poster', { muraMesh: card }), step(defaultTripoConfig('import-model'), [bind('mesh', 'poster')])], [poster])
