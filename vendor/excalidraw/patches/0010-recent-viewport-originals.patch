@@ -1,0 +1,272 @@
+diff --git a/packages/excalidraw/components/App.tsx b/packages/excalidraw/components/App.tsx
+index 3844772945a64bc8b32a9af0f29e0b8ccf7cb115..64dc208a7199595580e6294a3d062a7d04a045ce 100644
+--- a/packages/excalidraw/components/App.tsx
++++ b/packages/excalidraw/components/App.tsx
+@@ -680,6 +680,7 @@ class App extends React.Component<AppProps, AppState> {
+ 
+   constructor(props: AppProps) {
+     super(props);
++    this.viewportOriginals.setBudget(props.projectImageBudget);
+     const defaultAppState = getDefaultAppState();
+     const {
+       excalidrawAPI,
+@@ -2715,7 +2716,11 @@ class App extends React.Component<AppProps, AppState> {
+ 
+   componentDidUpdate(prevProps: AppProps, prevState: AppState) {
+     this.updateEmbeddables();
+-    if (this.hasViewportOriginals && this.previousImageViewport !== this.visibleElements) {
++    const budgetChanged = prevProps.projectImageBudget !== this.props.projectImageBudget;
++    if (budgetChanged) {
++      this.viewportOriginals.setBudget(this.props.projectImageBudget);
++    }
++    if (this.hasViewportOriginals && (budgetChanged || this.previousImageViewport !== this.visibleElements)) {
+       this.previousImageViewport = this.visibleElements;
+       this.viewportOriginals.update(viewportOriginalIds(this.visibleElements,
+         this.scene.getNonDeletedElementsMap(), this.state, this.files), this.files);
+diff --git a/packages/excalidraw/element/image.ts b/packages/excalidraw/element/image.ts
+index 25708af9530765a122ef773bac61861a74b88016..74f81f795f390df8fe8f8de1a10ba915029eed9c 100644
+--- a/packages/excalidraw/element/image.ts
++++ b/packages/excalidraw/element/image.ts
+@@ -4,7 +4,7 @@
+ 
+ import { MIME_TYPES, SVG_NS } from "../constants";
+ import type { AppClassProperties, AppState, DataURL, BinaryFiles } from "../types";
+-import { doBoundsIntersect, getElementBounds, getVisibleSceneBounds } from "./bounds";
++import { type Bounds, doBoundsIntersect, getElementBounds, getVisibleSceneBounds } from "./bounds";
+ import { isInitializedImageElement } from "./typeChecks";
+ import type {
+   ExcalidrawElement,
+@@ -43,32 +43,44 @@ export const loadHTMLImageElement = (dataURL: DataURL, signal?: AbortSignal) =>
+ export const viewportOriginalIds = (
+   visible: readonly ExcalidrawElement[], elements: ElementsMap, state: AppState, files: BinaryFiles,
+ ) => {
+-  const ids = new Set<FileId>();
+-  if (state.width <= 0 || state.height <= 0) return ids;
++  const onScreen = new Set<FileId>(), nearby = new Set<FileId>();
++  if (state.width <= 0 || state.height <= 0) return { onScreen, nearby };
+   for (const el of visible) {
+-    if (isInitializedImageElement(el) && isProjectOriginal(files[el.fileId]?.dataURL)) ids.add(el.fileId);
++    if (isInitializedImageElement(el) && isProjectOriginal(files[el.fileId]?.dataURL)) onScreen.add(el.fileId);
+   }
+   const [x1, y1, x2, y2] = getVisibleSceneBounds(state);
+   const pad = 96 / state.zoom.value;
+-  let near = 0;
++  const rim: Bounds = [x1-pad, y1-pad, x2+pad, y2+pad];
+   for (const el of elements.values()) {
+-    if (isInitializedImageElement(el) && !ids.has(el.fileId) && isProjectOriginal(files[el.fileId]?.dataURL) &&
+-        doBoundsIntersect(getElementBounds(el, elements), [x1-pad, y1-pad, x2+pad, y2+pad])) {
+-      ids.add(el.fileId);
+-      if (++near === 3) break;
++    if (isInitializedImageElement(el) && !onScreen.has(el.fileId) && isProjectOriginal(files[el.fileId]?.dataURL) &&
++        doBoundsIntersect(getElementBounds(el, elements), rim)) {
++      nearby.add(el.fileId);
++      if (nearby.size === 3) break;
+     }
+   }
+-  return ids;
++  return { onScreen, nearby };
+ };
+ 
+-type OriginalEntry = { url: DataURL; controller: AbortController; bytes: number; warm: boolean };
++type OriginalEntry = { id: FileId; url: DataURL; controller: AbortController; bytes: number; loading: boolean };
++const sameIds = (a: Set<FileId>, b: Set<FileId>) => {
++  if (a.size !== b.size) return false;
++  for (const id of a) if (!b.has(id)) return false;
++  return true;
++};
+ 
+-// The image cache itself remains the renderer's single source of bitmaps.
+-// Only completed members of a departing viewport may survive a host reset.
++// A visible bitmap is pinned. Offscreen, reclaim speculative images before
++// those the user actually saw; insertion order in recent is last departure.
+ export class ViewportOriginals {
+   private entries = new Map<FileId, OriginalEntry>();
++  private recent = new Set<FileId>();
++  private speculative = new Set<FileId>();
++  private skippedNear = new Set<FileId>();
++  private onScreen = new Set<FileId>();
++  private nearby = new Set<FileId>();
++  private files: BinaryFiles | null = null;
+   private queue: BinaryFiles[string][] = [];
+-  private pending = 0;
++  private inFlight = new Set<OriginalEntry>();
++  private bytes = 0;
+   private budget = 0;
+   private repaint = 0;
+   constructor(private cache: AppClassProperties["imageCache"], private changed: () => void,
+@@ -76,44 +88,86 @@ export class ViewportOriginals {
+ 
+   private drop(id: FileId, entry: OriginalEntry) {
+     entry.controller.abort();
++    this.bytes -= entry.bytes;
++    this.recent.delete(id);
++    this.speculative.delete(id);
+     this.cache.delete(id);
+     this.entries.delete(id);
+   }
+ 
+   private trimWarm() {
+-    let bytes = 0;
+-    for (const entry of this.entries.values()) bytes += entry.bytes;
+-    for (const [id, entry] of this.entries) {
+-      if (bytes <= this.budget) break;
+-      if (entry.warm) { bytes -= entry.bytes; this.drop(id, entry); }
++    for (const standby of [this.speculative, this.recent]) {
++      for (const id of standby) {
++        if (this.budget && this.bytes <= this.budget) return;
++        if (this.nearby.has(id)) this.skippedNear.add(id);
++        this.drop(id, this.entries.get(id)!);
++      }
+     }
+   }
+ 
++  setBudget(budget = 0) {
++    const next = Number.isFinite(budget) ? Math.max(0, budget) : 0;
++    if (next > this.budget) {
++      this.skippedNear.clear();
++      this.files = null;
++    }
++    this.budget = next;
++    this.trimWarm();
++  }
++
+   reset(budget = 0) {
+-    this.budget = Number.isFinite(budget) ? Math.max(0, budget) : 0;
+     cancelAnimationFrame(this.repaint);
+     this.repaint = 0;
+     this.queue = [];
++    this.onScreen.clear();
++    this.nearby.clear();
++    this.skippedNear.clear();
++    this.files = null;
+     for (const [id, entry] of this.entries) {
+-      if (this.budget && entry.bytes) entry.warm = true;
+-      else this.drop(id, entry);
++      if (!budget || !entry.bytes) this.drop(id, entry);
++      else if (!this.speculative.has(id)) this.recent.add(id);
+     }
+-    this.trimWarm();
++    this.setBudget(budget);
+   }
+ 
+-  update(wanted: Set<FileId>, files: BinaryFiles) {
+-    for (const [id, entry] of this.entries) {
+-      if ((!entry.warm && !wanted.has(id)) || !this.cache.has(id) ||
+-          (wanted.has(id) && files[id]?.dataURL !== entry.url)) this.drop(id, entry);
++  update({ onScreen, nearby }: ReturnType<typeof viewportOriginalIds>, files: BinaryFiles) {
++    if (files === this.files && sameIds(onScreen, this.onScreen) && sameIds(nearby, this.nearby)) return;
++    this.files = files;
++    for (const id of this.onScreen) {
++      if (onScreen.has(id)) continue;
++      const entry = this.entries.get(id);
++      if (entry && (entry.bytes || entry.loading)) this.recent.add(id);
++      else if (entry) this.drop(id, entry);
+     }
++    this.onScreen = onScreen;
++    this.nearby = nearby;
++    for (const id of this.skippedNear) if (!nearby.has(id)) this.skippedNear.delete(id);
+     this.queue = [];
+-    for (const id of wanted) {
+-      const entry = this.entries.get(id);
+-      if (!entry) this.queue.push(files[id]);
+-      else if (entry.warm) {
+-        entry.warm = false;
+-        this.entries.delete(id);
+-        this.entries.set(id, entry);
++    for (const ids of [onScreen, nearby]) {
++      for (const id of ids) {
++        if (ids === onScreen) {
++          this.recent.delete(id);
++          this.speculative.delete(id);
++        } else if (!this.budget || this.skippedNear.has(id)) continue;
++        const entry = this.entries.get(id);
++        if (entry && (!this.cache.has(id) || files[id]?.dataURL !== entry.url)) this.drop(id, entry);
++        if (!this.entries.has(id)) this.queue.push(files[id]);
++      }
++    }
++    this.trimWarm();
++    // A briefly offscreen read can finish in a spare slot. Never make newly
++    // visible images wait behind four reads for a view the user left.
++    let available = 4 - this.inFlight.size;
++    for (const entry of this.inFlight) if (entry.controller.signal.aborted) available++;
++    let slotsNeeded = Math.min(4, this.queue.filter(file => onScreen.has(file.id)).length) - available;
++    for (const standby of [this.speculative, this.recent]) {
++      for (const entry of this.inFlight) {
++        if (slotsNeeded <= 0) break;
++        if (standby.has(entry.id) && !entry.controller.signal.aborted && entry.loading) {
++          if (nearby.has(entry.id)) this.skippedNear.add(entry.id);
++          this.drop(entry.id, entry);
++          slotsNeeded--;
++        }
+       }
+     }
+     this.queue.reverse();
+@@ -121,26 +175,37 @@ export class ViewportOriginals {
+   }
+ 
+   private drain() {
+-    while (this.pending < 4 && this.queue.length) {
++    while (this.inFlight.size < 4 && this.queue.length) {
+       const { id, dataURL, mimeType } = this.queue.pop()!;
+       if (mimeType === MIME_TYPES.binary) continue;
++      const visible = this.onScreen.has(id);
++      if (!visible && (!this.budget || this.bytes >= this.budget || this.skippedNear.has(id))) continue;
+       const controller = new AbortController();
+-      const entry = { controller, url: dataURL, bytes: 0, warm: false };
++      const entry = { id, controller, url: dataURL, bytes: 0, loading: true };
+       this.entries.set(id, entry);
+-      this.pending++;
++      if (!visible) this.speculative.add(id);
++      this.inFlight.add(entry);
+       const loading = loadHTMLImageElement(dataURL, controller.signal);
+       this.cache.set(id, { image: loading, mimeType });
+       void loading.then(image => {
+         if (controller.signal.aborted) return;
++        entry.loading = false;
+         this.cache.set(id, { image, mimeType });
+         entry.bytes = image.naturalWidth * image.naturalHeight * 8;
++        this.bytes += entry.bytes;
+         this.trimWarm();
+-        if (!this.repaint) this.repaint = requestAnimationFrame(() => {
++        if (this.onScreen.has(id) && !this.repaint) this.repaint = requestAnimationFrame(() => {
+           this.repaint = 0; this.changed();
+         });
+       }, () => {
+-        if (!controller.signal.aborted) this.failed(id);
+-      }).finally(() => { this.pending--; this.drain(); });
++        if (controller.signal.aborted) return;
++        entry.loading = false;
++        if (this.onScreen.has(id)) this.failed(id);
++        else {
++          if (this.nearby.has(id)) this.skippedNear.add(id);
++          this.drop(id, entry);
++        }
++      }).finally(() => { this.inFlight.delete(entry); this.drain(); });
+     }
+   }
+ }
+diff --git a/packages/excalidraw/index.tsx b/packages/excalidraw/index.tsx
+index d36a1360a36dc633e0747563931ad1bb3b5afb4a..5625eab38a17870e973a94c068a396f2cdbda5b4 100644
+--- a/packages/excalidraw/index.tsx
++++ b/packages/excalidraw/index.tsx
+@@ -113,6 +113,7 @@ const ExcalidrawBase = (props: ExcalidrawProps) => {
+         <App
+           onChange={onChange}
+           initialData={initialData}
++          projectImageBudget={props.projectImageBudget}
+           excalidrawAPI={excalidrawAPI}
+           isCollaborating={isCollaborating}
+           onPointerUpdate={onPointerUpdate}
+diff --git a/packages/excalidraw/types.ts b/packages/excalidraw/types.ts
+index 0562736cd0070a8188b1c1788a149cbe24f6145f..abfc0d9b296daf01f34de39068f6f4d7b8214ed8 100644
+--- a/packages/excalidraw/types.ts
++++ b/packages/excalidraw/types.ts
+@@ -495,6 +495,8 @@ export type OnUserFollowedPayload = {
+ };
+ 
+ export interface ExcalidrawProps {
++  /** Shared budget in bytes for retaining decoded Mura project originals. */
++  projectImageBudget?: number;
+   onChange?: (
+     elements: readonly OrderedExcalidrawElement[],
+     appState: AppState,

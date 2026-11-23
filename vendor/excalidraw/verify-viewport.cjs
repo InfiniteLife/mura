@@ -7,25 +7,31 @@ const { join } = require('node:path')
 const { inflateSync } = require('node:zlib')
 const { before, after, test } = require('node:test')
 const { _electron } = require('playwright')
+const { hiddenFrameArgs, enableHiddenFrames } = require('../../scripts/fixtures/hidden-frames.cjs')
 
 let app, page
 before(async () => {
   const profile = await mkdtemp(join(tmpdir(), 'mura-sdk-images-'))
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
   app = await _electron.launch({ executablePath: require('electron'), env,
-    args: [process.env.MURA_CHECK_APP_ROOT || join(__dirname, '../..'), `--user-data-dir=${profile}`, '--verify-board'] })
+    args: [process.env.MURA_CHECK_APP_ROOT || join(__dirname, '../..'), `--user-data-dir=${profile}`, '--verify-board', ...hiddenFrameArgs] })
   page = await app.firstWindow()
+  await enableHiddenFrames(page)
   await page.waitForFunction(() => window.trial)
   await page.evaluate(() => {
     const canvas = document.createElement('canvas')
     canvas.width = 16; canvas.height = 12
     const ctx = canvas.getContext('2d'); ctx.fillStyle = '#17b05a'; ctx.fillRect(0, 0, 16, 12)
     const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')
-    const sdk = window.sdkImages = { reads: [], loads: [], inlineLoads: 0, png: canvas.toDataURL(), clipboard: '', fail: false }
+    const sdk = window.sdkImages = { reads: [], loads: [], completed: [], inlineLoads: 0, png: canvas.toDataURL(), clipboard: '', fail: false, held: new Map() }
     const key = url => typeof url === 'string' && url.startsWith('mura-asset://fixture/') && url.split('/').pop()
     Object.defineProperty(HTMLImageElement.prototype, 'src', { ...src, set(url) {
       const id = key(url)
-      if (id) sdk.loads.push({ id, cors: this.crossOrigin })
+      if (id) {
+        sdk.loads.push({ id, cors: this.crossOrigin })
+        this.addEventListener('load', () => sdk.completed.push(id), { once: true })
+      }
+      if (sdk.held.has(id)) { sdk.held.set(id, () => src.set.call(this, sdk.png)); return }
       if (url === sdk.png) sdk.inlineLoads++
       src.set.call(this, id === 'broken' ? 'data:image/png;base64,AAAA' : id ? sdk.png : url)
     } })
@@ -46,6 +52,7 @@ before(async () => {
     }
     Object.defineProperty(navigator.clipboard, 'writeText', { value: async text => { sdk.clipboard = text } })
     const { api, restoreElements } = window.trial
+    api.resetScene({ resetLoadingState: false, projectImageBudget: 2 * 16 * 12 * 8 })
     const img = (id, fileId, x) => ({ id, fileId, type: 'image', status: 'saved', scale: [1, 1], x, y: 100, width: 100, height: 75 })
     const width = api.getAppState().width
     api.addFiles([...['visible', 'near', 'far', 'unselected'].map(id => ({
@@ -81,10 +88,11 @@ test('only viewport originals decode; pan/return repaints and reset releases res
   assert.ok(initial.every(x => x.cors === 'anonymous'))
   await page.waitForFunction(() => window.sdkImages.inlineLoads === 1)
   await page.evaluate(() => window.sdkImages.show(-10000))
-  await page.waitForFunction(() => window.sdkImages.loads.some(x => x.id === 'far'))
+  await page.waitForFunction(() => window.sdkImages.painted(10165))
   assert.equal(await page.evaluate(() => window.sdkImages.loads.filter(x => x.id === 'visible').length), 1, 'shared visible image retained')
   await page.evaluate(() => window.sdkImages.show(0))
-  await page.waitForFunction(() => window.sdkImages.loads.filter(x => x.id === 'near').length === 2)
+  await page.waitForFunction(() => window.trial.api.getAppState().scrollX === 0 && window.sdkImages.painted(125))
+  assert.equal(await page.evaluate(() => window.sdkImages.loads.filter(x => x.id === 'near').length), 1, 'preloading the rim must not displace a recent visible image')
   await page.evaluate(() => { window.trial.api.resetScene(); window.sdkImages.show(0) })
   await page.waitForFunction(() => window.sdkImages.loads.filter(x => x.id === 'visible').length === 2)
   await page.waitForFunction(() => window.sdkImages.painted(125))
@@ -95,6 +103,8 @@ test('a warm reset reuses completed originals and respects a smaller byte budget
     window.trial.api.resetScene({ resetLoadingState: false, projectImageBudget })
     window.sdkImages.show(x)
   }, [scrollX, budget])
+  await reset(0, 8192)
+  await page.waitForFunction(() => window.sdkImages.completed.filter(id => id === 'near').length === 2)
   await reset(-10000, 8192)
   await page.waitForFunction(() => window.sdkImages.painted(10165))
   const count = await page.evaluate(() => window.sdkImages.loads.length)
@@ -179,4 +189,96 @@ test('a deferred decode error is shown without changing saved element status or 
   await page.waitForFunction(() => window.trial.api.getAppState().scrollX === 1)
   const evidence = await page.evaluate(() => ({ status: window.trial.api.getSceneElements()[0].status, loads: window.sdkImages.loads.filter(x => x.id === 'broken').length }))
   assert.deepEqual(evidence, { status: 'saved', loads: 1 })
+})
+
+async function openRegions(ids, budget) {
+  await page.evaluate(([ids, projectImageBudget]) => {
+    const { api, restoreElements } = window.trial
+    api.resetScene({ resetLoadingState: false, projectImageBudget })
+    window.sdkImages.loads = []
+    const images = ids.map(([id, x]) => ({
+      id, fileId: id, type: 'image', status: 'saved', scale: [1, 1], x, y: 100, width: 100, height: 75,
+    }))
+    api.addFiles(images.map(({ id }) => ({ id, dataURL: 'mura-asset://fixture/' + id, created: 1, mimeType: 'image/png' })))
+    api.updateScene({ elements: restoreElements(images, null), appState: { errorMessage: null, scrollX: 0, scrollY: 0, zoom: { value: 1 } } })
+  }, [ids, budget])
+}
+async function visitRegion(offset) {
+  await page.evaluate(x => window.trial.api.updateScene({ appState: { scrollX: -x } }), offset)
+  await page.waitForFunction(x => window.trial.api.getAppState().scrollX === -x && window.sdkImages.painted(x + 125), offset)
+}
+
+test('pan history keeps the most recently visited original until its byte budget is full', async () => {
+  // Two 16x12 originals fit. Revisit A before C so B, not A, must be evicted.
+  await openRegions([['a', 100], ['b', 10100], ['c', 20100]], 2 * 16 * 12 * 8)
+  for (const x of [0, 10000, 0, 20000, 0, 10000]) await visitRegion(x)
+  assert.deepEqual(await page.evaluate(() => window.sdkImages.loads.map(x => x.id)), ['a', 'b', 'c', 'b'])
+})
+
+test('reversing a wheel zoom reuses an original that left even the preload margin', async () => {
+  const edge = await page.evaluate(() => Math.floor(window.trial.api.getAppState().width * 0.7))
+  await openRegions([['zoom-center', 100], ['zoom-edge', edge]], 8192)
+  await page.waitForFunction(x => window.sdkImages.painted(x + 25), edge)
+  const canvas = await page.locator('canvas.interactive').boundingBox()
+  await page.mouse.move(canvas.x + 40, canvas.y + 125)
+  await page.mouse.wheel(0, -1200)
+  await page.waitForFunction(x => {
+    const s = window.trial.api.getAppState()
+    return (x + s.scrollX) * s.zoom.value > s.width + 96
+  }, edge)
+  await page.mouse.wheel(0, 1200)
+  await page.waitForFunction(x => Math.abs(window.trial.api.getAppState().zoom.value - 1) < 0.00001 && window.sdkImages.painted(x + 25), edge)
+  assert.equal(await page.evaluate(() => window.sdkImages.loads.filter(x => x.id === 'zoom-edge').length), 1)
+})
+
+test('a quick pan away and back reuses an in-flight original when visible loads have spare slots', async () => {
+  await page.evaluate(() => window.sdkImages.held.set('waiting', null))
+  try {
+    await openRegions([['waiting', 100], ['next', 10100]], 8192)
+    await page.waitForFunction(() => typeof window.sdkImages.held.get('waiting') === 'function')
+    await visitRegion(10000)
+    await page.evaluate(() => {
+      window.trial.api.updateScene({ appState: { scrollX: 0 } })
+    })
+    await page.waitForFunction(() => window.trial.api.getAppState().scrollX === 0)
+    await page.evaluate(() => window.sdkImages.held.get('waiting')())
+    await page.waitForFunction(() => window.sdkImages.painted(125))
+    assert.deepEqual(await page.evaluate(() => window.sdkImages.loads.map(x => x.id)), ['waiting', 'next'])
+  } finally { await page.evaluate(() => window.sdkImages.held.clear()) }
+})
+
+test('pending reads from the old view never block the new visible original', async () => {
+  const ids = ['held1', 'held2', 'held3', 'held4']
+  await page.evaluate(ids => { for (const id of ids) window.sdkImages.held.set(id, null) }, ids)
+  try {
+    await openRegions([...ids.map(id => [id, 100]), ['priority', 10100]], 16384)
+    await page.waitForFunction(ids => ids.every(id => typeof window.sdkImages.held.get(id) === 'function'), ids)
+    await visitRegion(10000)
+    assert.equal(await page.evaluate(() => window.sdkImages.loads.at(-1).id), 'priority')
+  } finally {
+    await page.evaluate(() => {
+      window.trial.api.resetScene()
+      for (const release of window.sdkImages.held.values()) release?.()
+      window.sdkImages.held.clear()
+    })
+  }
+})
+
+test('raising the image budget resumes nearby preloading without moving the camera or resetting the board', async () => {
+  const width = await page.evaluate(() => window.trial.api.getAppState().width)
+  await openRegions([['screen-budget', 100], ['rim-budget', width + 12]], 0)
+  await visitRegion(0)
+  const camera = () => page.evaluate(() => {
+    const { scrollX, scrollY, zoom } = window.trial.api.getAppState()
+    return [scrollX, scrollY, zoom.value]
+  })
+  const before = await camera()
+  assert.deepEqual(await page.evaluate(() => window.sdkImages.loads.map(x => x.id)), ['screen-budget'])
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('tab', { name: 'Cache' }).click()
+  await page.getByRole('spinbutton', { name: 'Ready-to-display images (MiB)' }).fill('320')
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await page.waitForFunction(() => window.sdkImages.completed.includes('rim-budget'), undefined, { timeout: 2000 })
+  assert.deepEqual(await camera(), before)
+  assert.deepEqual(await page.evaluate(() => window.sdkImages.loads.map(x => x.id)), ['screen-budget', 'rim-budget'])
 })

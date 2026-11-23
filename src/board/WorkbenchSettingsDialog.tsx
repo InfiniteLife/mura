@@ -5,7 +5,7 @@ import { TripoConnection } from './tripo/TripoConnection'
 
 const fields: { key: keyof CacheSettings; label: string; help: string }[] = [
   { key: 'boardCount', label: 'Cached boards', help: 'Includes the active board. Set to 1 to reload when switching boards.' },
-  { key: 'imageMemoryMiB', label: 'Ready-to-display images (MiB)', help: 'Limits images retained between boards. Large boards load originals for the current view instead. Set to 0 to disable retention between boards.' },
+  { key: 'imageMemoryMiB', label: 'Ready-to-display images (MiB)', help: 'Keeps recently viewed images ready when you pan back or switch tabs. Set to 0 to stop retaining offscreen originals on image-heavy boards.' },
   { key: 'fileMemoryMiB', label: 'Cached file data (MiB)', help: 'Avoids rereading unchanged originals from disk. Set to 0 to disable this cache.' },
   { key: 'fileCount', label: 'Cached image files', help: 'Maximum entries in the file cache. Least-recently-used files are removed first. Set to 0 to disable it.' },
 ]
@@ -71,7 +71,7 @@ export function WorkbenchSettingsDialog({ settings, warning, error, close, submi
           disabled={pending} value={Number.isNaN(value[key]) ? '' : value[key]} aria-describedby={`cache-help-${key}`} onChange={event => setValue({ ...value, [key]: event.target.valueAsNumber })} />
         <small id={`cache-help-${key}`}>{help}</small>
       </label>)}</div>
-      <p className="cache-settings-note">Image limits take effect on the next board switch. Exceeding either image limit resets the inactive cache as a group. The active board can exceed its budget; these are not total app memory caps.</p>
+      <p className="cache-settings-note">On image-heavy boards the image budget applies immediately. Other board retention limits apply on the next switch. Visible originals keep their full quality even when they exceed the budget; this is not a total app memory limit.</p>
       <div className="dialog-actions"><button type="button" className="restore-defaults" disabled={pending} onClick={() => setValue({ ...defaultCacheSettings })}>Restore defaults</button>
         <button type="button" disabled={pending} onClick={close}>Cancel</button><button className="primary" disabled={pending}>Apply</button></div>
     </form>

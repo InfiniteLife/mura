@@ -54,6 +54,16 @@ declare global {
 }
 const options: ExcalidrawProps['UIOptions'] = { tools: { image: false }, canvasActions: { loadScene: false, saveToActiveFile: false, export: false, toggleTheme: false } }
 
+function ZoomReadout({ api }: { api: ExcalidrawImperativeAPI | null }) {
+  const [percent, setPercent] = useState(100)
+  useLayoutEffect(() => {
+    if (!api) return
+    setPercent(Math.round(api.getAppState().zoom.value * 100))
+    return api.onScrollChange((_x, _y, zoom) => setPercent(Math.round(zoom.value * 100)))
+  }, [api])
+  return <span className="zoom-value">{percent}%</span>
+}
+
 export function Board() {
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null)
   const [count, setCount] = useState(0), [gridMode, setGridMode] = useState(() => {
@@ -62,7 +72,7 @@ export function Board() {
   const lastGridMode = useRef(localStorage.getItem('mura-last-grid-mode') === 'fixed' ? 'fixed' : 'adaptive')
   const [objectSnap, setObjectSnap] = useState(() => localStorage.getItem('mura-object-snap') === 'true')
   const [details, setDetails] = useState(() => localStorage.getItem('mura-details') === 'true'), [selected, setSelected] = useState<readonly ExcalidrawElement[]>([])
-  const selectionKey = useRef(''), [zoom, setZoom] = useState(1)
+  const selectionKey = useRef('')
   const input = useRef<HTMLInputElement>(null), container = useRef<HTMLElement>(null), importing = useRef(false), copyingImages = useRef(false)
   const writingTools = useRef(false)
   const drawing = useRef(false)
@@ -145,11 +155,13 @@ export function Board() {
     return { scrollX, scrollY, zoom, theme, viewBackgroundColor, gridModeEnabled: gridMode !== 'off', objectsSnapModeEnabled: objectSnap,
       gridSize: gridMode === 'adaptive' ? 20 * 2 ** Math.round(Math.log2(1 / zoom.value)) : 20 }
   }, [initial, gridMode, objectSnap])
+  const projectImageBudget = useMemo(() => workspace.imageBudgetForViewport(),
+    [workspace.mount, workspace.revision, workspace.cacheSettings.imageMemoryMiB])
   useLayoutEffect(() => {
     if (!api || !initial || applied.current.mount !== workspace.mount || applied.current.revision === workspace.revision) return
     // Reset history and selection, but retain the SDK's decoded images. Ignore transitional onChange events.
     applied.current.revision = 0
-    const resetOptions = { resetLoadingState: false, projectImageBudget: workspace.imageBudgetForViewport() }
+    const resetOptions = { resetLoadingState: false, projectImageBudget }
     api.resetScene(resetOptions)
     api.updateScene({ elements: restoreElements(initial.elements, null), appState: initialState, captureUpdate: CaptureUpdateAction.NEVER })
     api.addFiles(Object.values(initial.files))
@@ -422,7 +434,7 @@ export function Board() {
         <p>{workspace.project ? 'Choose a board from the sidebar, or create a new one. Your boards are saved.' : 'Open a project above, or start a separate unsaved board.'}</p>
         {!workspace.project && <button onClick={workspace.startBlank}>Start a blank unsaved board</button>}</div>}
       {initial && count === 0 && !layers.active && !layers.layers.some(l => !l.hidden && l.strokes.length) && <div className="canvas-welcome"><span className="eyebrow">SPACE TO EXPLORE</span><h2>Every game starts<br />with an idea.</h2><p>Drop your references here, or add a note.<br />Arrange freely. Keep the originals.</p></div>}
-      {initial && <Excalidraw key={workspace.mount} excalidrawAPI={value => { applied.current = { mount: workspace.mount, revision: workspace.revision }; setApi(value) }} initialData={{ ...initial, appState: initialState }} UIOptions={options} autoFocus theme="dark"
+      {initial && <Excalidraw key={workspace.mount} projectImageBudget={projectImageBudget} excalidrawAPI={value => { applied.current = { mount: workspace.mount, revision: workspace.revision }; setApi(value) }} initialData={{ ...initial, appState: initialState }} UIOptions={options} autoFocus theme="dark"
         gridModeEnabled={gridMode !== 'off'} objectsSnapModeEnabled={objectSnap}
         viewModeEnabled={boardBusy}
         onDuplicate={(next, previous) => {
@@ -449,7 +461,7 @@ export function Board() {
         }}
         onChange={(elements, state, files) => {
           if (applied.current.mount !== workspace.mount || applied.current.revision !== workspace.revision || !workspace.isCurrent(applied.current.revision)) return
-          setCount(elements.filter(e => !e.isDeleted).length); setZoom(state.zoom.value)
+          setCount(elements.filter(e => !e.isDeleted).length)
           const chosen = elements.filter(e => !e.isDeleted && state.selectedElementIds[e.id])
           const key = JSON.stringify(chosen.map(e => [e.id, e.version, e.versionNonce]))
           if (key !== selectionKey.current) { selectionKey.current = key; setSelected(chosen) }
@@ -506,7 +518,7 @@ export function Board() {
         <label><select aria-label="Grid mode" value={gridMode} onChange={event => setGridMode(event.target.value)}><option value="off">Off</option><option value="fixed">Fixed dots</option><option value="adaptive">Adaptive dots</option></select></label>
         <span className="grid-step" data-testid="grid-size">{gridSize} units</span>
         <button className="snap-toggle" aria-label="Object snap" aria-pressed={objectSnap} title="Align edges and centers with other images/items while dragging, with alignment guides (Alt+S)." onClick={() => setObjectSnap(value => !value)}>Object snap <span>{objectSnap ? 'On' : 'Off'}</span></button>
-        <span className="zoom-value">{Math.round(zoom * 100)}%</span>{(['Details', 'Layers'] as const).map(tab => <button key={tab} className={'details-toggle' + (details && panel === tab ? ' active' : '')} aria-pressed={details && panel === tab} onClick={() => toggleDetails(!details || panel !== tab, tab)}><Icon name={tab === 'Details' ? 'details' : 'layers'} size={16} />{tab}</button>)}</div>
+        <ZoomReadout api={api} />{(['Details', 'Layers'] as const).map(tab => <button key={tab} className={'details-toggle' + (details && panel === tab ? ' active' : '')} aria-pressed={details && panel === tab} onClick={() => toggleDetails(!details || panel !== tab, tab)}><Icon name={tab === 'Details' ? 'details' : 'layers'} size={16} />{tab}</button>)}</div>
     </footer>
     </section>
     </div>

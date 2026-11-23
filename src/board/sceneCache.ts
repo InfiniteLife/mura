@@ -5,7 +5,7 @@ import { isProjectOriginal } from './originalImages'
 
 type Entry = { file: ImageFile; version?: string; bytes: number }
 const same = (a: ImageFile | undefined, b: ImageFile) => a?.dataURL === b.dataURL && a.mimeType === b.mimeType && a.created === b.created
-// The editor releases offscreen project-backed bitmaps. Only their handles live in this cache.
+// The editor budgets decoded project originals separately. Only their handles live here.
 const retainedBytes = (file: ImageFile, decoded: number | undefined) =>
   file.dataURL.length * 2 + (isProjectOriginal(file.dataURL) ? 0 : decoded ?? Infinity)
 function decodedSizes(snapshot: BoardSnapshot) {

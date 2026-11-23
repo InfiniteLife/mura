@@ -115,8 +115,12 @@ on disk, or a 64 MiB decoded estimate from recorded source dimensions. The
 estimate counts each file ID once, including archived stack images.
 The scene contains small, project-scoped handles to the original PNG, JPEG or
 WebP files. The editor loads the visible canvas images first, then at most three
-nearby originals. Completed images from recent views can stay warm within the
-unused portion of the configured image budget. Zooming a loaded
+nearby originals. The first board and subsequent tabs share the same policy:
+images you just saw stay decoded after a pan or zoom, within the unused portion
+of the configured image budget. If space is needed, a prefetched image that was
+never shown is evicted before the least recently viewed image. An outstanding
+read can finish in a spare slot, but it never takes priority over the new view.
+Changing the budget in Settings applies to these images immediately. Zooming a loaded
 image draws the same full-resolution original at the new scale; there is no
 thumbnail that needs to sharpen later. A newly revealed image can still take time
 to read and decode. A fit-all view can need more memory than a close-up with just
@@ -143,7 +147,8 @@ These numbers are defaults, configurable through **Settings > Cache** in the hea
 dialog exposes all four limits, validates whole numbers, and offers Apply, Cancel,
 and Restore defaults. Preferences live in the app profile's `cache-settings.json`,
 not in projects or Git. Applying limits leaves the active scene and undo history
-alone: image limits apply on the next switch; file-cache reductions evict immediately.
+alone: the current board's recent-original budget and file-cache reductions
+apply immediately. Retaining whole small boards is reevaluated on the next switch.
 A board limit of 1 disables retention across different boards; zero memory or
 file-count budgets disable the corresponding image retention. Raising limits does
 not preallocate memory. Unreadable preferences visibly warn and use defaults until
@@ -234,6 +239,14 @@ measured canvas drawing and input, not monitor presentation. Local reports are
 under `output/demand-originals/`. `node scripts/verify-original-operations.cjs`
 checks mixed-size tabs sharing an image, portable clipboard bytes, an intercepted
 generation request and copying never-visible images to another project.
+
+A separate hidden navigation check (`node scripts/verify-original-navigation.cjs`)
+uses real wheel and middle-button drag input on a generated 4096x1024 original.
+It checks that a trip beyond the preload margin and back draws exact one-pixel
+stripes on the first return paint without assigning the image source again.
+`node scripts/verify-camera-updates.cjs` checks that updating the footer zoom
+percentage does not send a second scene update for the same wheel step. Neither
+check measures physical display FPS.
 
 `check:settings` uses an isolated profile to exercise validation, Apply/Cancel,
 defaults, save-failure retention, restart, compact layout, and changed board-limit

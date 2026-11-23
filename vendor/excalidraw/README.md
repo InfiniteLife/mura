@@ -98,6 +98,13 @@ permanently needed or universally compatible.
   exports resolve referenced originals before serializing. Direct synchronous
   JSON serialization rejects unresolved URLs rather than leaking them.
   Run `node --test vendor/excalidraw/verify-viewport.cjs` against the built app.
+- `0010-recent-viewport-originals.patch`: retain originals from recently viewed
+  areas during pan and zoom under the same byte budget, starting on the first
+  mount. Evict unused prefetches before least recently seen images. Spare reads
+  can complete offscreen; a new visible read or a board reset takes priority.
+  The host supplies the optional `projectImageBudget` prop in bytes; its local
+  declaration matches the patched SDK interface. Recheck the viewport fixture
+  and `node scripts/verify-original-navigation.cjs` including the first return paint.
 
 Image fitting, import ownership, wheel zoom and adaptive grid live in `src/board/`
 and use public SDK APIs. Prefer this separation for new work. Patch files are
