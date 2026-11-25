@@ -45,7 +45,7 @@ const cards=()=>page.evaluate(()=>window.trial.api.getSceneElements().filter(e=>
 async function checkSourcePath(card,path){
   await app.evaluate(({clipboard})=>{clipboard.writeText=value=>{globalThis.meshLocation=value}})
   await page.evaluate(id=>window.trial.api.updateScene({appState:{selectedElementIds:{[id]:true}}}),card.id)
-  await page.locator('.excalidraw').focus();await page.keyboard.press('Alt+Shift+c')
+  await page.locator('.excalidraw').focus();await page.keyboard.press('Alt+c')
   await page.getByRole('status').filter({hasText:/^File path copied$/}).waitFor()
   assert.equal(await app.evaluate(()=>globalThis.meshLocation),path)
 }

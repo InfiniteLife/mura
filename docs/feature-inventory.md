@@ -26,8 +26,8 @@ Only the first development slice is planned in detail. Revisit priorities as the
 - Preserve original image detail; zooming back in must not leave images or notes blurry until hovered.
 - Large images should arrive at a sensible displayed size without reducing stored source quality.
 - Reliable copying and pasting into the app and out to other applications, including Ctrl+C for images.
-- Select one image or mesh card: Alt+C copies its file URI as text; Alt+Shift+C
-  copies its native file path. Both are also in Item details. Images use the
+- Select one image or mesh card: Alt+C copies its native file path; Alt+Shift+C
+  copies its file URI as text. Both are also in Item details. Images use the
   saved project original; mesh cards use the linked or project-owned mesh file.
 - Reliable saving, closing, reopening, and media persistence.
 - Desktop and Windows Start-menu launch, following the current local checkout as

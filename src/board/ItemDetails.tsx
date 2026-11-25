@@ -44,8 +44,8 @@ export function ItemDetails({ elements, files, close, copy, copyLocation, rename
       <details className="technical-details"><summary>Item identity</summary><code>{item.id}</code></details>
     </div>)}
     {!layerPanel && item?.type === 'image' && <div className="details-body" role="group" aria-label="File location">
-      <button disabled={busy} onClick={() => copyLocation('uri')}>Copy file URI (Alt+C)</button>
-      <button disabled={busy} onClick={() => copyLocation('path')}>Copy file path (Alt+Shift+C)</button>
+      <button disabled={busy} onClick={() => copyLocation('path')}>Copy file path (Alt+C)</button>
+      <button disabled={busy} onClick={() => copyLocation('uri')}>Copy file URI (Alt+Shift+C)</button>
     </div>}
   </aside>
 }

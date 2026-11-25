@@ -396,7 +396,7 @@ export function Board() {
       if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyC') {
         if (!api || boardBusy || importing.current || boardShortcutBlocked(api, event.target)) return
         event.preventDefault(); event.stopPropagation()
-        if (!event.repeat) void run(() => copyFileLocation(event.shiftKey ? 'path' : 'uri'))
+        if (!event.repeat) void run(() => copyFileLocation(event.shiftKey ? 'uri' : 'path'))
         return
       }
       if (event.key !== 'F2' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || !api || boardBusy || importing.current || boardShortcutBlocked(api, event.target)) return
