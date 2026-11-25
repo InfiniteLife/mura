@@ -48,6 +48,7 @@ const desktop: DesktopApi = {
   },
   getVersion: () => ipcRenderer.invoke('mura:get-version'),
   copyImageFiles: selection => ipcRenderer.invoke('mura:copy-image-files', selection),
+  copyFileLocation: (token, kind, id, format) => ipcRenderer.invoke('mura:copy-file-location', token, kind, id, format),
   getCacheSettings: () => ipcRenderer.invoke('mura:get-cache-settings'),
   setCacheSettings: settings => ipcRenderer.invoke('mura:set-cache-settings', settings),
   getToolSettings: () => ipcRenderer.invoke('mura:get-tool-settings'),

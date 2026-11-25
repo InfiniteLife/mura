@@ -5,9 +5,10 @@ import { Icon } from './Icon'
 import { hasImageStack } from '../shared/imageStack'
 import { isGenerator } from './generationElements'
 
-export function ItemDetails({ elements, files, close, copy, rename, busy, content, extra, enableGeneration, editImage, visitGenerator, renameTarget, renameOpened, tabs, layerPanel }: {
+export function ItemDetails({ elements, files, close, copy, copyLocation, rename, busy, content, extra, enableGeneration, editImage, visitGenerator, renameTarget, renameOpened, tabs, layerPanel }: {
   tabs?: ReactNode; layerPanel?: ReactNode
   elements: readonly ExcalidrawElement[]; files: BinaryFiles; close: () => void; copy: () => void
+  copyLocation: (format: 'uri' | 'path') => void
   rename: (id: string, name: string, restoreFocus?: boolean) => boolean; busy: boolean
   content?: ReactNode
   extra?: ReactNode
@@ -42,6 +43,10 @@ export function ItemDetails({ elements, files, close, copy, rename, busy, conten
       {extra}
       <details className="technical-details"><summary>Item identity</summary><code>{item.id}</code></details>
     </div>)}
+    {!layerPanel && item?.type === 'image' && <div className="details-body" role="group" aria-label="File location">
+      <button disabled={busy} onClick={() => copyLocation('uri')}>Copy file URI (Alt+C)</button>
+      <button disabled={busy} onClick={() => copyLocation('path')}>Copy file path (Alt+Shift+C)</button>
+    </div>}
   </aside>
 }
 function ImageName({ name, rename, busy, requested, opened }: { name: string; rename: (name: string, restoreFocus?: boolean) => boolean; busy: boolean; requested?: boolean; opened?: () => void }) {

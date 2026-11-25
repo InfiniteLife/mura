@@ -315,6 +315,21 @@ export function Board() {
       }
     } finally { copyingImages.current = false }
   }
+  async function copyFileLocation(format: 'uri' | 'path') {
+    if (!api || boardBusy || importing.current) return
+    const items = api.getSceneElements().filter(item => api.getAppState().selectedElementIds[item.id])
+    const item = items.length === 1 ? items[0] : undefined
+    if (item?.type !== 'image') throw new Error('Select one image or mesh card to copy its file location.')
+    if (!workspace.project) throw new Error('Save this board to a project folder before copying a file location.')
+    if (copyingImages.current) throw new Error('Wait for the current copy to finish.')
+    const mesh = meshCard(item), id = mesh ? mesh.sourceId : item.fileId
+    if (!id) throw new Error('The selected item has no source file.')
+    copyingImages.current = true
+    try {
+      await window.desktop.copyFileLocation(workspace.project.token, mesh ? 'mesh' : 'image', id, format)
+      setMessage(format === 'uri' ? 'File URI copied' : 'File path copied')
+    } finally { copyingImages.current = false }
+  }
   function renameImage(id: string, name: string, restoreFocus = true) {
     if (!api || workspace.busy) return false
     const value = name.trim(), elements = api.getSceneElements()
@@ -378,6 +393,12 @@ export function Board() {
       const files = Array.from(event.target.files || []); event.target.value = ''; void run(() => addImages(files))
     }} />
     <div className="canvas-and-details" onKeyDownCapture={event => {
+      if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyC') {
+        if (!api || boardBusy || importing.current || boardShortcutBlocked(api, event.target)) return
+        event.preventDefault(); event.stopPropagation()
+        if (!event.repeat) void run(() => copyFileLocation(event.shiftKey ? 'path' : 'uri'))
+        return
+      }
       if (event.key !== 'F2' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || !api || boardBusy || importing.current || boardShortcutBlocked(api, event.target)) return
       const state = api.getAppState()
       if (state.cursorButton === 'down' || state.croppingElementId) return
@@ -481,6 +502,7 @@ export function Board() {
       {initial && api && container.current && (layers.penAssigned || workspace.annotations) && <AnnotationCanvas key={`annotations-${workspace.revision}`} api={api} host={container.current} model={layers} busy={boardBusy} drawing={drawing} />}
     </main>
     {details && <ItemDetails key={workspace.revision} elements={selected} files={api?.getFiles() || {}} close={() => toggleDetails(false)} copy={() => void run(copyOriginal)} rename={renameImage} busy={boardBusy}
+      copyLocation={format => void run(() => copyFileLocation(format))}
       editImage={generationActive ? editImage : undefined} visitGenerator={generationActive ? navigation.visitGenerator : undefined}
       enableGeneration={!generationEnabled && toolSettings && !toolChange ? () => void saveTools({ ...toolSettings, imageGeneration: true }) : undefined}
       tabs={<div role="tablist" aria-label="Inspector" className="inspector-tabs">{(['Details', 'Layers'] as const).map(tab => <button key={tab} role="tab" aria-selected={tab === panel} onClick={() => toggleDetails(true, tab)}>{tab}</button>)}</div>}

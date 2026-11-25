@@ -42,6 +42,13 @@ async function add(path,policy){
   const alert=page.locator('.mesh-dialog [role=alert]');if(await alert.count())throw new Error(await alert.innerText())
 }
 const cards=()=>page.evaluate(()=>window.trial.api.getSceneElements().filter(e=>e.customData?.muraMesh))
+async function checkSourcePath(card,path){
+  await app.evaluate(({clipboard})=>{clipboard.writeText=value=>{globalThis.meshLocation=value}})
+  await page.evaluate(id=>window.trial.api.updateScene({appState:{selectedElementIds:{[id]:true}}}),card.id)
+  await page.locator('.excalidraw').focus();await page.keyboard.press('Alt+Shift+c')
+  await page.getByRole('status').filter({hasText:/^File path copied$/}).waitFor()
+  assert.equal(await app.evaluate(()=>globalThis.meshLocation),path)
+}
 const view=()=>page.evaluate(()=>{const{scrollX,scrollY,zoom}=window.trial.api.getAppState();return [scrollX,scrollY,zoom.value]})
 async function inspect(id){
   const p=await page.evaluate(id=>{const a=window.trial.api,s=a.getAppState(),e=a.getSceneElements().find(e=>e.id===id)
@@ -75,6 +82,7 @@ async function main(){
   assert(initial.midtone>=95 && initial.midtone<=205,'Neutral material should be readable without washing out')
   assert(initial.highlight-initial.shadow>=22,'Different-facing surfaces should read distinctly')
   assert.equal((await readdir(join(project,'assets'))).some(n=>n.endsWith('.blend')),false)
+  await checkSourcePath(first,blend)
   const before=await view(),triangles=await inspect(first.id);assert(triangles>10)
   const gpu=await page.locator('.mesh-surface canvas').evaluate(c=>{const g=c.getContext('webgl2'),x=g.getExtension('WEBGL_debug_renderer_info');return x?g.getParameter(x.UNMASKED_RENDERER_WEBGL):g.getParameter(g.RENDERER)})
   console.log('PASS linked original, rendered poster, double-click inspection;',triangles,'triangles;',gpu)
@@ -107,6 +115,7 @@ async function main(){
   assert.equal((await sourceIndex()).sources[(await cards())[1].customData.muraMesh.sourceId].location,'copy')
   console.log('PASS Copy project keeps a pinned WIP linked; returning to Link leaves existing copies in place')
   assert.deepEqual(await readFile(join(project,'assets',hash(original)+'.glb')),original);await rename(glb,glb+'.moved')
+  await checkSourcePath((await cards())[1],join(project,'assets',hash(original)+'.glb'))
   await close();await launch(profile);const restored=await cards();assert.equal(restored.length,2)
   assert.equal(await page.locator('.mesh-surface canvas').count(),0);assert.equal(await inspect(restored[1].id),triangles);await btn('Done').click()
   await rename(blend,blend+'.moved');await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.waitForTimeout(850)

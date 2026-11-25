@@ -112,6 +112,13 @@ export class ProjectSession {
       snapshot: { ...this.snapshot, files }, assetVersions, warning: this.warning })
   }
   get boardId() { return this.board.id }
+  async savedImagePath(id: string) {
+    if (!Object.hasOwn(this.board.assets, id)) throw new Error('Save this image to the project before copying its location.')
+    await directory(join(this.root, 'assets'))
+    const path = originalPath(this.root, this.board.assets[id])
+    await originalSize(path)
+    return path
+  }
   get savedElements() { return this.board.elements }
   async savedImage(id: string, maxBytes = Infinity): Promise<Buffer | undefined> {
     if (!Object.hasOwn(this.board.assets, id)) return

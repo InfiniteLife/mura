@@ -10,6 +10,7 @@ export interface DesktopApi {
   mesh: import('./mesh').MeshApi
   getVersion(): Promise<string>
   copyImageFiles(selection: ImageSelection): Promise<void>
+  copyFileLocation(token: string, kind: 'image' | 'mesh', id: string, format: 'uri' | 'path'): Promise<void>
   getCacheSettings(): Promise<{ settings: CacheSettings; warning?: string }>
   setCacheSettings(settings: CacheSettings): Promise<CacheSettings>
   getToolSettings(): Promise<{ settings: ToolSettings; warning?: string }>

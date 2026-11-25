@@ -1,5 +1,6 @@
-import { dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { clipboard, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { BoardSnapshot, ProjectChange } from '../shared/project'
 import { atomicWrite, createProject, hasRecovery, openProject, optionalText, recoverProject, type ProjectSession } from './projectStore'
 import { AssetCache } from './assetCache'
@@ -89,6 +90,16 @@ export async function registerProjectIpc(window: BrowserWindow, userData: string
     return session
   }
   const generation = registerGenerationIpc(window, userData, active, handle, tools)
+  handle('copy-file-location', async (token: string, kind: string, id: string, format: string) => {
+    const current = active(token)
+    if (typeof id !== 'string' || !['image', 'mesh'].includes(kind) || !['uri', 'path'].includes(format)) throw new Error('Invalid file location request')
+    await current.settle()
+    const path = kind === 'image' ? await current.savedImagePath(id)
+      : await new MeshSources(current.root, current.project.id, userData).path(id)
+    if (kind === 'mesh') await regular(path)
+    active(token)
+    clipboard.writeText(format === 'uri' ? pathToFileURL(path).href : path)
+  })
   handle('get-tool-settings', () => tools.current)
   const meshes=registerMeshIpc(window, userData, active, handle)
   const tripo=registerTripoIpc(window,userData,active,handle,tools,meshes.adoptGenerated)

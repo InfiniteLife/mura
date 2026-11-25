@@ -4,6 +4,7 @@ const { _electron } = require('playwright')
 const { mkdtemp, mkdir, readFile, writeFile } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
+const { pathToFileURL } = require('node:url')
 const { hiddenFrameArgs, enableHiddenFrames } = require('./fixtures/hidden-frames.cjs')
 const output = join(__dirname, '../output/playwright/workbench')
 const report = { checks: [], errors: [] }
@@ -26,7 +27,7 @@ async function form(name, folder) {
 async function saved() { await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor() }
 async function run() {
   await mkdir(output, { recursive: true })
-  const temp = await mkdtemp(join(tmpdir(), 'mura-workbench-')), profile = join(temp, 'profile'), root = join(temp, 'Fieldwork')
+  const temp = await mkdtemp(join(tmpdir(), 'mura-workbench-')), profile = join(temp, 'profile'), root = join(temp, 'Fieldwork #1')
   await mkdir(root); await launch(profile)
   await page.getByRole('navigation', { name: 'Project boards' }).waitFor()
   await page.locator('.sidebar-foot').filter({ hasText: 'Not saved to a project' }).waitFor()
@@ -114,8 +115,22 @@ async function run() {
     const api = window.trial.api, image = api.getSceneElements().find(e => e.type === 'image')
     return { image, file: api.getFiles()[image.fileId] }
   })
+  const asset = JSON.parse(await readFile(join(root, 'boards', hero.id + '.json'), 'utf8')).assets[imageBefore.image.fileId]
+  const filePath = join(root, 'assets', asset.hash + '.png')
+  // Capture the final native write without replacing the user's clipboard in this test.
+  await app.evaluate(({ clipboard }) => { clipboard.writeText = value => { globalThis.lastLocation = value } })
+  await page.locator('.excalidraw').focus()
+  await page.keyboard.press('Alt+c')
+  await page.getByRole('status').filter({ hasText: /^File URI copied$/ }).waitFor()
+  assert.equal(await app.evaluate(() => globalThis.lastLocation), pathToFileURL(filePath).href)
+  await page.keyboard.press('Alt+Shift+c')
+  await page.getByRole('status').filter({ hasText: /^File path copied$/ }).waitFor()
+  assert.equal(await app.evaluate(() => globalThis.lastLocation), filePath)
+  pass('File location shortcuts send the saved original as an escaped URI or native path')
   await details.getByRole('button', { name: 'Rename image', exact: true }).click()
   const imageName = details.getByRole('textbox', { name: 'Image name', exact: true })
+  await page.keyboard.press('Alt+c')
+  assert.equal(await app.evaluate(() => globalThis.lastLocation), filePath)
   await imageName.fill('   ')
   assert.equal(await details.getByRole('button', { name: 'Save name', exact: true }).isDisabled(), true)
   await imageName.fill('Do not keep this.png'); await page.keyboard.press('Escape')
