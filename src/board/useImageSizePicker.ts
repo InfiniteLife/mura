@@ -4,14 +4,14 @@ import type { ExcalidrawImperativeAPI, PointerDownState } from '@excalidraw/exca
 import type { ExcalidrawImageElement } from '@excalidraw/excalidraw/element/types'
 import { boardShortcutBlocked } from './boardShortcuts'
 import { withResizedImageBindings } from './imageBindings'
+import { scaleToFit, type ImageSize } from './imageSize'
 
-type Size = { width: number; height: number }
-const validSize = ({ width, height }: Size) => Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0
+const validSize = ({ width, height }: ImageSize) => Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0
 
 export function useImageSizePicker(api: ExcalidrawImperativeAPI | null, container: RefObject<HTMLElement | null>, revision: number, ready: () => boolean, message: (text: string) => void) {
   // Board units, not screen pixels or source resolution. Retained across tab switches only for this session.
-  const picked = useRef<Size | null>(null)
-  const gesture = useRef<{ state: PointerDownState; size: Size; revision: number } | null>(null)
+  const picked = useRef<ImageSize | null>(null)
+  const gesture = useRef<{ state: PointerDownState; size: ImageSize; revision: number } | null>(null)
   const onDown = useEffectEvent<Parameters<ExcalidrawImperativeAPI['onPointerDown']>[0]>((tool, state, event) => {
     gesture.current = null
     if (!api || !ready() || tool.type !== 'selection' || event.button !== 0 || !event.isPrimary || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || state.resize.isResizing || api.getAppState().croppingElementId || boardShortcutBlocked(api, event.target)) return
@@ -38,7 +38,7 @@ export function useImageSizePicker(api: ExcalidrawImperativeAPI | null, containe
     const elements = api.getSceneElementsIncludingDeleted().map(element => {
       if (element.type !== 'image' || element.isDeleted || element.locked || !state.selectedElementIds[element.id] || !validSize(element)) return element
       count++
-      const factor = Math.min(size.width / element.width, size.height / element.height)
+      const factor = scaleToFit(element, size)
       if (Math.abs(factor - 1) < 1e-10) return element
       const width = element.width * factor, height = element.height * factor
       const image = newElementWith(element, { width, height, x: element.x + (element.width - width) / 2, y: element.y + (element.height - height) / 2 })
@@ -59,4 +59,5 @@ export function useImageSizePicker(api: ExcalidrawImperativeAPI | null, containe
     window.addEventListener('pointercancel', cancel)
     return () => { down(); up(); cancel(); window.removeEventListener('keydown', onKey, true); window.removeEventListener('blur', cancel); window.removeEventListener('pointercancel', cancel) }
   }, [api])
+  return picked
 }

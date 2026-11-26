@@ -214,7 +214,11 @@ design requirements. The initial implementation is documented in [workbench](wor
   Alt+R fits each selected unlocked image inside that size, preserving its current
   proportions, center, crop, rotation and original asset. The session-only size
   buffer works across boards. Alt-drag still duplicates; resizing and attached
-  arrows undo together. The Details panel explains these shortcuts.
+  arrows undo together. The Details panel explains these shortcuts. **Auto-fit imports**,
+  immediately left of Grid snap, applies the same fit to new file imports, drops,
+  and external image pastes. It defaults off and is remembered locally. With no
+  size picked this session, imports use their usual size. Pasting copied board
+  items keeps their existing geometry.
 - Single-image Ctrl+C offers a full-resolution PNG to external apps rather than
   plain-text board JSON. Private clipboard data preserves its geometry, name and
   generation provenance when pasted into Mura. Mixed-item/connected-setup copying

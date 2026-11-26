@@ -1,7 +1,8 @@
 import { CaptureUpdateAction, convertToExcalidrawElements, viewportCoordsToSceneCoords } from '@excalidraw/excalidraw'
 import type { BinaryFileData, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
+import { scaleToFit, type ImageSize } from './imageSize'
 
-export async function importImages(api: ExcalidrawImperativeAPI, files: File[], clientPoint?: { clientX: number; clientY: number }) {
+export async function importImages(api: ExcalidrawImperativeAPI, files: File[], clientPoint?: { clientX: number; clientY: number }, fitSize?: ImageSize | null) {
   if (files.some(file => !['image/png', 'image/jpeg', 'image/webp'].includes(file.type))) throw new Error('Import supports PNG, JPEG, and WebP images.')
   const state = api.getAppState()
   const point = viewportCoordsToSceneCoords(clientPoint || { clientX: state.offsetLeft + 240, clientY: state.offsetTop + 220 }, state)
@@ -10,7 +11,7 @@ export async function importImages(api: ExcalidrawImperativeAPI, files: File[], 
   for (const file of files) {
     const bitmap = await createImageBitmap(file)
     try {
-      const ratio = Math.min(1, 480 / (Math.max(bitmap.width, bitmap.height) * state.zoom.value))
+      const ratio = fitSize ? scaleToFit(bitmap, fitSize) : Math.min(1, 480 / (Math.max(bitmap.width, bitmap.height) * state.zoom.value))
       const id = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()))].map(n => n.toString(16).padStart(2, '0')).join('') as BinaryFileData['id']
       const dataURL = await new Promise<BinaryFileData['dataURL']>((resolve, reject) => {
         const reader = new FileReader()

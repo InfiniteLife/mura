@@ -7,6 +7,20 @@ const { join } = require('node:path')
 let app, page
 const errors = []
 const scene = () => page.evaluate(() => window.trial.api.getSceneElements())
+async function importPngs(specs) {
+  const files = []
+  for (const [name, width, height] of specs) {
+    const dataURL = await page.evaluate(([w, h]) => {
+      const c = document.createElement('canvas'); c.width = w; c.height = h; return c.toDataURL()
+    }, [width, height])
+    files.push({ name, mimeType: 'image/png', buffer: Buffer.from(dataURL.split(',')[1], 'base64') })
+  }
+  await page.locator('input[type=file][accept*="image/png"]').setInputFiles(files)
+  const names = files.map(f => f.name)
+  await page.waitForFunction(names => names.every(name => window.trial.api.getSceneElements().some(e => e.customData?.name === name)), names)
+  const elements = await scene()
+  return names.map(name => elements.find(e => e.customData?.name === name))
+}
 async function select(ids) {
   await page.evaluate(ids => {
     window.trial.api.updateScene({ appState: { selectedElementIds: Object.fromEntries(ids.map(id => [id, true])), selectedGroupIds: {} } })
@@ -38,6 +52,11 @@ async function run() {
   page.on('pageerror', e => errors.push(e.message))
   await page.waitForFunction(() => window.trial)
   await page.getByLabel('Grid mode').selectOption('off')
+  const autoFit = page.getByRole('button', { name: 'Auto-fit imports', exact: true })
+  assert.equal(await autoFit.getAttribute('aria-pressed'), 'false')
+  await autoFit.click()
+  const [noSample] = await importPngs([['no-sample.png', 64, 32]])
+  assert.deepEqual([noSample.width, noSample.height], [64, 32])
   await page.evaluate(() => {
     const api = window.trial.api, c = document.createElement('canvas'); c.width = 800; c.height = 400
     const ctx = c.getContext('2d'); ctx.fillStyle = '#b89c68'; ctx.fillRect(0, 0, c.width, c.height)
@@ -118,6 +137,16 @@ async function run() {
   const saved = JSON.parse(await readFile(join(root, 'boards', `${board.id}.json`), 'utf8'))
   assert.equal(saved.elements[0].width, 80); assert.equal(saved.elements[0].height, 160)
   console.log('PASS Alt+drag still duplicates; picked size survives tab switching and resized geometry autosaves')
+  const [wide, tall] = await importPngs([['small.png', 32, 16], ['large.png', 400, 800]])
+  assert.deepEqual([wide.width, wide.height, tall.width, tall.height], [240, 120, 80, 160])
+  assert.deepEqual([tall.customData.sourceWidth, tall.customData.sourceHeight], [400, 800])
+  assert.ok(tall.x > wide.x + wide.width, 'Batch placement uses fitted widths')
+  await page.locator('.excalidraw').focus(); await page.keyboard.press('Control+z')
+  await page.waitForFunction(() => window.trial.api.getSceneElements().length === 1)
+  await autoFit.click()
+  const [disabled] = await importPngs([['disabled.png', 32, 16]])
+  assert.deepEqual([disabled.width, disabled.height], [32, 16])
+  console.log('PASS Auto-fit imports uses picked board units for the whole batch in one undo; off or no sample keeps normal sizing')
   assert.deepEqual(errors, [])
   await close()
 }

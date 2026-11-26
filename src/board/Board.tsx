@@ -71,6 +71,7 @@ export function Board() {
   }), [gridSize, setGridSize] = useState(20)
   const lastGridMode = useRef(localStorage.getItem('mura-last-grid-mode') === 'fixed' ? 'fixed' : 'adaptive')
   const [objectSnap, setObjectSnap] = useState(() => localStorage.getItem('mura-object-snap') === 'true')
+  const [autoFitImports, setAutoFitImports] = useState(() => localStorage.getItem('mura-auto-fit-imports') === 'true')
   const [details, setDetails] = useState(() => localStorage.getItem('mura-details') === 'true'), [selected, setSelected] = useState<readonly ExcalidrawElement[]>([])
   const selectionKey = useRef('')
   const input = useRef<HTMLInputElement>(null), container = useRef<HTMLElement>(null), importing = useRef(false), copyingImages = useRef(false)
@@ -139,7 +140,7 @@ export function Board() {
   }, [comfyActive, setError])
   const leaveComfy = () => setComfyTab(current => current === 'active' ? 'background' : current)
   const editing = useGenerationEditing(api, container, boardBusy, editImage, navigation.visitGenerator, setError, () => void run(copySelectedImages), id => setRevealStack([id]), generationActive)
-  useImageSizePicker(api, container, workspace.revision, () => !boardBusy && !importing.current && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision && workspace.isCurrent(workspace.revision), setMessage)
+  const pickedSize = useImageSizePicker(api, container, workspace.revision, () => !boardBusy && !importing.current && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision && workspace.isCurrent(workspace.revision), setMessage)
   useImageSelection(api, container, workspace.revision, () => !boardBusy && !importing.current && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision && workspace.isCurrent(workspace.revision))
   function editImage(id: string) {
     if (!api || boardBusy || !generationActive) return
@@ -200,6 +201,7 @@ export function Board() {
     if (gridMode !== 'off') { lastGridMode.current = gridMode; localStorage.setItem('mura-last-grid-mode', gridMode) }
   }, [gridMode])
   useEffect(() => { localStorage.setItem('mura-object-snap', String(objectSnap)) }, [objectSnap])
+  useEffect(() => { localStorage.setItem('mura-auto-fit-imports', String(autoFitImports)) }, [autoFitImports])
   const read = (): Snapshot => {
     const { scrollX, scrollY, zoom, theme, viewBackgroundColor } = api!.getAppState()
     return { elements: api!.getSceneElements(), files: api!.getFiles(), appState: { scrollX, scrollY, zoom, theme, viewBackgroundColor } }
@@ -269,10 +271,13 @@ export function Board() {
     ])] : undefined
     api.scrollToContent(elements, { fitToViewport: true, viewportZoomFactor: 0.75 })
   }
+  function importOriginals(files: File[], point?: { clientX: number; clientY: number }) {
+    return importImages(api!, files, point, autoFitImports ? pickedSize.current : null)
+  }
   async function addImages(files: File[], point?: { clientX: number; clientY: number }) {
     if (importing.current) throw new Error('Wait for the current image import to finish.')
     importing.current = true; setMessage('Importing originals...')
-    try { await importImages(api!, files, point) }
+    try { await importOriginals(files, point) }
     finally { importing.current = false }
   }
   async function cleanPastedMeshes<T extends ExcalidrawElement>(elements: readonly T[]) {
@@ -475,7 +480,7 @@ export function Board() {
             if (!workspace.isCurrent(revision)) return false
             if (scene) { Object.assign(data, scene, {elements:await cleanPastedMeshes(scene.elements ?? [])}); return true }
             if (!files.length) return true
-            setMessage('Importing originals...'); await importImages(api!, files)
+            setMessage('Importing originals...'); await importOriginals(files)
           } catch (error) { setError(String(error)) }
           finally { importing.current = false }
           return false
@@ -536,6 +541,7 @@ export function Board() {
         else void generation.importResult(waiting)
       }}>{waiting.boardId === workspace.project?.boardId ? 'Add waiting results' : 'Results on another board'}</button>}</>}
       <span className="item-count">{count} items</span><div className="view-controls">
+        <button className="snap-toggle" aria-label="Auto-fit imports" aria-pressed={autoFitImports} title="Fit newly imported images inside the display size you picked with Alt+click. Without a picked size, imports keep their usual size." onClick={() => setAutoFitImports(value => !value)}>Auto-fit imports <span>{autoFitImports ? 'On' : 'Off'}</span></button>
         <button className="snap-toggle" aria-label="Grid snap" aria-pressed={gridMode !== 'off'} title="Toggle dotted grid and grid snapping (Ctrl+'). Restores your last fixed/adaptive mode." onClick={() => setGridMode(gridMode === 'off' ? lastGridMode.current : 'off')}>Grid snap <span>{gridMode !== 'off' ? 'On' : 'Off'}</span></button>
         <label><select aria-label="Grid mode" value={gridMode} onChange={event => setGridMode(event.target.value)}><option value="off">Off</option><option value="fixed">Fixed dots</option><option value="adaptive">Adaptive dots</option></select></label>
         <span className="grid-step" data-testid="grid-size">{gridSize} units</span>
