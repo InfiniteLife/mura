@@ -67,7 +67,9 @@ async function run() {
       const ctx = c.getContext('2d'); ctx.fillStyle = ['#fc6471', '#396d93', '#f1c876', '#7ac2a3'][i]; ctx.fillRect(0, 0, c.width, c.height)
       const mimeType = i === 1 ? 'image/jpeg' : 'image/png', id = `file-${i}`
       files.push({ id, dataURL: c.toDataURL(mimeType), mimeType, created: 1 })
-      images.push({ id: `image-${i}`, type: 'image', x: 320 + i * 160, y: 180, width: 120, height: 80, angle: i / 10, fileId: id, scale: [1, 1], status: 'saved', customData: { name: i === 1 ? '../CON.jpg' : 'Study.png', sourceWidth: c.width, sourceHeight: c.height } })
+      // Tall references between two thumbnails are still part of the same row.
+      const height = i === 1 || i === 2 ? 240 : 80
+      images.push({ id: `image-${i}`, type: 'image', x: 320 + i * 160, y: 180, width: 120, height, angle: i / 10, fileId: id, scale: [1, 1], status: 'saved', customData: { name: i === 1 ? '../CON.jpg' : 'Study.png', sourceWidth: c.width, sourceHeight: c.height } })
     }
     api.addFiles(files)
     api.updateScene({ elements: window.trial.restoreElements(images, null), appState: { selectedElementIds: {} }, captureUpdate: 'NEVER' })

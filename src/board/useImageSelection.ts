@@ -42,24 +42,40 @@ export function useImageSelection(api: ExcalidrawImperativeAPI | null, container
     if (image?.type !== 'image' || image.locked) return
     const selected = { ...click.selected }
     if (click.mode === 'range') {
-      const from = anchor.current
-      const first = from?.revision === revision && selected[from.id] && elements.find(e => e.id === from.id)
+      let from = anchor.current
+      if (!from || from.revision !== revision || !selected[from.id]) {
+        // An image can remain selected after a drag or a Ctrl-click removal.
+        const ids = Object.keys(selected).filter(id => selected[id])
+        from = ids.length === 1 && ids[0] !== image.id ? { id: ids[0], revision, added: [] } : null
+      }
+      const first = from && elements.find(e => e.id === from.id)
       if (!from || !first || first.type !== 'image' || first.locked) {
         // With no selected anchor, let the editor handle this first Shift-click.
         anchor.current = selected[image.id] ? null : { id: image.id, revision, added: [] }
         return
       }
+      anchor.current = from
       // Adjust only the previous range; keep separately selected items.
       for (const id of from.added) delete selected[id]
       from.added = []
-      const [left, top, right, bottom] = getCommonBounds([first, image])
+      const a = getCommonBounds([first]), b = getCommonBounds([image])
+      const left = Math.min(a[0], b[0]), right = Math.max(a[2], b[2])
+      const top = Math.min(a[1], b[1]), bottom = Math.max(a[3], b[3])
+      const rowTop = Math.max(a[1], b[1]), rowBottom = Math.min(a[3], b[3])
+      const rowHeight = rowBottom - rowTop
+      const sameRow = rowHeight > 0 && rowHeight >= 0.6 * Math.min(a[3] - a[1], b[3] - b[1])
+      const ax = (a[0] + a[2]) / 2, bx = (b[0] + b[2]) / 2
       for (const item of elements) {
         if (item.type !== 'image' || item.locked) continue
         if (item !== first && item !== image) {
           const [x1, y1, x2, y2] = getCommonBounds([item])
           const area = (x2 - x1) * (y2 - y1)
           const overlap = Math.max(0, Math.min(right, x2) - Math.max(left, x1)) * Math.max(0, Math.min(bottom, y2) - Math.max(top, y1))
-          if (area <= 0 || overlap < area * 0.6) continue
+          // Tall images can span the row even when little of their own area is inside it.
+          const cx = (x1 + x2) / 2
+          const inRow = sameRow && cx > Math.min(ax, bx) && cx < Math.max(ax, bx) &&
+            Math.min(rowBottom, y2) - Math.max(rowTop, y1) >= 0.6 * Math.min(rowHeight, y2 - y1)
+          if (area <= 0 || (!inRow && overlap < area * 0.6)) continue
         }
         if (!selected[item.id]) from.added.push(item.id)
         selected[item.id] = true

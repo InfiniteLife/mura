@@ -53,11 +53,13 @@ version-1 project format remain intact. No user-data migration is performed.
 - Ctrl+left-click adds/removes individual images from the selection, including
   images in grouped outputs. Ordinary dragging moves the selected images together;
   Alt size picking/duplication and native Ctrl-drag box selection remain unchanged.
-- Click an image, then Shift-click another to select a spatial range. Both endpoints
-  are included, plus unlocked images with at least 60% of their on-board bounding
-  box inside the rectangle spanned by the endpoints. Another Shift-click adjusts
-  the range from the same starting image. Ctrl-click refines the selection one
-  image at a time. Neither gesture changes original assets or group membership.
+- Click an image, then Shift-click another in the same row to select the images
+  between them, including taller images that extend above or below the thumbnails.
+  For a rectangular range, unlocked images with at least 60% of their on-board
+  bounding box inside the rectangle spanned by the endpoints are included.
+  Another Shift-click adjusts the range from the same starting image. Ctrl-click
+  refines the selection one image at a time. Neither gesture changes original
+  assets or group membership.
 - Fit board frames current content. Original image pixels are never resized by
   this display operation. Existing wheel/fine-wheel and clipboard behavior remain.
 

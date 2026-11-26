@@ -104,6 +104,9 @@ async function selectionCheck() {
   await page.waitForFunction(() => window.trial.api.getSceneElements()[0]?.id === 'first' && !Object.keys(window.trial.api.getAppState().selectedElementIds).length)
   await click('first')
   assert.deepEqual((await state()).selection, ['first'])
+  await click('last', 'Control')
+  assert.deepEqual((await state()).selection, ['first', 'last'], 'Ctrl-click skips unclicked images between the endpoints')
+  await click('last', 'Control')
   await click('last', 'Shift')
   const range = ['first', 'last', 'second', 'threshold']
   assert.deepEqual((await state()).selection, range, 'Both endpoints plus images at least 60% inside, not locked items or notes')
