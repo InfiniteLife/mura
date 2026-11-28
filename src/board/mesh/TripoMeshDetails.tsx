@@ -18,6 +18,7 @@ export function TripoMeshDetails({api, item, result, busy, open, importEdit}: Pr
   const [editing, setEditing] = useState(false), [draft, setDraft] = useState(''), [error, setError] = useState('')
   const helpId = useId(), errorId = useId()
   const {origin, editorUrl} = result, elements = api.getSceneElements()
+  const studio = origin.taskType === 'studio_text_to_model' || origin.taskType === 'studio_image_to_model'
   const stage = origin.taskType && Object.hasOwn(generatedTypes, origin.taskType) ? generatedTypes[origin.taskType] : null
   const model = origin.model?.startsWith('P2-') ? 'P2 Smart Mesh' : origin.model
   const family = elements.flatMap(e => {
@@ -55,6 +56,7 @@ export function TripoMeshDetails({api, item, result, busy, open, importEdit}: Pr
       </> : <>
         <button className="primary" disabled={busy || item.locked} onClick={editLink}>Attach Studio editor link</button>
         <p>{result.invalidLink ? 'The saved address is not a supported model editor link. Attach the address from your Studio workspace.'
+          : studio ? 'MCP models do not appear in the Studio web library. The downloaded mesh stays available here.'
           : 'No editable Studio address came with this mesh. Attach the link from its model workspace to open it in your browser.'}</p>
       </>}
     </section>
@@ -68,13 +70,13 @@ export function TripoMeshDetails({api, item, result, busy, open, importEdit}: Pr
       <button disabled={busy} onClick={importEdit}>Import edited version...</button>
       <p>Choose a GLB exported from Studio. It becomes a separate project copy and card; the original is kept.</p>
     </section>
-    <section aria-label="API generation">
+    <section aria-label={studio ? 'Studio MCP generation' : 'API generation'}>
       {generator && <button className="tripo-text-button" disabled={busy} onClick={() => {
         api.setActiveTool({type:'selection'})
         api.updateScene({appState:{selectedElementIds:{[generator.id]:true}},captureUpdate:CaptureUpdateAction.NEVER})
         api.scrollToContent(generator)
-      }}>{stage ? 'New API generation...' : 'Go to producing API step...'}</button>}
-      <p>{generator ? 'Review the setup before running. ' : ''}A new API run uses credits, not a Studio retry.</p>
+      }}>{studio ? 'Go to producing Studio step...' : stage ? 'New API generation...' : 'Go to producing API step...'}</button>}
+      <p>{generator ? 'Review the setup before running. ' : ''}{studio ? 'A new MCP run spends Studio credits. No free creative retries apply.' : 'A new API run uses credits, not a Studio retry.'}</p>
     </section>
   </div>
 }

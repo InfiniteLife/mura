@@ -3,6 +3,7 @@ import type { ExcalidrawElement as Element } from '@excalidraw/excalidraw/elemen
 import type { ExcalidrawImperativeAPI as API } from '@excalidraw/excalidraw/types'
 import { defaultTripoConfig, describeTripo, reconcileTripoSettings, TRIPO_OPERATIONS, type TripoConfig, type TripoField, type TripoSetting } from '../../shared/tripoCatalog'
 import { tripoNode, type TripoNode, type TripoRun } from '../../shared/tripo'
+import { isStudioStep } from '../../shared/tripoStudioSteps'
 import { fits, setTripoNode, tripoName } from './elements'
 import type { TripoActions } from './useTripo'
 
@@ -25,6 +26,7 @@ export function TripoHistory({runs,actions,busy}:{runs:TripoRun[];actions:TripoA
       <small>{new Date(r.created).toLocaleString()} · {r.attempts.length} of {r.config.count??1} attempted</small><p>{r.message}</p>
       {r.status==='running' && <button disabled={busy} onClick={()=>void actions.stop(r)}>Stop watching</button>}
       {r.status==='interrupted' && a?.taskId && a.status==='waiting' && <button disabled={busy} onClick={()=>void actions.resume(r)}>Resume existing task / download</button>}
+      {r.status==='interrupted' && a?.status==='unconfirmed' && isStudioStep(r.config.operation) && <button disabled={busy} onClick={()=>void actions.resume(r)}>Look up original Studio task</button>}
       {r.outputs.length>0 && <button disabled={busy} onClick={()=>void actions.add(r)}>Add results to board ({r.outputs.length})</button>}
       {r.outputs.map(o=><div className="tripo-output" key={o.id}><span>{o.name} · {o.extension.toUpperCase()}</span>
         <button disabled={busy} aria-label={'Save original '+o.name} onClick={()=>void actions.save(r.id,o.id)}>Save original</button></div>)}
@@ -46,6 +48,7 @@ export function TripoPanel({item,api,actions,busy,enabled,settings}:{item:Elemen
       inputs:slots.flatMap(slot=>node.inputs.filter(b=>b.role===slot.role && elements.some(e=>e.id===b.elementId && fits(slot,e,config.operation))).slice(0,slot.max))})
   }
   const running=actions.runs.some(r=>r.status==='running'), editable=enabled && !busy
+  const studio=isStudioStep(d.id)
   return <section className="details-body tripo-panel"><span className="eyebrow">TRIPO STEP</span><h2>{d.label}</h2>
     {!enabled ? <><p>This step and its inputs are preserved. Turn on Tripo in Tools to edit or run it.</p><button onClick={settings}>Open settings</button></> : <>
     <fieldset disabled={!editable}>
@@ -81,11 +84,11 @@ export function TripoPanel({item,api,actions,busy,enabled,settings}:{item:Elemen
         }}/>)}</details>}
       {d.note && <p className="tripo-hint">{d.note}</p>}
     </fieldset>
-    <p className="tripo-charge">{count} API task{count===1?'':'s'} · billed separately from Studio. {count>1?'Successful candidates are kept.':''}</p>
+    <p className="tripo-charge">{studio ? '1 Studio MCP task · uses Studio credits, not API credits.' : <>{count} API task{count===1?'':'s'} · billed separately from Studio. {count>1?'Successful candidates are kept.':''}</>}</p>
     <button className="tripo-submit" disabled={!editable || running} onClick={()=>void actions.start(item.id)}>
-      {d.maxCount>1?'Generate '+count+' image'+(count===1?'':'s'):runs.length && d.id.endsWith('-to-model')?'New API generation…':'Run '+d.label}
+      {studio?'Generate mesh with Studio…':d.maxCount>1?'Generate '+count+' image'+(count===1?'':'s'):runs.length && d.id.endsWith('-to-model')?'New API generation…':'Run '+d.label}
     </button>
-    {d.id.endsWith('-to-model') && <><button className="tripo-help" aria-expanded={retry} onClick={()=>setRetry(!retry)}>How do mesh retries work?</button>
+    {!studio && d.id.endsWith('-to-model') && <><button className="tripo-help" aria-expanded={retry} onClick={()=>setRetry(!retry)}>How do mesh retries work?</button>
       {retry && <p className="tripo-hint">Where your Studio plan includes three creative retries, use them on the mesh in Studio. Mura cannot read that balance. A new API generation is separately billed and keeps the previous mesh.</p>}</>}
     <h3>Run history</h3><TripoHistory runs={runs} actions={actions} busy={busy}/></>}
   </section>

@@ -1,6 +1,7 @@
 import { applyImageInputs, describeImageStage } from './tripoCatalogImages'
 import { applyMeshGenerationInputs, describeMeshGeneration } from './tripoCatalogMeshes'
 import { applyProcessingInputs, describeProcessing } from './tripoCatalogProcessing'
+import { isStudioStep, studioModels, studioRequest, studioStage } from './tripoStudioSteps'
 import {
   editImageModels, meshModels, textureModels, type TripoConfig, type TripoDescriptor,
   type TripoField, type TripoInputs, type TripoOutputKind, type TripoSetting, type TripoSlot,
@@ -12,6 +13,8 @@ function operation(id: string, label: string, group: string, path: string, outpu
   return { id, label, group, path, output, models, maxCount }
 }
 export const TRIPO_OPERATIONS: readonly Operation[] = [
+  operation('studio-text-to-model', 'Studio text to mesh', 'Studio MCP', 'tripo_text_to_model', 'mesh', studioModels),
+  operation('studio-image-to-model', 'Studio image to mesh', 'Studio MCP', 'tripo_image_to_model', 'mesh', studioModels),
   operation('text-to-image', 'Text to image', 'Images', '/generation/text-to-image', 'image', ['seedream_v4', ...editImageModels], 4),
   operation('image-to-image', 'Edit or fuse images', 'Images', '/generation/image-to-image', 'image', editImageModels, 4),
   operation('image-to-multiview', 'Generate turnaround', 'Views', '/generation/image-to-multiview', 'views'),
@@ -49,7 +52,7 @@ export function describeTripo(config: TripoConfig): TripoDescriptor {
   const model = config.model ?? op.models[0]
   if (model !== undefined && !op.models.includes(model)) throw new Error('Unsupported Tripo model for ' + op.label + '.')
   const effective = { ...config, model }
-  const stage = op.id.endsWith('-to-model') ? describeMeshGeneration(effective)
+  const stage = isStudioStep(op.id) ? studioStage(effective) : op.id.endsWith('-to-model') ? describeMeshGeneration(effective)
     : op.path.startsWith('/generation/') ? describeImageStage(effective) : describeProcessing(effective)
   return { ...op, ...stage }
 }
@@ -131,7 +134,7 @@ function checkSource(slot: TripoSlot, value: unknown): void {
       slot.source === 'file' ? 'an uploaded Tripo file token' : 'a Tripo task ID or uploaded file token') + '.')
   }
 }
-function validateInputs(slots: TripoSlot[], raw: TripoInputs): TripoInputs {
+function validateInputs(slots: TripoSlot[], raw: TripoInputs, studio: boolean): TripoInputs {
   if (!raw || typeof raw.prompt !== 'string' || raw.prompt.length > 100000 || !Array.isArray(raw.images) || raw.images.length > 16) {
     throw new Error('Invalid Tripo inputs (up to 16 reference images).')
   }
@@ -141,7 +144,10 @@ function validateInputs(slots: TripoSlot[], raw: TripoInputs): TripoInputs {
     const binding = bound.get(role)
     if (!binding || binding.slot.kind !== kind) throw new Error('Unexpected ' + kind + ' input: ' + role + '.')
     if (++binding.count > binding.slot.max) throw new Error(binding.slot.label + ' accepts up to ' + binding.slot.max + ' connection(s).')
-    if (kind !== 'prompt') checkSource(binding.slot, value)
+    if (studio && kind === 'image') {
+      // A Studio object key is opaque. It is never resolved as a local path or URL.
+      if (typeof value !== 'string' || !value.length || value.length > 1024 || /[\x00-\x1f]/.test(value)) throw new Error('Invalid Studio upload key.')
+    } else if (kind !== 'prompt') checkSource(binding.slot, value)
   }
   if (prompt) bind('prompt', 'prompt', prompt)
   if (raw.mesh !== undefined) bind('mesh', 'mesh', raw.mesh)
@@ -158,7 +164,9 @@ function validateInputs(slots: TripoSlot[], raw: TripoInputs): TripoInputs {
 export function buildTripoRequest(value: TripoConfig, rawInputs: TripoInputs): { path: string; body: Record<string, unknown> } {
   const config = validateTripoConfig(value)
   const stage = describeTripo(config)
-  const inputs = validateInputs(stage.slots, rawInputs)
+  const studio = isStudioStep(stage.id)
+  const inputs = validateInputs(stage.slots, rawInputs, studio)
+  if (studio) return { path: stage.path, body: studioRequest(config, inputs) }
   const body: Record<string, unknown> = config.model ? { model: config.model } : {}
   for (const field of stage.fields) {
     const selected = config.settings[field.key] ?? (field.required ? field.default : undefined)

@@ -2,6 +2,8 @@
 
 Reference for the board's Tripo operation picker. Checked against Tripo's published v3 endpoint pages on 2026-11-22. These are public API capabilities, not Studio entitlements. This matrix and fixture tests are not evidence of a paid end-to-end generation.
 
+The two **Studio MCP** mesh steps have a separate [setup and billing guide](tripo.md#use-studio-credits-instead-of-api-credits); the API parameter tables below do not apply to them.
+
 ## Images and views
 
 | Step | Inputs | Controls and result |

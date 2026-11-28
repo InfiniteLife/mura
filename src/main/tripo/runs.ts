@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { TripoAttempt, TripoOutput, TripoRun, TripoSetup } from '../../shared/tripo'
 import { TRIPO_OPERATIONS } from '../../shared/tripoCatalog'
+import { isStudioStep } from '../../shared/tripoStudioSteps'
 import { meshId, meshHash } from '../../shared/mesh'
 import { extensions } from '../projectFormat'
 import { atomicWrite, optionalText } from '../projectStore'
@@ -15,7 +16,8 @@ export type Origin = { root:string; projectId:string; boardId:string }
 type Stored = { version:1; origin:Origin; run:TripoRun; credentialId?:string }
 type Submission = {path:string;body:Record<string,unknown>}
 type Client = {
-  submit(path:string,body:Record<string,unknown>,signal?:AbortSignal):Promise<string>
+  submit(path:string,body:Record<string,unknown>,signal?:AbortSignal,key?:string):Promise<string>
+  recover?(path:string,key:string,signal?:AbortSignal):Promise<string>
   task(id:string,signal?:AbortSignal):Promise<{status:string;type?:string;progress?:number;output:Record<string,unknown>;credits?:number;error?:string}>
   download(url:string,limit:number,signal?:AbortSignal):Promise<Uint8Array>
 }
@@ -143,7 +145,7 @@ export class TripoRuns {
           // Write the intent first. A lost POST response is never safe to replay.
           await this.save(saved)
           signal.throwIfAborted()
-          try { a.taskId = await client.submit(submission.path,submission.body,signal) }
+          try { a.taskId = await client.submit(submission.path,submission.body,signal,isStudioStep(run.config.operation) ? run.id : undefined) }
           catch (error) {
             if (!(error instanceof TripoRejectedError)) throw error
             a.status='failed'; run.status='failed'; run.message=cleanError(error)+'. No further candidates submitted.'
@@ -196,12 +198,18 @@ export class TripoRuns {
     }
     throw new Error('Stopped polling after five minutes. Resume the existing task to check again.')
   }
-  async resume(origin:Origin,id:string,client:Client,credentialId?:string) {
+  async resume(origin:Origin,id:string,client:Client,credentialId?:string,signal?:AbortSignal) {
     const release=this.reserve()
     try {
       const run=await this.get(origin,id), a=run.attempts.at(-1)
-      if (run.status!=='interrupted' || a?.status!=='waiting' || !a.taskId) throw new Error('No confirmed task to resume. No request was sent.')
+      if (run.status!=='interrupted' || !a) throw new Error('No interrupted task to resume. No request was sent.')
       if (credentialId && !await this.canReuseTask(origin,id,credentialId)) throw new Error('Resume this task with the original API key. No request was sent.')
+      if (a.status==='unconfirmed' && !a.taskId && isStudioStep(run.config.operation) && client.recover) {
+        const path=TRIPO_OPERATIONS.find(op=>op.id===run.config.operation)!.path
+        a.taskId=await client.recover(path,id,signal)
+        a.status='waiting'
+      }
+      if (a.status!=='waiting' || !a.taskId) throw new Error('No confirmed task to resume. No request was sent.')
       const saved:Stored={version:1,origin,run,credentialId}
       this.reservedId=id
       run.status='running'; run.message='Resuming existing task'; await this.save(saved)

@@ -128,3 +128,7 @@ for Codex/ComfyUI. The board exposes 20 independently runnable v3 operations.
 Originals and retry variants stay separate. Mura tracks API jobs locally;
 Studio plan entitlements and regional edits remain in Studio. See
 [usage, recovery and verification boundaries](tripo.md).
+
+Two additional Studio MCP steps create a mesh from text or one board image
+using Studio OAuth and Studio credits. They do not replace developer API steps
+or expose a general-purpose MCP client to the board.

@@ -13,7 +13,7 @@ export interface TripoRemoteTask {
   error?: string
 }
 
-const submitPaths = new Set(TRIPO_OPERATIONS.map(o => o.path))
+const submitPaths = new Set(TRIPO_OPERATIONS.map(o => o.path).filter(path => path.startsWith('/')))
 const redirects = new Set([301, 302, 303, 307, 308])
 const taskStates = new Set(['queued', 'running', 'success', 'failed', 'cancelled', 'canceled', 'banned', 'expired'])
 const reservedId = /^(?:file|tsk|sk|tcli)_/i
@@ -103,25 +103,7 @@ export class TripoClient {
   }
 
   async download(raw: string, limit: number, signal?: AbortSignal): Promise<Uint8Array> {
-    if (!Number.isSafeInteger(limit) || limit <= 0 || limit > 256 * 1024 * 1024) throw new TripoTransportError('Invalid Tripo download size limit.')
-    let url = storageUrl(raw)
-    return withDeadline(signal, transferTime, async deadline => {
-      for (let hops = 0; ; hops++) {
-        const response = await this.fetchImpl(url, { ...privateRequest, method: 'GET', signal: deadline })
-        if (redirects.has(response.status)) {
-          discard(response)
-          if (hops >= 3) throw new TripoTransportError('Too many redirects while downloading from Tripo storage.')
-          url = storageUrl(response.headers.get('location'), url)
-          continue
-        }
-        if (!response.ok || response.status === 206) {
-          discard(response)
-          const advice = response.status === 403 ? ' Resume the existing task to request a fresh download link.' : ''
-          throw new TripoTransportError('Tripo storage download failed (HTTP ' + response.status + ').' + advice)
-        }
-        return readLimited(response, limit, deadline)
-      }
-    })
+    return downloadTripoFile(this.fetchImpl, raw, limit, signal)
   }
 
   async balance(signal?: AbortSignal): Promise<{ balance: number; frozen: number }> {
@@ -129,4 +111,26 @@ export class TripoClient {
     if (!finiteNumber(data.balance) || !finiteNumber(data.frozen)) throw new TripoTransportError('Tripo did not return a valid credit balance.')
     return { balance: data.balance, frozen: data.frozen }
   }
+}
+
+export async function downloadTripoFile(fetchImpl: typeof fetch, raw: string, limit: number, signal?: AbortSignal): Promise<Uint8Array> {
+  if (!Number.isSafeInteger(limit) || limit <= 0 || limit > 256 * 1024 * 1024) throw new TripoTransportError('Invalid Tripo download size limit.')
+  let url = storageUrl(raw)
+  return withDeadline(signal, transferTime, async deadline => {
+    for (let hops = 0; ; hops++) {
+      const response = await fetchImpl(url, { ...privateRequest, method: 'GET', signal: deadline })
+      if (redirects.has(response.status)) {
+        discard(response)
+        if (hops >= 3) throw new TripoTransportError('Too many redirects while downloading from Tripo storage.')
+        url = storageUrl(response.headers.get('location'), url)
+        continue
+      }
+      if (!response.ok || response.status === 206) {
+        discard(response)
+        const advice = response.status === 403 ? ' Resume the existing task to request a fresh download link.' : ''
+        throw new TripoTransportError('Tripo storage download failed (HTTP ' + response.status + ').' + advice)
+      }
+      return readLimited(response, limit, deadline)
+    }
+  })
 }

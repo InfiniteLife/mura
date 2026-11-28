@@ -41,11 +41,22 @@ describe('Tripo request boundary', () => {
       const c = defaultTripoConfig(id)
       expect(validateTripoConfig(c)).toEqual(c)
       expect(describeTripo(c).path).toBe(path)
-      expect(path).toMatch(/^\/(generation|models|mesh|animations)\/[a-z-]+$/)
+      expect(path).toMatch(/^(?:\/(generation|models|mesh|animations)\/[a-z-]+|tripo_(text|image)_to_model)$/)
     }
     expect(() => req('import-model', { ...empty, mesh: 'https://example.invalid/model.glb' })).toThrow()
     expect(() => req('image-to-splat', { ...empty, images: [pic('image', '../secrets')] })).toThrow()
     expect(() => req('rig', { ...mesh, prompt: 'unexpected' })).toThrow(/prompt/i)
+  })
+  it('separates Studio modeling controls and upload keys from the API catalog', () => {
+    expect(req('studio-text-to-model', { ...empty, prompt:'stone' })).toEqual({
+      path:'tripo_text_to_model', body:{ family:'hd', model_version:'v3.1-20260211', texture:false, prompt_text:'stone' },
+    })
+    expect(req('studio-image-to-model', { ...empty, images:[pic('image','uploads/ref-1')] }, {texture:true}, 'Nexus-v2.0-20260801')).toEqual({
+      path:'tripo_image_to_model', body:{ family:'smart_mesh', model_version:'Nexus-v2.0-20260801', texture:true, image_key:'uploads/ref-1' },
+    })
+    expect(() => req('image-to-model', { ...empty, images:[pic('image','uploads/ref-1')] })).toThrow()
+    expect(() => req('studio-text-to-model', { ...empty, prompt:'a'.repeat(2001) })).toThrow(/2000/)
+    expect(() => req('studio-text-to-model', { ...empty, prompt:'stone' }, {pbr:true})).toThrow()
   })
 })
 

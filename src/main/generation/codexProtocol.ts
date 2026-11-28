@@ -9,8 +9,8 @@ export class CodexRpc {
   private listeners = new Set<(method: string, params: any) => void>()
   private stopped: Promise<void>
 
-  constructor(executable: string, args: string[], cwd: string) {
-    this.child = spawn(executable, args, { cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+  constructor(executable: string, args: string[], cwd: string, env = process.env) {
+    this.child = spawn(executable, args, { cwd, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
     this.stopped = new Promise(resolve => this.child.once('close', () => resolve()))
     this.child.on('error', error => this.fail(error))
     this.child.stdin.on('error', error => this.fail(error))

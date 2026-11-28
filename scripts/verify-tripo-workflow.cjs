@@ -264,6 +264,8 @@ async function verify() {
   const afterReview=await state()
   assert.deepEqual(afterReview.posts,proof.posts);assert.deepEqual(afterReview.confirms,proof.confirms)
   assert.deepEqual(errors,[]);assert.deepEqual(afterReview.wire,[])
+  await require('./check-tripo-mcp-fixture.cjs')({app,page,profile,reference,original:rasters.palette,glb:mesh.glb})
+  assert.deepEqual(errors,[])
   console.log('PASS: hidden offline UI; 2 image tasks under one explicit confirmation, intact focus/draft/selection and original pixels; selected candidate to P2 GLB; expired download resumed with zero extra POSTs. Temporary project:',temp)
   console.log('Actual hidden-window screenshots:',captures)
 }

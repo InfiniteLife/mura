@@ -13,6 +13,9 @@ window.addEventListener('drop', event => {
 }, true)
 const desktop: DesktopApi = {
   tripo: {
+    studioStatus: () => ipcRenderer.invoke('mura:tripo-studio-status'),
+    studioConnect: () => ipcRenderer.invoke('mura:tripo-studio-connect'),
+    studioDisconnect: () => ipcRenderer.invoke('mura:tripo-studio-disconnect'),
     credentials: () => ipcRenderer.invoke('mura:tripo-credentials'),
     saveKey: key => ipcRenderer.invoke('mura:tripo-save-key',key),
     clearKey: () => ipcRenderer.invoke('mura:tripo-clear-key'),
