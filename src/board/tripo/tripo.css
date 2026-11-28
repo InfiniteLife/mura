@@ -31,3 +31,5 @@
 .tripo-connection { padding:10px 0; font-size:12px }
 .tripo-connection p { color:#e3b3aa }
 .tripo-activity { font-size:11px; color:#c7b798; padding:2px 6px }
+.studio-library pre { max-height: 16rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.studio-structure { border: 1px solid #47494e; border-radius: 4px; padding: 6px; min-width: 0; }

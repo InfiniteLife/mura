@@ -52,7 +52,7 @@ export function WorkbenchSettingsDialog({ settings, warning, error, close, submi
       </label>
       <label className="tool-choice"><input type="checkbox" aria-label="Tripo" checked={!!toolSettings && tripoEnabled(toolSettings)}
         disabled={pending || !toolSettings || toolSettings.showAll} onChange={e=>toolSettings && void changeTools({...toolSettings,tripo:e.target.checked})}/>
-        <span><strong>Tripo</strong><small>Generate meshes with Studio MCP, or run image and 3D steps with a developer API key. Board items remain when the tool is off.</small></span></label>
+        <span><strong>Tripo</strong><small>Use Studio MCP for image, mesh and animation tasks, or a developer API key for image generation and 3D steps. Board items remain when the tool is off.</small></span></label>
       {toolSettings && tripoEnabled(toolSettings) && <TripoConnection/>}
       <div className="dialog-actions">
         {toolWarning && toolSettings && <button className="restore-defaults" disabled={pending} onClick={() => void changeTools({ showAll: false, imageGeneration: false })}>Keep tools off</button>}

@@ -18,7 +18,7 @@ export function TripoMeshDetails({api, item, result, busy, open, importEdit}: Pr
   const [editing, setEditing] = useState(false), [draft, setDraft] = useState(''), [error, setError] = useState('')
   const helpId = useId(), errorId = useId()
   const {origin, editorUrl} = result, elements = api.getSceneElements()
-  const studio = origin.taskType === 'studio_text_to_model' || origin.taskType === 'studio_image_to_model'
+  const studio = origin.taskType?.startsWith('studio_') === true
   const stage = origin.taskType && Object.hasOwn(generatedTypes, origin.taskType) ? generatedTypes[origin.taskType] : null
   const model = origin.model?.startsWith('P2-') ? 'P2 Smart Mesh' : origin.model
   const family = elements.flatMap(e => {

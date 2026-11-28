@@ -2,8 +2,10 @@
 const {appendFileSync, readFileSync} = require('node:fs')
 const {createInterface} = require('node:readline')
 const log = 'fixture-calls.jsonl', task_id = 'b425c44f-0a95-4022-8eb6-57b79ddec882', model_id = '613e3083-a298-495f-92ab-c5f9cd2229d5'
+const imageTask='0206a838-3c83-4e02-a753-bbe93529a9af',imageIds=['9984d3d5-c849-4913-ab19-4ef4846e071d','51e70ebf-4a83-49ab-8ec2-07c519e26f31']
 const tools = Object.fromEntries(['tripo_text_to_model','tripo_image_to_model','tripo_create_image_upload_grant','tripo_get_model_task',
-  'tripo_get_model_asset','tripo_get_model_task_by_idempotency_key'].map(k=>[k,{name:k,inputSchema:{
+  'tripo_get_model_asset','tripo_get_model_task_by_idempotency_key','tripo_generate_multiview_images','tripo_get_image_task','tripo_get_image_asset',
+  'tripo_list_model_assets','tripo_cancel_model_task','tripo_export_model'].map(k=>[k,{name:k,inputSchema:{
     type:'object',properties:{model_version:{enum:['v3.1-20260211','Nexus-v2.0-20260801']}}}}]))
 const toolResult = structuredContent => ({content:[],structuredContent})
 function result({method,params:p}) {
@@ -23,6 +25,11 @@ function result({method,params:p}) {
     }
     case 'tripo_get_model_task': return toolResult({task:{task_id,status:'success',model_ids:[model_id]}})
     case 'tripo_get_model_asset': return toolResult({model:{model_id,source_task_id:task_id,model_url:'https://cdn.tripo3d.ai/result.glb?sig=fake'}})
+    case 'tripo_generate_multiview_images': return toolResult({task:{task_id:imageTask},idempotency_key:p.arguments.idempotency_key})
+    case 'tripo_get_image_task': return toolResult({task:{task_id:imageTask,status:'success',image_ids:imageIds}})
+    case 'tripo_get_image_asset': return toolResult({image:{image_id:p.arguments.image_id,source_task_id:imageTask,
+      result_key:p.arguments.image_id===imageIds[0]?'front':'left',download_url:'https://cdn.tripo3d.ai/view.png'}})
+    case 'tripo_list_model_assets':return toolResult({models:[{model_id,model_url:'https://cdn.tripo3d.ai/result.glb?sig=private'}]})
     default: throw Error('Unexpected tool: '+p.tool)
   }
 }

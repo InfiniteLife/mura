@@ -11,6 +11,8 @@ import { layoutGenerationStrip } from '../generationLayout'
 export const tripoName = (e:Element) => String(e.customData?.name || (e.type==='text' ? e.text.slice(0,50) : e.customData?.muraNote ? 'Note' : e.type))
 export function fits(slot:TripoSlot,e:Element,operation='') {
   const m=tripoMarker(e), hasTask=!!m && (!slot.taskTypes?.length || slot.taskTypes.includes(m.taskType))
+  if(slot.source==='task' && operation.startsWith('studio-') && (!m?.taskType?.startsWith('studio_') ||
+      ['studio_export_model','studio_text_to_motion'].includes(m.taskType)))return false
   if (slot.source==='task' && !hasTask) return false
   if (slot.kind==='prompt') return (e.type==='text' && !e.containerId && !m) || !!e.customData?.muraNote
   if (slot.kind==='image') return e.type==='image' && !meshCard(e)

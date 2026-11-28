@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { StudioStatus } from '../../shared/tripo'
+import { StudioLibrary } from './StudioLibrary'
 
 function StudioAccount() {
   const [status,setStatus]=useState<StudioStatus>(), [pending,setPending]=useState(''), [error,setError]=useState('')
@@ -12,13 +13,16 @@ function StudioAccount() {
     } catch(e) { setError(String(e)); setStatus(undefined) } finally { setPending('') }
   }
   return <div className="tripo-connection"><strong>Tripo Studio MCP</strong>
-    <small>Use Studio credits for text or image to mesh. Connect a personal Studio account through Codex. No API key needed.</small>
+    <small>Use a personal Studio account for reference images, models, materials, animation and export. Text-to-image uses the separate developer API below.</small>
     <small role="status">{pending==='connect' ? 'Complete sign-in in your browser.' : pending ? 'Checking connection...' : !status ? 'Connection not checked.' :
       !status.signedIn ? 'Not connected.' : status.textToMesh && status.imageToMesh ? 'Connected. Both modeling tools are available.' : 'Signed in, but one or more modeling tools are unavailable.'}</small>
     {!status?.signedIn && <button type="button" disabled={!!pending} onClick={()=>void act('connect')}>Connect Studio account</button>}
+    {status?.signedIn && !status.fullAccess && <button type="button" disabled={!!pending} onClick={()=>void act('connect')}>Authorize editing and task cancellation</button>}
+    {status?.signedIn && <small>{status.availableTools} Studio tools available to this connection.</small>}
     <button type="button" disabled={!!pending} onClick={()=>void act('check')}>Check Studio connection</button>
     {status?.signedIn && <button type="button" disabled={!!pending} onClick={()=>void act('disconnect')}>Disconnect Studio account</button>}
     {error && <p role="alert">{error}</p>}
+    <StudioLibrary/>
   </div>
 }
 

@@ -41,7 +41,8 @@ describe('Tripo request boundary', () => {
       const c = defaultTripoConfig(id)
       expect(validateTripoConfig(c)).toEqual(c)
       expect(describeTripo(c).path).toBe(path)
-      expect(path).toMatch(/^(?:\/(generation|models|mesh|animations)\/[a-z-]+|tripo_(text|image)_to_model)$/)
+      if(id.startsWith('studio-')) expect(path).toBe('tripo_'+id.slice(7).replaceAll('-','_'))
+      else expect(path).toMatch(/^\/(generation|models|mesh|animations)\/[a-z-]+$/)
     }
     expect(() => req('import-model', { ...empty, mesh: 'https://example.invalid/model.glb' })).toThrow()
     expect(() => req('image-to-splat', { ...empty, images: [pic('image', '../secrets')] })).toThrow()

@@ -6,12 +6,11 @@ import { promisify } from 'node:util'
 import { CodexRpc } from '../generation/codexProtocol'
 import { findCodex } from '../generation/codexExecutable'
 import { readGenerationSettings } from '../generation/settings'
+import { studioTools, type StudioTool } from '../../shared/tripoStudioSchema'
+export { studioTools, type StudioTool } from '../../shared/tripoStudioSchema'
 
 const endpoint = 'https://msapi.tripo3d.ai/mcp'
-const scopes = ['openid', 'offline_access', 'asset:read', 'asset:download', 'asset:upload', 'asset:create', 'task:read']
-export const studioTools = ['tripo_text_to_model', 'tripo_image_to_model', 'tripo_create_image_upload_grant',
-  'tripo_get_model_task', 'tripo_get_model_asset', 'tripo_get_model_task_by_idempotency_key'] as const
-export type StudioTool = typeof studioTools[number]
+const scopes = ['openid', 'offline_access', 'asset:read', 'asset:download', 'asset:upload', 'asset:create', 'asset:edit', 'task:read', 'task:cancel']
 
 async function studioLaunch(profile: string) {
   const home = join(profile, 'tripo-studio-codex')

@@ -50,7 +50,7 @@ describe('Tripo Studio adapter', () => {
       call.mockResolvedValueOnce({content:[{type:'text',text:JSON.stringify({task:{task_id:id,status:'success',model_ids:[model]}})}]})
       call.mockResolvedValueOnce(data({model:{model_id:model,source_task_id:source,model_url:url}}))
       if (source!==id) await expect(studio.task(id)).rejects.toThrow(/requested model/)
-      else expect(await studio.task(id)).toEqual({status:'success',output:{model_url:url}})
+      else expect(await studio.task(id)).toMatchObject({status:'success',output:{studioAssets:[{kind:'model',assetId:model,url}]}})
       expect(call).toHaveBeenLastCalledWith('tripo_get_model_asset',{model_id:model},undefined)
     }
   })

@@ -20,6 +20,8 @@ export interface TripoField {
   max?: number
   maxLength?: number
   required?: boolean
+  structured?: import('./tripoStudioSchema').StudioSchema
+  unicodeLength?: boolean
   help?: string
   /** A UI choice, not a top-level API parameter. */
   local?: boolean

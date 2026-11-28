@@ -14,6 +14,7 @@ export type TripoSetup = Omit<TripoNode, 'version'|'inputs'> & {
   inputs: (TripoBinding & { hash?: string; taskId?: string; name?: string })[]
 }
 export type TripoOutput = {
+  studioAssetId?: string
   id: string; taskId: string; taskType: string; role: string; name: string; kind: 'image'|'mesh'|'file'|'report'
   extension: string; hash: string; mime?: string; report?: string; attempt: number
 }
@@ -30,6 +31,8 @@ export function compatibleMeshFormat(extension:string,operation:string) {
   return allowed.includes(extension)
 }
 export interface TripoApi {
+  studioLookup(tool:import('./tripoStudioSchema').StudioTool,args:Record<string,unknown>,save:boolean):Promise<unknown>
+  studioUploadFile(kind:'image'|'model'):Promise<string|null>
   studioStatus(): Promise<StudioStatus>
   studioConnect(): Promise<StudioStatus>
   studioDisconnect(): Promise<void>
@@ -45,7 +48,7 @@ export interface TripoApi {
   export(token:string,runId:string,outputId:string):Promise<boolean>
   onChanged(listener:()=>void):()=>void
 }
-export interface StudioStatus { signedIn:boolean; textToMesh:boolean; imageToMesh:boolean }
+export interface StudioStatus { signedIn:boolean; textToMesh:boolean; imageToMesh:boolean; fullAccess?:boolean; availableTools?:number }
 export function tripoNode(item: {id?:string;customData?:unknown}): TripoNode | undefined {
   const v = (item.customData as {muraTripoNode?:TripoNode}|undefined)?.muraTripoNode
   return v?.version === 1 && typeof v.config?.operation === 'string' && v.config.settings && typeof v.config.settings==='object' &&

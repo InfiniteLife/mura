@@ -170,7 +170,7 @@ export class TripoRuns {
           String(run.config.settings.format ?? run.config.settings.out_format ?? (run.config.operation==='export'?'fbx':'glb')).toLowerCase()
         const artifacts = tripoArtifacts(run.config.operation,task.output,fallback)
         for (const part of artifacts) {
-          if (run.outputs.some(o=>o.attempt===index && o.role===part.role)) continue
+          if (run.outputs.some(o=>o.attempt===index && (part.studioAssetId?o.studioAssetId===part.studioAssetId:o.role===part.role))) continue
           const limit = part.kind === 'image' ? 32*1024*1024 : 256*1024*1024
           const bytes = part.report !== undefined ? Buffer.from(part.report) : Buffer.from(await client.download(part.url!,limit,signal))
           if (!bytes.length) throw new Error('Tripo returned an empty result.')
@@ -181,7 +181,8 @@ export class TripoRuns {
           const label=TRIPO_OPERATIONS.find(op=>op.id===run.config.operation)?.label ?? run.config.operation
           const name=part.role==='image' ? label+' - Candidate '+(index+1) : part.role==='model' ? label : label+' - '+part.role
           const output:TripoOutput = { id:randomUUID(),kind,role:part.role,name,
-            attempt:index,extension:ext,mime,hash:tripoHash(bytes),taskId:part.taskId ?? a.taskId!,taskType:part.taskType ?? task.type ?? taskTypeFor(run.config.operation),report:part.report }
+            attempt:index,extension:ext,mime,hash:tripoHash(bytes),taskId:part.taskId ?? a.taskId!,taskType:part.taskType ?? task.type ?? taskTypeFor(run.config.operation),report:part.report,
+            ...(part.studioAssetId && {studioAssetId:part.studioAssetId}) }
           await atomicWrite(this.outputPath(run.id,output),bytes)
           run.outputs.push(output); await this.save(saved)
         }

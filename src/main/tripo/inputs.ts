@@ -10,6 +10,8 @@ import { MeshSources, regular } from '../mesh/sources'
 import { tripoHash, type Origin, type TripoRuns } from './runs'
 import { tripoUploadPlan } from './client'
 import { checkEditImage } from './imageSize'
+import { isStudioStep } from '../../shared/tripoStudioSteps'
+import { studioUploadPlan } from './studioClient'
 
 export const originOf = (s:ProjectSession):Origin => ({root:s.root,projectId:s.project.id,boardId:s.boardId})
 type Asset = {bytes:Buffer; mime:string; filename:string}
@@ -20,6 +22,7 @@ export async function prepareTripo(session:ProjectSession,profile:string,nodeId:
   if (!node || generator.type!=='rectangle') throw new Error('Save the Tripo step on this board before running it.')
   if (node.inputs.length>32 || node.prompt.length>16384) throw new Error('Too many inputs or prompt too long for a Tripo step.')
   const config=validateTripoConfig(node.config), descriptor=describeTripo(config)
+  const studio=isStudioStep(config.operation), uploadPlan=studio?studioUploadPlan:tripoUploadPlan
   const prompts=[node.prompt.trim()].filter(Boolean), inputs:Prepared[]=[], seen=new Set<string>()
   const setup:TripoSetup={generatorId:nodeId,config,prompt:'',inputs:[]}
   const sources=new MeshSources(session.root,session.project.id,profile), origin=originOf(session)
@@ -43,6 +46,8 @@ export async function prepareTripo(session:ProjectSession,profile:string,nodeId:
       if (owned && owned.taskId!==marker.taskId) owned=undefined
       if (owned && slot.source!=='file' && (!slot.taskTypes?.length || slot.taskTypes.includes(owned.taskType))) previous=owned
       if (previous && credentialId && !await runs.canReuseTask(origin,marker.runId,credentialId)) previous=undefined
+      if(previous && isStudioStep(config.operation) && (!previous.studioAssetId || !previous.taskType.startsWith('studio_') ||
+          ['studio_export_model','studio_text_to_motion'].includes(previous.taskType))) previous=undefined
       if (previous && (slot.kind==='image' ? previous.kind!=='image' : !['mesh','file'].includes(previous.kind))) previous=undefined
       if (previous && slot.kind==='image' && slot.role!=='views' && !['image','reference'].includes(previous.role)) previous=undefined
       if (owned && slot.kind==='mesh' && !compatibleMeshFormat(owned.extension,config.operation)) throw new Error('This output format is not a compatible mesh for '+slot.label+'.')
@@ -55,7 +60,7 @@ export async function prepareTripo(session:ProjectSession,profile:string,nodeId:
     }
     let asset:Asset|undefined, hash:string|undefined
     if (slot.kind==='image' && el.type==='image' && !meshCard(el) && typeof el.fileId==='string') {
-      const bytes=await session.savedImage(el.fileId, previous ? undefined : 20_000_000)
+      const bytes=await session.savedImage(el.fileId, previous ? undefined : studio?20*1024*1024:20_000_000)
       if (!bytes) throw new Error('The saved original is unavailable for '+name+'.')
       const mime=imageMime(bytes)
       if (config.operation==='image-to-image') checkEditImage(bytes,mime)
@@ -64,7 +69,7 @@ export async function prepareTripo(session:ProjectSession,profile:string,nodeId:
       const card=meshCard(el)!, path=await sources.path(card.sourceId), entry=await sources.entry(card.sourceId)
       if (entry.kind!=='glb') throw new Error('Export a self-contained GLB and add it to the board. Mura does not upload Blender project files.')
       const fileSize=(await regular(path)).size
-      if (!previous || fileSize>256*1024*1024) tripoUploadPlan('model.glb','model/gltf-binary',fileSize)
+      if (!previous || fileSize>256*1024*1024) uploadPlan('model.glb','model/gltf-binary',fileSize)
       const bytes=await readFile(path); hash=tripoHash(bytes)
       if (hash!==card.posterRevision) throw new Error('The selected mesh changed on disk. Refresh its board preview before submitting.')
       asset={bytes,mime:'model/gltf-binary',filename:'model.glb'}
@@ -73,10 +78,11 @@ export async function prepareTripo(session:ProjectSession,profile:string,nodeId:
       if (!previous && slot.source!=='task') asset={bytes:await runs.read(origin,marker.runId,marker.outputId),mime:'application/octet-stream',filename:'model.'+owned.extension}
     } else throw new Error('Choose a compatible board item for '+slot.label+'.')
     if (previous && hash && previous.hash!==hash) previous=undefined
-    if (!previous && slot.source==='task') throw new Error(slot.label+' needs a compatible original Tripo task from this board and machine, using the original API key.')
+    if (!previous && slot.source==='task') throw new Error(isStudioStep(config.operation)?'Choose a Studio result with a recorded model ID, or switch Source model to Studio model ID.':
+      slot.label+' needs a compatible original Tripo task from this board and machine, using the original API key.')
     if (!previous && !asset) throw new Error('No original file is available for '+slot.label+'.')
-    if (!previous && asset) tripoUploadPlan(asset.filename,asset.mime,asset.bytes.length)
-    inputs.push({kind:slot.kind,role,value:previous?.taskId ?? 'file_'+randomUUID(),asset:previous ? undefined : asset,hash})
+    if (!previous && asset) uploadPlan(asset.filename,asset.mime,asset.bytes.length)
+    inputs.push({kind:slot.kind,role,value:(isStudioStep(config.operation)?previous?.studioAssetId:previous?.taskId) ?? 'file_'+randomUUID(),asset:previous ? undefined : asset,hash})
     setup.inputs.push({role,elementId,name,hash,taskId:previous?.taskId})
   }
   setup.prompt=prompts.join('\n\n')

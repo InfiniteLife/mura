@@ -14,6 +14,8 @@ import { isStudioStep } from '../../shared/tripoStudioSteps'
 import { checkStudio, openStudioClient, signInStudio } from './studioAccess'
 import { disconnectStudio } from './studioConnection'
 import type { StudioClient } from './studioClient'
+import { studioLookup, studioUploadFile } from './studioLibrary'
+import type { StudioTool } from './studioConnection'
 
 export function registerTripoIpc(window:BrowserWindow,profile:string,active:(token:string)=>ProjectSession,
   handle:(name:string,action:(...args:any[])=>unknown)=>void, tools:ToolPreferences,
@@ -29,8 +31,8 @@ export function registerTripoIpc(window:BrowserWindow,profile:string,active:(tok
   let preparing:AbortController|undefined, closing=false
   let preparationDone:Promise<void>|undefined
   const closingClients=new Set<Promise<void>>()
-  async function exclusive<T>(fn:(signal:AbortSignal)=>Promise<T>) {
-    if (preparing || runs.busy || closing) throw new Error('Another Tripo action is in progress.')
+  async function exclusive<T>(fn:(signal:AbortSignal)=>Promise<T>,duringRun=false) {
+    if (preparing || (!duringRun && runs.busy) || closing) throw new Error('Another Tripo action is in progress.')
     preparing=new AbortController()
     let finished!:()=>void
     preparationDone=new Promise<void>(r=>{finished=r})
@@ -51,6 +53,8 @@ export function registerTripoIpc(window:BrowserWindow,profile:string,active:(tok
   on('studio-status',()=>exclusive(()=>checkStudio(profile)))
   on('studio-connect',()=>exclusive(signal=>signInStudio(profile,signal)))
   on('studio-disconnect',()=>exclusive(()=>disconnectStudio(profile)))
+  on('studio-lookup',(tool:StudioTool,args:Record<string,unknown>,save:boolean)=>exclusive(signal=>studioLookup(profile,window,tool,args,save,signal),true))
+  on('studio-upload-file',(kind:'image'|'model')=>exclusive(signal=>studioUploadFile(profile,window,kind,signal)))
   on('list',(token:string)=>runs.list(originOf(active(token))))
   on('start',(token:string,nodeId:string)=>exclusive(async signal=>{
     const s=active(token); await s.settle()
@@ -61,7 +65,7 @@ export function registerTripoIpc(window:BrowserWindow,profile:string,active:(tok
     const prepared=await prepareTripo(s,profile,nodeId,runs,api?.credentialId), count=prepared.setup.config.count ?? 1
     if (prepared.setup.config.operation!==operation) throw new Error('The Tripo step changed. Review its settings before submitting.')
     active(token); signal.throwIfAborted()
-    const {response}=await dialog.showMessageBox(window,{type:'question',title:studio?'Use Tripo Studio credits?':'Submit to Tripo API?',message:studio?'Submit one modeling task to Tripo Studio?':'Send '+count+' API task'+(count===1?'':'s')+' to Tripo?',
+    const {response}=await dialog.showMessageBox(window,{type:'question',title:studio?'Use Tripo Studio credits?':'Submit to Tripo API?',message:studio?'Submit this step to Tripo Studio?':'Send '+count+' API task'+(count===1?'':'s')+' to Tripo?',
       detail:[prepared.setup.config.operation+' | '+(prepared.setup.config.model || 'provider default'),
         prepared.uploads+' board file(s) to upload. '+(prepared.setup.prompt ? 'The step includes a prompt. ' : '')+'Only this step runs.',
         prepared.setup.inputs.map(i=>i.role+': '+i.name+(i.taskId?' (existing task)':'')).join('\n'),

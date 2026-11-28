@@ -157,7 +157,7 @@ design requirements. The initial implementation is documented in [workbench](wor
 
 ## Tripo: Board Steps
 
-- **Studio MCP** is a separate billing choice for text-to-mesh and single-image-to-mesh steps. Connect a personal Studio account in Tools, then confirm one task against Studio credits. Mura keeps results locally and can look up an uncertain submission without paying for another one. Existing API steps still require their own key.
+- **Studio MCP** exposes 20 independent image, modeling, processing, animation and export steps, plus scoped account tools. Choose it separately from the developer API. Studio turnaround/split/upscale return images to the board; text-to-image and prompt-based image editing use the API. H3.5 Preview is in web Studio, not the current MCP geometry enum. Mura keeps results locally and can look up an uncertain submission without paying for another one.
 
 - Settings > Tools > Tripo enables independent image, turnaround, mesh,
   processing, animation and export steps. Each step has named board inputs,

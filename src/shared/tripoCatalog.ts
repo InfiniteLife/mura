@@ -1,7 +1,7 @@
 import { applyImageInputs, describeImageStage } from './tripoCatalogImages'
 import { applyMeshGenerationInputs, describeMeshGeneration } from './tripoCatalogMeshes'
 import { applyProcessingInputs, describeProcessing } from './tripoCatalogProcessing'
-import { isStudioStep, studioModels, studioRequest, studioStage } from './tripoStudioSteps'
+import { isStudioStep, studioOperations, studioRequest, studioStage } from './tripoStudioSteps'
 import {
   editImageModels, meshModels, textureModels, type TripoConfig, type TripoDescriptor,
   type TripoField, type TripoInputs, type TripoOutputKind, type TripoSetting, type TripoSlot,
@@ -13,8 +13,7 @@ function operation(id: string, label: string, group: string, path: string, outpu
   return { id, label, group, path, output, models, maxCount }
 }
 export const TRIPO_OPERATIONS: readonly Operation[] = [
-  operation('studio-text-to-model', 'Studio text to mesh', 'Studio MCP', 'tripo_text_to_model', 'mesh', studioModels),
-  operation('studio-image-to-model', 'Studio image to mesh', 'Studio MCP', 'tripo_image_to_model', 'mesh', studioModels),
+  ...studioOperations,
   operation('text-to-image', 'Text to image', 'Images', '/generation/text-to-image', 'image', ['seedream_v4', ...editImageModels], 4),
   operation('image-to-image', 'Edit or fuse images', 'Images', '/generation/image-to-image', 'image', editImageModels, 4),
   operation('image-to-multiview', 'Generate turnaround', 'Views', '/generation/image-to-multiview', 'views'),
@@ -72,7 +71,7 @@ function assertField(field: TripoField, value: unknown): asserts value is TripoS
       throw new Error('Invalid ' + field.label + (bounds.length ? ' (' + bounds.join(', ') + ')' : '') + '.')
     }
   }
-  if (field.kind === 'text' && (typeof value !== 'string' || value.length > (field.maxLength ?? 10000))) {
+  if (field.kind === 'text' && (typeof value !== 'string' || (field.unicodeLength?Array.from(value).length:value.length) > (field.maxLength ?? 10000))) {
     throw new Error(field.label + ' must be text up to ' + (field.maxLength ?? 10000) + ' characters.')
   }
 }
@@ -144,7 +143,7 @@ function validateInputs(slots: TripoSlot[], raw: TripoInputs, studio: boolean): 
     const binding = bound.get(role)
     if (!binding || binding.slot.kind !== kind) throw new Error('Unexpected ' + kind + ' input: ' + role + '.')
     if (++binding.count > binding.slot.max) throw new Error(binding.slot.label + ' accepts up to ' + binding.slot.max + ' connection(s).')
-    if (studio && kind === 'image') {
+    if (studio && kind !== 'prompt') {
       // A Studio object key is opaque. It is never resolved as a local path or URL.
       if (typeof value !== 'string' || !value.length || value.length > 1024 || /[\x00-\x1f]/.test(value)) throw new Error('Invalid Studio upload key.')
     } else if (kind !== 'prompt') checkSource(binding.slot, value)

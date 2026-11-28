@@ -129,6 +129,6 @@ Originals and retry variants stay separate. Mura tracks API jobs locally;
 Studio plan entitlements and regional edits remain in Studio. See
 [usage, recovery and verification boundaries](tripo.md).
 
-Two additional Studio MCP steps create a mesh from text or one board image
-using Studio OAuth and Studio credits. They do not replace developer API steps
-or expose a general-purpose MCP client to the board.
+The Studio MCP integration covers the 39 authenticated tools reviewed on
+2026-11-28, including 20 independently submitted board operations. It does
+not replace developer API steps or expose a general-purpose MCP client.

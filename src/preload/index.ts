@@ -13,6 +13,8 @@ window.addEventListener('drop', event => {
 }, true)
 const desktop: DesktopApi = {
   tripo: {
+    studioLookup:(tool,args,save)=>ipcRenderer.invoke('mura:tripo-studio-lookup',tool,args,save),
+    studioUploadFile:kind=>ipcRenderer.invoke('mura:tripo-studio-upload-file',kind),
     studioStatus: () => ipcRenderer.invoke('mura:tripo-studio-status'),
     studioConnect: () => ipcRenderer.invoke('mura:tripo-studio-connect'),
     studioDisconnect: () => ipcRenderer.invoke('mura:tripo-studio-disconnect'),
