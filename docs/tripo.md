@@ -1,8 +1,8 @@
 # Tripo on the Mura board
 
 1. Open Settings > Tools and enable **Tripo**. For **Studio MCP** steps, use **Connect Studio account** (see below). For the separate developer API steps, enter your own API key on this computer, or set `TRIPO_API_KEY` before launching Mura. A saved key requires OS-protected storage. Enabling the tool makes no account or generation requests.
-2. Save a board in a Mura project and choose **Tripo step**. Selecting an image or mesh first preselects a relevant operation. In **Details**, choose the operation and model, connect named board items, and expand **Step settings**. The lines on the board show what a step uses. Nothing downstream runs automatically.
-3. For example, choose **Text to image**, enter a prompt, and choose **1, 2, 3 or 4** output images. **Generate 2 images** asks for confirmation of two separate API tasks. A batch runs sequentially. You can select one candidate for **Image to mesh**, or prepare a turnaround and assign named views in **Views to mesh**. The [control matrix](tripo-controls.md) covers image fusion, per-view edits, H/P models, textures, segmentation, animation and conversion.
+2. Save a board in a Mura project. For image creation or editing, choose **Image generation > Provider > Tripo** alongside Codex and ComfyUI. Connect board text/images with the shared drag handles. For turnarounds, meshes and processing, choose **Tripo step** instead: selecting an image or mesh first preselects a relevant operation. In **Details**, choose the operation and model, connect named board items, and expand **Step settings**. Nothing downstream runs automatically.
+3. For example, select Tripo's **Text to image** mode, enter an additional prompt, and choose **1, 2, 3 or 4** output images. **Generate 2 images** asks for confirmation of two separate API tasks. A batch runs sequentially. You can select one candidate for **Image to mesh**, or prepare a turnaround and assign named views in **Views to mesh**. The [control matrix](tripo-controls.md) covers image fusion, per-view edits, H/P models, textures, segmentation, animation and conversion.
 4. Each completed output has its own provenance. Images keep their original bytes. A supported GLB gets a mesh card and local **Inspect 3D**. Other formats can be saved from the run. **Tripo runs** at the bottom of the board also works after deleting the producing node. You can add missing results without replacing ones already on the board.
 
 ## Use Studio credits instead of API credits
@@ -13,7 +13,7 @@ On a saved board, choose **Tripo step > Operation**. The **Studio MCP** groups u
 
 | What you want | Where to go |
 | --- | --- |
-| Generate a new image from a prompt, edit or fuse images, or choose 1-4 candidates | **Developer API: Images**. Set model, size, rendering quality, format and other model-specific options in Step settings. Studio MCP does not advertise text-to-image or prompt-based image editing. |
+| Generate a new image from a prompt, edit or fuse images, or choose 1-4 candidates | **Image generation > Provider > Tripo**. Set image mode, model, count, size, rendering quality, format and other model-specific options. Uses the developer API, not Studio credits. |
 | Generate a turnaround, split a reference into subjects, or upscale it | **Studio MCP: Images**. Connect an original board image or specify a Studio image ID or uploaded key. Each returned image is a separate board result. |
 | Create geometry from text, an image, or named views | **Studio MCP: Modeling**. Choose HD 2.5, 3.0, 3.1, or Smart Mesh P1/P2. Controls follow the model: face budget, triangles/quads, symmetry, geometry quality, parts, negative prompt, texture detail, PBR and lighting removal. [H3.5 Preview](https://www.tripo3d.ai/blog/tripo-h3-5) is available in the web Studio; the authenticated MCP modeling schemas explicitly exclude it. |
 | Process or deliver an asset | **Studio MCP: Processing**. Import/copy, remesh, smart low-poly, unwrap UVs, texture, generate PBR, upscale textures, segment/complete parts, rig, create motion from ordered segments, retarget, or export. The form shows the operation's own settings, including per-format export controls. |
@@ -40,6 +40,11 @@ If no Studio address came with the model, open the model in your Studio account 
 ## Persistence and verification
 
 Steps, named connections, and result provenance are additive board element metadata. Images and copied meshes use Mura's existing project formats; no migration is required. API task IDs, candidate statuses, input hashes, settings, and original outputs are retained in a **computer-local run history** scoped to the project location and board. Moving a project does not transfer this history or any credentials. Portable copied images and meshes remain usable as files; operations that specifically require prior Tripo task IDs need the original history and API account.
+
+Older image steps still work. Their **Use shared Image Generation node** action
+converts only that selected step, preserving its ID, inputs and history and
+supporting Undo. New Tripo image nodes keep their settings while switching
+between Codex, ComfyUI and Tripo. See [image generation](generation.md).
 
 Mura asks for confirmation before sending any board references and before a potentially billable task. It never submits when opening a board, editing settings, importing results or opening Studio. On 2026-11-28 authenticated discovery returned 39 Studio MCP tools: 20 creation/processing operations, 17 lookup/list/cancellation tools, and two upload grants. No personal assets were queried. Requests, transfers, recovery, and board delivery were verified with fixtures, not paid live runs. The reviewed input contracts are pinned in `src/shared/tripoStudioContracts.ts`; new tools must be reviewed before exposing them.
 

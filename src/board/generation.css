@@ -34,6 +34,7 @@
 .generation-result-wire { position: absolute; width: 1px; height: 1px; overflow: visible; }
 .generation-result-wire path { fill: none; stroke: #756b57; stroke-width: 1; }
 .generation-details { font-size: 12px; }
+.generation-details > fieldset.tripo-panel { border: 0; padding: 0; margin: 0; min-width: 0; }
 .generation-details h2 { margin-bottom: 18px; }
 .generation-details h3 { font-size: 12px; font-weight: 500; margin: 20px 0 10px; }
 .generation-details label { display: grid; gap: 7px; margin: 14px 0; color: #b3b2af; font-size: 11px; }

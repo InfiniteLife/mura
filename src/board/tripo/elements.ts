@@ -6,7 +6,10 @@ import { compatibleMeshFormat, tripoMarker, type TripoMarker, type TripoNode, ty
 import { meshCard, type MeshPrepared } from '../../shared/mesh'
 import { insertCard } from '../mesh/meshElements'
 import { makeMeshPoster } from '../mesh/poster'
-import { layoutGenerationStrip } from '../generationLayout'
+import { layoutGenerationStrip, resultGroupId } from '../generationLayout'
+import { isTripoImageOperation } from '../../shared/tripoGeneration'
+import { allBoardImages, hasImageStack } from '../../shared/imageStack'
+import { appendGeneratedVersions } from '../imageStackActions'
 
 export const tripoName = (e:Element) => String(e.customData?.name || (e.type==='text' ? e.text.slice(0,50) : e.customData?.muraNote ? 'Note' : e.type))
 export function fits(slot:TripoSlot,e:Element,operation='') {
@@ -21,7 +24,7 @@ export function fits(slot:TripoSlot,e:Element,operation='') {
 export function addTripoNode(api:API) {
   const state=api.getAppState(), selected=api.getSceneElements().filter(e=>state.selectedElementIds[e.id])
   const images=selected.filter(e=>e.type==='image' && !meshCard(e))
-  const config=defaultTripoConfig(selected.some(e=>meshCard(e)) ? 'texture' : images.length>1 ? 'image-to-image' : images.length ? 'image-to-model' : 'text-to-image')
+  const config=defaultTripoConfig(selected.some(e=>meshCard(e)) ? 'texture' : images.length ? 'image-to-model' : 'text-to-model')
   const slots=describeTripo(config).slots
   const node:TripoNode={version:1,config,prompt:'',inputs:slots.flatMap(slot=>selected.filter(e=>fits(slot,e)).slice(0,slot.max).map(e=>({role:slot.role,elementId:e.id})))}
   const p=selected.length ? {x:Math.min(...selected.map(e=>e.x)),y:Math.max(...selected.map(e=>e.y+e.height))+86} :
@@ -40,7 +43,10 @@ type Ready = { marker:TripoMarker; name:string; size:{width:number;height:number
 export async function placeTripoResults(api:API,token:string,run:TripoRun,signal:AbortSignal,current:()=>boolean) {
   const ready:Ready[]=[], issues:string[]=[]
   function check() { signal.throwIfAborted(); if (!current()) throw new Error('The board changed. Tripo results remain in the run history.') }
-  const present=()=>new Set(api.getSceneElements().map(e=>tripoMarker(e)).filter(m=>m?.runId===run.id).map(m=>m!.outputId))
+  const present=()=>{
+    const live=api.getSceneElements()
+    return new Set([...live,...allBoardImages(live)].map(e=>tripoMarker(e)).filter(m=>m?.runId===run.id).map(m=>m!.outputId))
+  }
   const existing=present()
   for (const o of run.outputs) {
     check()
@@ -72,6 +78,8 @@ export async function placeTripoResults(api:API,token:string,run:TripoRun,signal
   }
   check()
   const live=api.getSceneElements(), seen=present(), missing=ready.filter(r=>!seen.has(r.marker.outputId))
+  const cover=run.stackTarget && live.find(e=>e.id===run.stackTarget!.coverId && e.type==='image' && !e.locked && hasImageStack(e) &&
+    (e.customData!.muraStack.collectionId || e.id)===run.stackTarget!.collectionId)
   const positions=layoutGenerationStrip(live.filter(e=>e.type!=='arrow'),live.find(e=>e.id===run.generatorId) ?? {x:0,y:0,width:0,height:0},missing.map(r=>r.size))
   for (const [i,r] of missing.entries()) {
     const pos=positions[i], data={muraTripoOutput:r.marker,name:r.name}
@@ -79,10 +87,16 @@ export async function placeTripoResults(api:API,token:string,run:TripoRun,signal
       {id:r.marker.outputId,scene:{...pos,side:r.size.width},select:false,customData:data})
     else {
       if (r.file) api.addFiles([r.file])
-      const elements=convertToExcalidrawElements(r.file ? [{type:'image',...pos,fileId:r.file.id,status:'saved',scale:[1,1],customData:{...data,...r.original}}] :
+      const elements=convertToExcalidrawElements(r.file ? [{type:'image',...pos,fileId:r.file.id,status:'saved',scale:[1,1],
+        groupIds:isTripoImageOperation(run.config.operation) ? [resultGroupId(run.id)] : [],customData:{...data,...r.original}}] :
         [{type:'text',...pos,text:r.text!,fontSize:16,fontFamily:2,strokeColor:'#ded1b6',customData:data}])
-      api.updateScene({elements:[...api.getSceneElementsIncludingDeleted(),...elements],captureUpdate:CaptureUpdateAction.IMMEDIATELY})
+      const current=api.getSceneElementsIncludingDeleted(), target=cover && current.find(e=>e.id===cover.id)
+      if (r.file && target?.type==='image') {
+        const updated=appendGeneratedVersions(target,elements.filter(e=>e.type==='image'))
+        api.updateScene({elements:current.map(e=>e.id===target.id ? updated : e),captureUpdate:CaptureUpdateAction.IMMEDIATELY})
+      } else api.updateScene({elements:[...current,...elements],captureUpdate:CaptureUpdateAction.IMMEDIATELY})
     }
   }
+  if (run.stackTarget && !cover && missing.length) issues.push('The original stack is unavailable. Generated images were saved separately on the board.')
   return {count:missing.length,warning:issues.join('\n')}
 }

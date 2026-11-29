@@ -4,6 +4,8 @@ import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { GenerationJob } from '../src/shared/generation'
 import { addGenerationResults, addGenerator } from '../src/board/generationElements'
 import { stackVersions } from '../src/board/imageStackActions'
+import { placeTripoResults } from '../src/board/tripo/elements'
+import type { TripoRun } from '../src/shared/tripo'
 
 vi.mock('@excalidraw/excalidraw', () => ({
   CaptureUpdateAction: { IMMEDIATELY: 'immediate' },
@@ -56,4 +58,29 @@ it('uses the board for ordinary generations and a removed/replaced stack, and ne
   const { api, updates } = setup()
   await expect(addGenerationResults(api, job, files, () => false)).rejects.toThrow(/board changed/i)
   expect(updates).not.toHaveBeenCalled()
+})
+
+it('keeps Tripo image edits in the same stack with original provenance and no duplicates on re-import', async () => {
+  const { api, live, updates } = setup()
+  vi.stubGlobal('window', { desktop: { tripo: { image: vi.fn(async () => files[0]) } } })
+  const run: TripoRun = { id: 'tripo-run', boardId: 'board', generatorId: 'node', created: 1, status: 'done', message: '',
+    config: { operation: 'image-to-image', settings: {} }, prompt: 'Edit', inputs: [], attempts: [], stackTarget: target,
+    outputs: [{ id: 'out', taskId: 'task', taskType: 'image_to_image', role: 'image', name: 'Edited.png', kind: 'image', extension: 'png', hash: 'hash', attempt: 0 }] }
+  expect((await placeTripoResults(api, 'token', run, new AbortController().signal, () => true)).count).toBe(1)
+  expect(live()).toHaveLength(1)
+  expect(live()[0]).toMatchObject({ fileId: 'original' })
+  expect(stackVersions(live()[0])[1]).toMatchObject({ fileId: 'out', customData: { muraTripoOutput: { runId: run.id, outputId: 'out' } } })
+  expect((await placeTripoResults(api, 'token', run, new AbortController().signal, () => true)).count).toBe(0)
+  expect(updates).toHaveBeenCalledTimes(1)
+})
+
+it('still deduplicates non-image Tripo outputs and preview fallback labels', async () => {
+  const { api, live, updates } = setup()
+  const run: TripoRun = { id: 'report-run', boardId: 'board', generatorId: 'node', created: 1, status: 'done', message: '',
+    config: { operation: 'rig-check', settings: {} }, prompt: '', inputs: [], attempts: [],
+    outputs: [{ id: 'report', taskId: 'task', taskType: 'animate_prerigcheck', role: 'report', name: 'Report', kind: 'report', extension: 'json', hash: 'hash', attempt: 0, report: 'Ready' }] }
+  await placeTripoResults(api, 'token', run, new AbortController().signal, () => true)
+  expect(live()).toHaveLength(2)
+  expect((await placeTripoResults(api, 'token', run, new AbortController().signal, () => true)).count).toBe(0)
+  expect(updates).toHaveBeenCalledTimes(1)
 })

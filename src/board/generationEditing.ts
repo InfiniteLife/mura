@@ -1,5 +1,6 @@
 import type { SceneElement } from '../shared/project'
 import { isGenerationStackTarget, object, validateGenerationConfig } from '../shared/generation'
+import { defaultTripoConfig, describeTripo, reconcileTripoSettings } from '../shared/tripoCatalog'
 
 const linkTo = (e: SceneElement, id: string) => !e.isDeleted && e.type === 'arrow' && object(e.customData) && e.customData.muraLink === 'generation' && object(e.endBinding) && e.endBinding.elementId === id
 export const hasGeneration = (elements: readonly SceneElement[]) => elements.some(e => object(e.customData) && (e.customData.muraGenerator || e.customData.muraGenerationResult || e.customData.muraLink === 'generation'))
@@ -61,6 +62,11 @@ export function moveInput<T extends SceneElement>(elements: readonly T[], genera
 export function editingConfig(value: unknown) {
   const config = validateGenerationConfig(value)
   if (config.provider === 'comfyui' && !config.workflow?.imageInputs.length) return null
+  if (config.provider === 'tripo' && config.tripo?.operation === 'text-to-image') {
+    const defaults = defaultTripoConfig('image-to-image')
+    config.tripo = reconcileTripoSettings({ ...config.tripo, operation: defaults.operation,
+      model: config.tripo.model && describeTripo(defaults).models.includes(config.tripo.model) ? config.tripo.model : defaults.model })
+  }
   return { ...config, prompt: '' }
 }
 export function itemAtPoint<T extends SceneElement>(elements: readonly T[], point: { x: number; y: number }) {

@@ -9,11 +9,16 @@ import { WorkflowLibraryPicker } from './WorkflowLibraryPicker'
 import { useComfyStatus } from './useComfyStatus'
 import { inputAssignments, moveInput, rememberEditingConfig } from './generationEditing'
 import { CaptureUpdateAction } from '@excalidraw/excalidraw'
+import { defaultTripoConfig } from '../shared/tripoCatalog'
+import { TripoImageSettings } from './tripo/TripoImageSettings'
+import { TripoHistory } from './tripo/TripoPanel'
+import type { TripoActions } from './tripo/useTripo'
 
 interface PanelProps {
   api: ExcalidrawImperativeAPI; item: ExcalidrawElement; job?: GenerationJob; busy: boolean; commandBusy: boolean
   run: (id: string) => void; cancel: (job: GenerationJob) => void; importResult: (job: GenerationJob) => void
   focusPrompt?: boolean; promptFocused?: () => void
+  tripo: TripoActions; tripoEnabled: boolean; generationEnabled: boolean; settings: () => void
 }
 export function GenerationPanel(props: PanelProps) {
   let config: GenerationConfig
@@ -21,13 +26,13 @@ export function GenerationPanel(props: PanelProps) {
   catch (error) { return <div className="details-body" role="alert">{String(error)}</div> }
   return <GenerationPanelBody {...props} config={config} />
 }
-function GenerationPanelBody({ api, item, job, busy, commandBusy, run, cancel, importResult, config, focusPrompt, promptFocused }: PanelProps & { config: GenerationConfig }) {
+function GenerationPanelBody({ api, item, job, busy, commandBusy, run, cancel, importResult, config, focusPrompt, promptFocused, tripo, tripoEnabled, generationEnabled, settings }: PanelProps & { config: GenerationConfig }) {
   const prompt = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { if (focusPrompt) { prompt.current?.focus(); promptFocused?.() } }, [focusPrompt])
   const [connectionSettings, setConnectionSettings] = useState(false), [inspection, setInspection] = useState<WorkflowImport | null>(null)
   const [error, setError] = useState(''), [loading, setLoading] = useState(false), [inputsVersion, setInputsVersion] = useState(0)
   const [libraryRevision, setLibraryRevision] = useState(0), [inspectionRevision, setInspectionRevision] = useState(0), [workflowName, setWorkflowName] = useState('')
-  const comfyStatus = useComfyStatus(), comfyReady = comfyStatus?.state === 'ready'
+  const comfyStatus = useComfyStatus(generationEnabled), comfyReady = comfyStatus?.state === 'ready'
   const active = useRef(true)
   useEffect(() => { active.current = true; return () => { active.current = false } }, [])
   const workflow = config.workflow
@@ -54,7 +59,7 @@ function GenerationPanelBody({ api, item, job, busy, commandBusy, run, cancel, i
   }, [api, item.id])
   const update = (next: GenerationConfig) => { try {
     configureGenerator(api, item.id, validateGenerationConfig(next))
-    if ((next.provider !== config.provider || next.workflow !== config.workflow) && inputAssignments(api.getSceneElements(), item.id).some(a => a.kind === 'image')) rememberEditingConfig(next)
+    if ((next.provider !== config.provider || next.workflow !== config.workflow || next.tripo !== config.tripo) && inputAssignments(api.getSceneElements(), item.id).some(a => a.kind === 'image')) rememberEditingConfig(next)
     setError('')
   } catch (error) { setError(String(error)) } }
   const chooseWorkflow = (chosen: SavedWorkflow) => {
@@ -81,19 +86,26 @@ function GenerationPanelBody({ api, item, job, busy, commandBusy, run, cancel, i
     } catch (error) { if (active.current) setError(String(error)) } finally { if (active.current) setLoading(false) }
   }
   const elements = api.getSceneElements(), inputs = inputAssignments(elements, item.id)
+  const tripoRuns = tripo.runs.filter(r => r.generatorId === item.id), tripoRunning = tripoRuns.find(r => r.status === 'running')
+  const usingTripo = config.provider === 'tripo', providerEnabled = usingTripo ? tripoEnabled : generationEnabled
+  const changingProvider = commandBusy || job?.status === 'running' || !!tripoRunning
   const bound = (nodeId: string, input: string) => workflow?.promptInput?.nodeId === nodeId && workflow.promptInput.input === input || workflow?.imageInputs.some(b => b.nodeId === nodeId && b.input === input)
   return <div className="details-body generation-details" role="region" aria-label="Generation settings" data-input-version={inputsVersion}>
     <span className="eyebrow">GENERATION NODE</span><h2>Make something new</h2>
-    <label>Provider<select aria-label="Provider" value={config.provider} disabled={busy || job?.status === 'running'} onChange={event => update({ ...config, provider: event.target.value as GenerationConfig['provider'] })}><option value="codex">Codex</option><option value="comfyui">ComfyUI</option></select></label>
-    <button className="generation-connection-settings" onClick={() => setConnectionSettings(true)}>AI connections...</button>
+    <label>Provider<select aria-label="Provider" value={config.provider} disabled={changingProvider} onChange={event => {
+      const provider = event.target.value as GenerationConfig['provider']
+      update({ ...config, provider, ...(provider === 'tripo' && !config.tripo ? { tripo: defaultTripoConfig(inputs.some(i => i.kind === 'image') ? 'image-to-image' : 'text-to-image') } : {}) })
+    }}><option value="codex">Codex</option><option value="comfyui">ComfyUI</option><option value="tripo">Tripo</option></select></label>
+    <button className="generation-connection-settings" onClick={() => usingTripo || !generationEnabled ? settings() : setConnectionSettings(true)}>AI connections...</button>
     {connectionSettings && <GenerationSettingsDialog close={() => setConnectionSettings(false)} />}
+    {!providerEnabled && <p>This provider is off. Its settings and connections are preserved. <button onClick={settings}>Open settings</button> to enable {usingTripo ? 'Tripo' : 'Image generation'}.</p>}
     <label>Additional prompt<textarea ref={prompt} aria-label="Additional prompt" rows={4} value={config.prompt} disabled={busy} placeholder="Or connect text directly from your board" onChange={event => update({ ...config, prompt: event.target.value })} /></label>
     <section className="generation-inputs"><h3>Connected inputs</h3>
       {!inputs.length && <p>Select text, a note, or an image and drag its + handle onto this node.</p>}
       {inputs.map(({ link, source, slot, kind, index }) => {
         const label = source?.type === 'text' ? source.text : source?.customData?.name || (source?.customData?.muraNote ? 'Note' : source?.type === 'image' ? 'Image' : 'Missing input')
         const binding = kind === 'image' ? workflow?.imageInputs[index] : workflow?.promptInput
-        const destination = config.provider === 'codex' ? kind === 'image' ? 'Reference image' : 'Combined prompt'
+        const destination = config.provider !== 'comfyui' ? kind === 'image' ? 'Reference image' : 'Combined prompt'
           : binding ? `${workflow?.graph[binding.nodeId]?._meta?.title || binding.nodeId} / ${binding.input}` : 'Not mapped to workflow'
         const reorder = (direction: -1 | 1) => api.updateScene({ elements: moveInput(api.getSceneElements(), item.id, link.id, direction), captureUpdate: CaptureUpdateAction.IMMEDIATELY })
         return <div className="generation-input-row" key={link.id} data-input-id={source?.id}><span title={label}><strong>{slot}</strong>{label}<small>{destination}</small></span>
@@ -103,7 +115,8 @@ function GenerationPanelBody({ api, item, job, busy, commandBusy, run, cancel, i
       })}
       {inputs.length > 0 && <p>Additional prompt comes first, then connected prompts in order. Image numbers match the workflow slots. Up/Down changes order without disconnecting.</p>}
     </section>
-    {config.provider === 'comfyui' && <section><h3>Workflow library</h3>
+    {usingTripo && <TripoImageSettings config={config.tripo!} disabled={commandBusy || !!tripoRunning} change={tripo => update({ ...config, tripo })} />}
+    {config.provider === 'comfyui' && generationEnabled && <section><h3>Workflow library</h3>
       <WorkflowLibraryPicker workflow={workflow} disabled={busy || loading} revision={libraryRevision} choose={chooseWorkflow} />
       <details className="workflow-parameters"><summary>Advanced workflow</summary>
       <button className="details-copy" disabled={busy || loading} onClick={async () => {
@@ -140,11 +153,16 @@ function GenerationPanelBody({ api, item, job, busy, commandBusy, run, cancel, i
             : <input disabled={busy} type={field.kind === 'number' ? 'number' : 'text'} min={field.min} max={field.max} step={field.step ?? 'any'} value={String(value ?? '')} onChange={event => { if (field.kind !== 'number' || Number.isFinite(event.target.valueAsNumber)) change(field.kind === 'number' ? event.target.valueAsNumber : event.target.value) }} />}</label>
         })}</details>}
     </section>}
-    {(error || job?.error) && <p className="entry-error" role="alert">{error || job?.error}</p>}
-    {job && <p className="generation-job-message">{job.message}</p>}
-    {job?.status === 'running' && <progress aria-label="Generation progress" max={1} value={job.progress} />}
-    <button className="primary details-copy" disabled={commandBusy} onClick={() => job?.status === 'running' ? cancel(job) : run(item.id)}>{job?.status === 'running' ? 'Cancel generation' : 'Generate image'}</button>
-    {job?.status === 'completed' && <button className="details-copy" disabled={commandBusy} onClick={() => importResult(job)}>Add waiting results</button>}
+    {(error || !usingTripo && job?.error) && <p className="entry-error" role="alert">{error || job?.error}</p>}
+    {!usingTripo && job && <p className="generation-job-message">{job.message}</p>}
+    {!usingTripo && job?.status === 'running' && <progress aria-label="Generation progress" max={1} value={job.progress} />}
+    {usingTripo ? <>
+      <button className="primary details-copy" disabled={commandBusy || !providerEnabled || !tripoRunning && tripo.runs.some(r => r.status === 'running')} onClick={() => void (tripoRunning ? tripo.stop(tripoRunning) : tripo.start(item.id))}>
+        {tripoRunning ? 'Stop watching' : `Generate ${config.tripo!.count ?? 1} image${config.tripo!.count === 1 ? '' : 's'}`}
+      </button>
+      <TripoHistory runs={tripoRuns} actions={tripo} busy={commandBusy || !tripoEnabled} />
+    </> : <button className="primary details-copy" disabled={commandBusy || !providerEnabled} onClick={() => job?.status === 'running' ? cancel(job) : run(item.id)}>{job?.status === 'running' ? 'Cancel generation' : 'Generate image'}</button>}
+    {!usingTripo && job?.status === 'completed' && <button className="details-copy" disabled={commandBusy} onClick={() => importResult(job)}>Add waiting results</button>}
     <div className="details-tip">Only Generate sends inputs. Changing settings never starts a run. Results are original images saved on this board, ready to connect again.</div>
   </div>
 }

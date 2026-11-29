@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { buildTripoRequest, describeTripo, validateTripoConfig, type TripoInputs } from '../../shared/tripoCatalog'
-import { compatibleMeshFormat, tripoMarker, tripoNode, type TripoOutput, type TripoSetup } from '../../shared/tripo'
+import { compatibleMeshFormat, tripoMarker, type TripoOutput, type TripoSetup } from '../../shared/tripo'
+import { resolveTripoNode } from '../../shared/tripoGeneration'
 import { meshCard } from '../../shared/mesh'
 import { imageMime } from '../generation/images'
 import { extensions, record } from '../projectFormat'
@@ -12,19 +13,25 @@ import { tripoUploadPlan } from './client'
 import { checkEditImage } from './imageSize'
 import { isStudioStep } from '../../shared/tripoStudioSteps'
 import { studioUploadPlan } from './studioClient'
+import { isGenerationStackTarget } from '../../shared/generation'
+import { hasImageStack } from '../../shared/imageStack'
 
 export const originOf = (s:ProjectSession):Origin => ({root:s.root,projectId:s.project.id,boardId:s.boardId})
 type Asset = {bytes:Buffer; mime:string; filename:string}
 type Prepared = {role:string; kind:'mesh'|'image'; value:string; asset?:Asset; hash?:string}
 export async function prepareTripo(session:ProjectSession,profile:string,nodeId:string,runs:TripoRuns,credentialId?:string) {
   const live=session.savedElements.filter(e=>!e.isDeleted), byId=new Map(live.map(e=>[e.id,e]))
-  const generator=byId.get(nodeId), node=generator && tripoNode(generator)
-  if (!node || generator.type!=='rectangle') throw new Error('Save the Tripo step on this board before running it.')
+  const generator=byId.get(nodeId), node=resolveTripoNode(live,nodeId)
+  if (!node || !generator || generator.type!=='rectangle') throw new Error('Save the Tripo step on this board before running it.')
   if (node.inputs.length>32 || node.prompt.length>16384) throw new Error('Too many inputs or prompt too long for a Tripo step.')
   const config=validateTripoConfig(node.config), descriptor=describeTripo(config)
   const studio=isStudioStep(config.operation), uploadPlan=studio?studioUploadPlan:tripoUploadPlan
   const prompts=[node.prompt.trim()].filter(Boolean), inputs:Prepared[]=[], seen=new Set<string>()
   const setup:TripoSetup={generatorId:nodeId,config,prompt:'',inputs:[]}
+  const target=record(generator.customData) && generator.customData.muraEditStack
+  const cover=isGenerationStackTarget(target) && node.inputs.some(i=>i.role==='image' && i.elementId===target.coverId) ? byId.get(target.coverId) : undefined
+  if (cover?.type==='image' && hasImageStack(cover) && record(cover.customData) &&
+      (cover.customData.muraStack.collectionId || cover.id)===target.collectionId) setup.stackTarget={...target}
   const sources=new MeshSources(session.root,session.project.id,profile), origin=originOf(session)
   for (const binding of node.inputs) {
     if (!binding || typeof binding.role!=='string' || typeof binding.elementId!=='string') throw new Error('Invalid Tripo input binding.')

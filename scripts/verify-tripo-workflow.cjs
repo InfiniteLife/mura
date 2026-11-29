@@ -92,6 +92,7 @@ async function installFixture(project, images, glb) {
     dialog.showMessageBox=async(_window,options)=>{
       if(options.title!=='Submit to Tripo API?') return {response:0}
       f.confirms.push({message:options.message,detail:options.detail,buttons:options.buttons,defaultId:options.defaultId})
+      if(f.cancelNext){f.cancelNext=false;return {response:0}}
       return {response:1}
     }
     global.fetch=async(raw,opts={})=>{
@@ -203,11 +204,20 @@ async function verify() {
     api.updateScene({elements:api.getSceneElements().map(e=>e.id===ref.id?{...e,x:e.x-900,version:e.version+1,versionNonce:e.versionNonce+1}:e),appState:{selectedElementIds:{}}})
     return ref.id
   })
-  await button('Tripo step').click()
+  await button('Image generation').click()
+  const provider=page.getByRole('combobox',{name:'Provider',exact:true})
+  assert.deepEqual(await provider.locator('option').allTextContents(),['Codex','ComfyUI','Tripo'])
+  assert.equal(await provider.inputValue(),'tripo','Tripo-only profiles use the shared image node without enabling local providers')
   const count=page.getByRole('group',{name:'Output image count'})
   await count.getByRole('button',{name:'2',exact:true}).click()
   const prompt='Design a compact field lantern with a brass handle, frosted glass and a painted metal base.'
-  await page.getByLabel('Tripo prompt').fill(prompt);await button('Generate 2 images').click()
+  await page.getByLabel('Additional prompt').fill(prompt)
+  for(const value of ['codex','comfyui','tripo']) await provider.selectOption(value)
+  assert.equal(await page.getByLabel('Additional prompt').inputValue(),prompt)
+  assert.equal(await count.getByRole('button',{name:'2',exact:true}).getAttribute('aria-pressed'),'true')
+  assert.deepEqual((await state()).posts,[],'Changing providers and settings must never submit work')
+  await button('Generate 2 images').click()
+  assert.equal(await provider.isDisabled(),true,'Provider switching is blocked during a paid run')
   await waitForFixture(s=>s.posts.length===1,'Image submission did not reach the isolated transport')
   await select(reference)
   await page.getByRole('button',{name:'Rename image'}).click()
@@ -264,8 +274,57 @@ async function verify() {
   const afterReview=await state()
   assert.deepEqual(afterReview.posts,proof.posts);assert.deepEqual(afterReview.confirms,proof.confirms)
   assert.deepEqual(errors,[]);assert.deepEqual(afterReview.wire,[])
+  const converted=await page.evaluate(({imageNode,reference})=>{
+    const api=window.trial.api, template=api.getSceneElements().find(e=>e.id===imageNode)
+    const legacy={...template,id:crypto.randomUUID(),index:null,x:template.x+450,groupIds:[],boundElements:[],customData:{muraTripoNode:{
+      version:1,prompt:'Preserved legacy prompt',config:{...template.customData.muraGenerator.tripo,operation:'image-to-image',model:'banana',count:1,settings:{output_format:'png'}},
+      inputs:[{role:'image',elementId:reference}]}}}
+    api.updateScene({elements:[...api.getSceneElements(),legacy],appState:{selectedElementIds:{[legacy.id]:true}},captureUpdate:'IMMEDIATELY'})
+    return legacy.id
+  },{imageNode,reference:images[0].id})
+  await button('Use shared Image Generation node').click()
+  await provider.waitFor();assert.equal(await provider.inputValue(),'tripo')
+  const beforeSwitch=await page.evaluate(id=>{
+    const elements=window.trial.api.getSceneElements()
+    return {node:elements.find(e=>e.id===id),links:elements.filter(e=>e.type==='arrow' && e.endBinding?.elementId===id)}
+  },converted)
+  assert.equal(beforeSwitch.node.customData.muraTripoNode,undefined)
+  assert.equal(beforeSwitch.links.length,1);assert.equal(beforeSwitch.links[0].startBinding.elementId,images[0].id)
+  await page.evaluate(()=>document.querySelector('.excalidraw').focus())
+  await page.keyboard.press('Control+z')
+  await page.waitForFunction(id=>!!window.trial.api.getSceneElements().find(e=>e.id===id)?.customData?.muraTripoNode,converted)
+  assert.equal(await page.evaluate(id=>window.trial.api.getSceneElements().filter(e=>e.type==='arrow' && e.endBinding?.elementId===id).length,converted),0)
+  await page.keyboard.press('Control+Shift+z')
+  await page.waitForFunction(id=>window.trial.api.getSceneElements().find(e=>e.id===id)?.customData?.muraGenerator?.provider==='tripo',converted)
+  await select(converted);await provider.waitFor()
+  for(const value of ['comfyui','codex','tripo']) await provider.selectOption(value)
+  assert.equal(await page.getByLabel('Additional prompt').inputValue(),'Preserved legacy prompt')
+  assert.equal(await page.getByRole('combobox',{name:'Model',exact:true}).inputValue(),'banana')
+  assert.equal(await page.getByLabel('Tripo image mode').inputValue(),'image-to-image')
+  const afterSwitch=await page.evaluate(id=>window.trial.api.getSceneElements().filter(e=>e.type==='arrow' && e.endBinding?.elementId===id),converted)
+  const bindings=links=>links.map(({id,startBinding,endBinding})=>({id,startBinding,endBinding}))
+  assert.deepEqual(bindings(afterSwitch),bindings(beforeSwitch.links),'Switching providers preserves native input wires')
+  await app.evaluate(()=>{global.muraTripoFixture.cancelNext=true})
+  await button('Generate 1 image').click()
+  await page.getByRole('alert').filter({hasText:/Cancelled.*No files/}).waitFor()
+  assert.deepEqual((await state()).posts,proof.posts,'Declining confirmation cannot submit an image edit')
+  assert.deepEqual((await state()).wire,[])
   await require('./check-tripo-mcp-fixture.cjs')({app,page,profile,reference,original:rasters.palette,glb:mesh.glb})
   assert.deepEqual(errors,[])
+  const closed=page.waitForEvent('close')
+  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].close());await closed;await app.close()
+  app=await _electron.launch({executablePath:require('electron'),args:[root,'--verify-board','--user-data-dir='+profile],env})
+  page=await app.firstWindow();page.setDefaultTimeout(16000)
+  await page.waitForFunction(()=>window.trial?.api)
+  await page.waitForFunction(id=>window.trial.api.getSceneElements().some(e=>e.id===id),converted)
+  await select(converted)
+  assert.equal(await page.getByRole('combobox',{name:'Provider',exact:true}).inputValue(),'tripo')
+  assert.equal(await page.getByLabel('Additional prompt').inputValue(),'Preserved legacy prompt')
+  assert.equal(await page.getByRole('combobox',{name:'Model',exact:true}).inputValue(),'banana')
+  assert.equal(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().every(w=>!w.isVisible())),true)
+  const savedLinks=await page.evaluate(id=>window.trial.api.getSceneElements().filter(e=>e.type==='arrow' && e.endBinding?.elementId===id),converted)
+  assert.equal(savedLinks.length,1);assert.equal(savedLinks[0].startBinding.elementId,images[0].id)
+  console.log('PASS: shared provider selector; settings and wires preserved across provider switches and native restart; legacy conversion; cancelled billing confirmation sends nothing.')
   console.log('PASS: hidden offline UI; 2 image tasks under one explicit confirmation, intact focus/draft/selection and original pixels; selected candidate to P2 GLB; expired download resumed with zero extra POSTs. Temporary project:',temp)
   console.log('Actual hidden-window screenshots:',captures)
 }

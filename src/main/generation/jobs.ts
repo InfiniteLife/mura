@@ -73,6 +73,8 @@ export class GenerationJobs {
     // Snapshot before the first await: edits or tab changes cannot alter a submitted run.
     origin = { ...origin }; request = structuredClone(request); settings = validateGenerationSettings(settings)
     request.config = validateGenerationConfig(request.config)
+    const provider = request.config.provider
+    if (provider === 'tripo') throw new Error('Submit Tripo images through the confirmed Tripo action.')
     if (typeof request.generatorId !== 'string' || !request.generatorId || typeof request.prompt !== 'string' || request.prompt.length > 100000 ||
       !Array.isArray(request.sourceIds) || request.sourceIds.length > 256 || request.sourceIds.some(id => typeof id !== 'string' || id.length > 1000) ||
       !Array.isArray(request.references) || request.references.length > 16 || request.references.some(ref => !object(ref) || typeof ref.elementId !== 'string' || typeof ref.name !== 'string' || ref.name.length > 1000 || !suffix(ref.mimeType)) ||
@@ -108,7 +110,7 @@ export class GenerationJobs {
       try {
         const references = await prepared
         controller.signal.throwIfAborted()
-        const result = await this.providers[request.config.provider]({ directory, references, prompt: request.prompt, config: request.config, settings, signal: controller.signal,
+        const result = await this.providers[provider]({ directory, references, prompt: request.prompt, config: request.config, settings, signal: controller.signal,
           progress: (message, value) => {
             stored.job.message = message
             stored.job.progress = value !== undefined && Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : undefined

@@ -123,8 +123,10 @@ complete ComfyUI widget/editor compatibility. See [usage and boundaries](generat
 
 ## Tripo Board Integration
 
-Tripo is a separate opt-in tool, not an automatic pipeline or a replacement
-for Codex/ComfyUI. The board exposes 20 independently runnable v3 operations.
+Tripo is a separate opt-in connection, not an automatic pipeline or a replacement
+for Codex/ComfyUI. Image creation/editing now shares their Image generation node
+and provider dropdown; specialized operations remain independent Tripo steps.
+The board exposes 20 independently runnable v3 operations.
 Originals and retry variants stay separate. Mura tracks API jobs locally;
 Studio plan entitlements and regional edits remain in Studio. See
 [usage, recovery and verification boundaries](tripo.md).

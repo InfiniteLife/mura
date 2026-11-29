@@ -8,6 +8,8 @@ import { Control } from './StudioFields'
 import { StudioLibrary } from './StudioLibrary'
 import { fits, setTripoNode, tripoName } from './elements'
 import type { TripoActions } from './useTripo'
+import { isTripoImageOperation } from '../../shared/tripoGeneration'
+import { convertTripoImageGenerator } from './imageGenerator'
 
 export function TripoHistory({runs,actions,busy}:{runs:TripoRun[];actions:TripoActions;busy:boolean}) {
   if (!runs.length) return <p className="tripo-hint">No runs yet. Changing settings never starts a task.</p>
@@ -27,7 +29,7 @@ export function TripoHistory({runs,actions,busy}:{runs:TripoRun[];actions:TripoA
   })}</div>
 }
 export function TripoPanel({item,api,actions,busy,enabled,settings}:{item:Element;api:API;actions:TripoActions;busy:boolean;enabled:boolean;settings:()=>void}) {
-  const node=tripoNode(item)!, [retry,setRetry]=useState(false)
+  const node=tripoNode(item)!, [retry,setRetry]=useState(false), [conversionError,setConversionError]=useState('')
   let descriptor
   try { descriptor=describeTripo(node.config) } catch { return <section className="details-body"><h2>Unknown Tripo step</h2><p>This board item is preserved. Its model or settings are not recognized by this Mura version.</p></section> }
   const d=descriptor, runs=actions.runs.filter(r=>r.generatorId===item.id), count=node.config.count??1
@@ -36,13 +38,19 @@ export function TripoPanel({item,api,actions,busy,enabled,settings}:{item:Elemen
   function change(config:TripoConfig) {
     config=reconcileTripoSettings(config)
     const slots=describeTripo(config).slots
-    patch({...node,config,prompt:slots.some(s=>s.kind==='prompt') ? node.prompt : '',
-      inputs:slots.flatMap(slot=>node.inputs.filter(b=>b.role===slot.role && elements.some(e=>e.id===b.elementId && fits(slot,e,config.operation))).slice(0,slot.max))})
+    const next={...node,config,prompt:slots.some(s=>s.kind==='prompt') ? node.prompt : '',
+      inputs:slots.flatMap(slot=>node.inputs.filter(b=>b.role===slot.role && elements.some(e=>e.id===b.elementId && fits(slot,e,config.operation))).slice(0,slot.max))}
+    if (isTripoImageOperation(config.operation) && !isTripoImageOperation(node.config.operation)) convertTripoImageGenerator(api,item.id,next)
+    else patch(next)
   }
   const running=actions.runs.some(r=>r.status==='running'), editable=enabled && !busy
   const studio=isStudioStep(d.id)
   return <section className="details-body tripo-panel"><span className="eyebrow">TRIPO STEP</span><h2>{d.label}</h2>
     {!enabled ? <><p>This step and its inputs are preserved. Turn on Tripo in Tools to edit or run it.</p><button onClick={settings}>Open settings</button></> : <>
+    {isTripoImageOperation(d.id) && <button className="tripo-help" disabled={!editable || running} onClick={()=>{
+      try { convertTripoImageGenerator(api,item.id) } catch (error) { setConversionError(String(error)) }
+    }}>Use shared Image Generation node</button>}
+    {conversionError && <p role="alert">{conversionError}</p>}
     <fieldset disabled={!editable}>
       <label className="tripo-field">Operation<select value={d.id} onChange={e=>{setRetry(false);change(defaultTripoConfig(e.target.value))}}>
         {[...new Set(TRIPO_OPERATIONS.map(o=>o.group))].map(group=><optgroup key={group} label={group.startsWith('Studio MCP')?group:'Developer API: '+group}>{TRIPO_OPERATIONS.filter(o=>o.group===group).map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</optgroup>)}

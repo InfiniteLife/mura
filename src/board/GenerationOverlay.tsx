@@ -7,11 +7,13 @@ import { connectGeneration, isGenerator, isGenerationSource, protectGenerationCo
 import { generationResultGroups } from './generationLayout'
 import { connectionTarget, isGenerationConnection } from './generationConnections'
 import { GenerationWires } from './GenerationWires'
+import type { TripoActions } from './tripo/useTripo'
 
-export function GenerationOverlay({ api, jobs, busy, commandBusy, run, cancel, details, error, visitGenerator }: {
+export function GenerationOverlay({ api, jobs, busy, commandBusy, run, cancel, details, error, visitGenerator, tripo, tripoEnabled, generationEnabled }: {
   api: ExcalidrawImperativeAPI; jobs: GenerationJob[]; busy: boolean; commandBusy: boolean
   run: (id: string) => void; cancel: (job: GenerationJob) => void; details: () => void; error: (message: string) => void
   visitGenerator: (result: { generatorId: string; runId: string }) => void
+  tripo: TripoActions; tripoEnabled: boolean; generationEnabled: boolean
 }) {
   const layer = useRef<HTMLDivElement>(null), wire = useRef<SVGPathElement>(null)
   const [items, setItems] = useState<{ elements: readonly ExcalidrawElement[]; nodes: readonly ExcalidrawElement[]; sources: readonly ExcalidrawElement[]; groups: ReturnType<typeof generationResultGroups<ExcalidrawElement>> }>({ elements: [], nodes: [], sources: [], groups: [] })
@@ -76,19 +78,26 @@ export function GenerationOverlay({ api, jobs, busy, commandBusy, run, cancel, d
       })}
       {items.nodes.map(node => {
         const job = jobs.find(j => j.generatorId === node.id), running = job?.status === 'running'
+        const config = node.customData!.muraGenerator, usingTripo = config.provider === 'tripo'
+        const tripoRun = tripo.runs.find(r => r.generatorId === node.id), tripoRunning = tripoRun?.status === 'running'
+        const enabled = usingTripo ? tripoEnabled : generationEnabled
+        const count = config.tripo?.count ?? 1
         return <div key={node.id} className="generation-node" data-generator-id={node.id}
           style={{ left: node.x, top: node.y, width: node.width, height: node.height, transform: `rotate(${node.angle}rad)` }}>
           {(!connectedNodes.has(node.id) || connecting) && <span className="generation-input" title="Drop text or image connections here" />}
           <button className="generation-title" disabled={busy} onClick={() => {
             api.updateScene({ appState: { selectedElementIds: { [node.id]: true } }, captureUpdate: CaptureUpdateAction.NEVER }); details()
-          }} title="Edit generation settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9Z" /></svg><span>{node.customData!.muraGenerator.workflow?.name || 'Image generation'}</span></button>
-          <span className="generation-provider">{node.customData!.muraGenerator.provider === 'comfyui' ? 'ComfyUI' : 'Codex'}</span>
+          }} title="Edit generation settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9Z" /></svg><span>{config.provider === 'comfyui' && config.workflow?.name || 'Image generation'}</span></button>
+          <span className="generation-provider">{usingTripo ? 'Tripo' : config.provider === 'comfyui' ? 'ComfyUI' : 'Codex'}</span>
           <div className="generation-node-bottom">
-            <button disabled={commandBusy || !running && jobs.some(j => j.status === 'running')} onClick={() => running ? cancel(job) : run(node.id)}>{running ? 'Cancel' : 'Generate'}</button>
+            {usingTripo ? <button disabled={commandBusy || !enabled || !tripoRunning && tripo.runs.some(r => r.status === 'running')}
+              onClick={() => void (tripoRunning ? tripo.stop(tripoRun) : tripo.start(node.id))}>{tripoRunning ? 'Stop watching' : `Generate ${count}`}</button>
+              : <button disabled={commandBusy || !enabled || !running && jobs.some(j => j.status === 'running')} onClick={() => running ? cancel(job) : run(node.id)}>{running ? 'Cancel' : 'Generate'}</button>}
           </div>
-          {(!job || running || job.status === 'completed' || job.status === 'imported') && <span className="generation-node-status" title={job?.message}>{running ? job.progress === undefined ? job.message : `${Math.round(job.progress * 100)}%` : job ? `${job.outputs.length} images / ${job.status === 'imported' ? 'Done' : job.status}` : 'Connect text or images'}</span>}
+          {usingTripo ? <span className="generation-node-status" title={tripoRun?.message}>{!enabled ? 'Tool off' : tripoRun ? `${tripoRun.status} / ${tripoRun.outputs.length} images` : 'Connect text or images'}</span>
+            : (!job || running || job.status === 'completed' || job.status === 'imported') && <span className="generation-node-status" title={job?.message}>{!enabled ? 'Tool off' : running ? job.progress === undefined ? job.message : `${Math.round(job.progress * 100)}%` : job ? `${job.outputs.length} images / ${job.status === 'imported' ? 'Done' : job.status}` : 'Connect text or images'}</span>}
           <span className="generation-output" />
-          {running && <progress aria-label="Generation progress" max={1} value={job.progress} />}
+          {usingTripo ? tripoRunning && <progress aria-label="Generation progress" max={100} value={tripoRun.attempts.at(-1)?.progress} /> : running && <progress aria-label="Generation progress" max={1} value={job.progress} />}
         </div>
       })}
       {items.sources.length === 1 && handle(items.sources, items.sources[0].x + items.sources[0].width / 2, items.sources[0].y + items.sources[0].height + 10, 'Drag generation connection')}

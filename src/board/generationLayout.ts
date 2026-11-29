@@ -9,7 +9,7 @@ export const resultGroupId = (runId: string) => `mura-results:${runId}`
 export function generationResultGroups<T extends ResultImage>(elements: readonly T[]) {
   const groups = new Map<string, { id: string; generatorId: string; images: T[] }>()
   for (const image of elements) {
-    const result = image.customData?.muraGenerationResult
+    const result = image.customData?.muraGenerationResult || image.customData?.muraTripoOutput
     const id = image.groupIds?.find(id => id.startsWith('mura-results:'))
     if (image.isDeleted || image.type !== 'image' || !result || !id) continue
     const group = groups.get(id) || { id, generatorId: result.generatorId, images: [] as T[] }

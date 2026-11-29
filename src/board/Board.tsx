@@ -20,6 +20,7 @@ import './tripo/tripo.css'
 import { addNote } from './notes'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import { addGenerator, isGenerator } from './generationElements'
+import { defaultTripoConfig } from '../shared/tripoCatalog'
 import { useGeneration } from './useGeneration'
 import { GenerationOverlay } from './GenerationOverlay'
 import { InactiveGenerationNodes } from './InactiveGenerationNodes'
@@ -90,6 +91,8 @@ export function Board() {
   const generationEnabled = !!toolSettings && imageGenerationEnabled(toolSettings)
   const generationActive = generationEnabled && toolChange !== 'disabling'
   const tripoOn=!!toolSettings && tripoEnabled(toolSettings)
+  const imageNodesEnabled = generationEnabled || tripoOn
+  const imageNodesActive = imageNodesEnabled && toolChange !== 'disabling'
   const tripo=useTripo(api,workspace,importing,tripoOn)
   const [tripoHistory,setTripoHistory]=useState(false)
   const tripoDialog=useRef<HTMLDialogElement>(null)
@@ -139,13 +142,16 @@ export function Board() {
     return () => { observer.disconnect(); void window.desktop.showComfyEditor(null).catch(e => setError(String(e))) }
   }, [comfyActive, setError])
   const leaveComfy = () => setComfyTab(current => current === 'active' ? 'background' : current)
-  const editing = useGenerationEditing(api, container, boardBusy, editImage, navigation.visitGenerator, setError, () => void run(copySelectedImages), id => setRevealStack([id]), generationActive)
+  const editing = useGenerationEditing(api, container, boardBusy, editImage, navigation.visitGenerator, setError, () => void run(copySelectedImages), id => setRevealStack([id]), imageNodesActive)
   const pickedSize = useImageSizePicker(api, container, workspace.revision, () => !boardBusy && !importing.current && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision && workspace.isCurrent(workspace.revision), setMessage)
   useImageSelection(api, container, workspace.revision, () => !boardBusy && !importing.current && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision && workspace.isCurrent(workspace.revision))
   function editImage(id: string) {
-    if (!api || boardBusy || !generationActive) return
+    if (!api || boardBusy || !imageNodesActive) return
     try {
-      const node = addGenerator(api, lastEditingConfig(), [id], id)
+      const remembered = lastEditingConfig()
+      const config = !generationActive && remembered.provider !== 'tripo'
+        ? { version: 1 as const, provider: 'tripo' as const, prompt: '', tripo: defaultTripoConfig('image-to-image') } : remembered
+      const node = addGenerator(api, config, [id], id)
       toggleDetails(true); setFocusGenerator(node); setPromptFocus(node)
     } catch (error) { setError(String(error)) }
   }
@@ -183,7 +189,7 @@ export function Board() {
   }
   useEffect(() => { if (selected.length === 1 && (isGenerator(selected[0]) || tripoNode(selected[0]))) toggleDetails(true) }, [selected.length === 1 ? selected[0].id : null])
   useEffect(() => {
-    if (!api || !focusGenerator || !generationActive) return
+    if (!api || !focusGenerator || !imageNodesActive) return
     let focused = false
     const focus = () => {
       if (focused || !container.current || Math.abs(api.getAppState().width - container.current.clientWidth) > 1) return
@@ -195,7 +201,7 @@ export function Board() {
     const unsubscribe = api.onChange(focus)
     api.refresh(); focus()
     return unsubscribe
-  }, [api, focusGenerator, details, generationActive])
+  }, [api, focusGenerator, details, imageNodesActive])
   useEffect(() => {
     localStorage.setItem('mura-grid-mode', gridMode)
     if (gridMode !== 'off') { lastGridMode.current = gridMode; localStorage.setItem('mura-last-grid-mode', gridMode) }
@@ -366,7 +372,7 @@ export function Board() {
         }} /> : <div className="board-toolbar" role="toolbar" aria-label="Board actions">
         <button className="import-button" title="Import images at original quality" disabled={!initial || !api || workspace.busy} onClick={() => input.current!.click()}><Icon name="image" size={16} />Import</button>
         <button title="Add or manage linked Blender and GLB mesh files" disabled={!initial || !api || commandBusy} onClick={()=>meshes.current?.open()}>Mesh</button>
-        {tripoOn && <button disabled={!initial || !api || commandBusy} title="Add a Tripo image or 3D step. Nothing is sent until you run it." onClick={()=>{
+        {tripoOn && <button disabled={!initial || !api || commandBusy} title="Add a Tripo turnaround, 3D or processing step. For image creation, use Image generation." onClick={()=>{
           addTripoNode(api!);toggleDetails(true)
         }}>Tripo step</button>}
         <button disabled={!initial || !api || workspace.busy} onClick={() => void run(async () => addNote(api!))}><Icon name="note" size={16} />Add note</button>
@@ -375,8 +381,9 @@ export function Board() {
           makeImageStack(api!, [])
           focusBoard()
         })}><Icon name="layers" size={16} />New stack</button>
-        {generationEnabled && <button disabled={!initial || !api || boardBusy || !generationActive} onClick={() => void run(async () => {
-          setFocusGenerator(addGenerator(api!)); toggleDetails(true); focusBoard()
+        {imageNodesEnabled && <button disabled={!initial || !api || boardBusy || toolChange === 'disabling'} onClick={() => void run(async () => {
+          const hasImages = api!.getSceneElements().some(e => e.type === 'image' && !meshCard(e) && api!.getAppState().selectedElementIds[e.id])
+          setFocusGenerator(addGenerator(api!, generationEnabled ? undefined : { version: 1, provider: 'tripo', prompt: '', tripo: defaultTripoConfig(hasImages ? 'image-to-image' : 'text-to-image') })); toggleDetails(true); focusBoard()
         })}><Icon name="sparkle" size={16} />Image generation</button>}
         {initial && layers.penAssigned && <button className="drawing-destination" title="Show drawing destination" onClick={() => toggleDetails(true, 'Layers')}><Icon name="edit" size={15} /><span>Ink: {layers.active?.name ?? 'Choose layer'}</span></button>}
         {generationEnabled && <button className="open-comfy" title="Open the local workflow editor in a Mura tab" disabled={openingComfy || !generationActive} onClick={() => void run(async () => {
@@ -493,7 +500,7 @@ export function Board() {
           if (key !== selectionKey.current) { selectionKey.current = key; setSelected(chosen) }
           workspace.changed(applied.current.revision, elements, state, files)
         }} validateEmbeddable={() => false} />}
-      {initial && api && (generationEnabled ? <GenerationOverlay key={`generation-${workspace.revision}`} api={api} jobs={boardJobs} busy={boardBusy} commandBusy={commandBusy || !generationActive} run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} details={() => toggleDetails(true)} error={setError} visitGenerator={navigation.visitGenerator} />
+      {initial && api && (imageNodesEnabled ? <GenerationOverlay key={`generation-${workspace.revision}`} api={api} jobs={boardJobs} busy={boardBusy} commandBusy={commandBusy || toolChange === 'disabling'} run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} details={() => toggleDetails(true)} error={setError} visitGenerator={navigation.visitGenerator} tripo={tripo} tripoEnabled={tripoOn} generationEnabled={generationActive} />
         : <InactiveGenerationNodes key={`inactive-${workspace.revision}`} api={api} />)}
       {initial && api && <TripoOverlay key={'tripo-'+workspace.revision} api={api} enabled={tripoOn} runs={tripo.runs} details={()=>toggleDetails(true)}/>}
       {initial && api && container.current && <ImageStacks key={`stacks-${workspace.revision}`} api={api} host={container.current} selected={selected} busy={boardBusy || layers.penAssigned} error={setError} reveal={revealStack} revealed={() => setRevealStack(null)} />}
@@ -508,7 +515,7 @@ export function Board() {
     </main>
     {details && <ItemDetails key={workspace.revision} elements={selected} files={api?.getFiles() || {}} close={() => toggleDetails(false)} copy={() => void run(copyOriginal)} rename={renameImage} busy={boardBusy}
       copyLocation={format => void run(() => copyFileLocation(format))}
-      editImage={generationActive ? editImage : undefined} visitGenerator={generationActive ? navigation.visitGenerator : undefined}
+      editImage={imageNodesActive ? editImage : undefined} visitGenerator={generationActive ? navigation.visitGenerator : undefined}
       enableGeneration={!generationEnabled && toolSettings && !toolChange ? () => void saveTools({ ...toolSettings, imageGeneration: true }) : undefined}
       tabs={<div role="tablist" aria-label="Inspector" className="inspector-tabs">{(['Details', 'Layers'] as const).map(tab => <button key={tab} role="tab" aria-selected={tab === panel} onClick={() => toggleDetails(true, tab)}>{tab}</button>)}</div>}
       layerPanel={panel === 'Layers' && (initial ? <LayersPanel model={layers} busy={boardBusy || !api} /> : <p className="details-body">Open a board to see its layers.</p>)}
@@ -519,7 +526,8 @@ export function Board() {
           const el=api!.getSceneElements().find(e=>e.id===selectedTripo.generatorId)
           if(el){api!.updateScene({appState:{selectedElementIds:{[el.id]:true}},captureUpdate:CaptureUpdateAction.NEVER});api!.scrollToContent(el)}
         }}>Go to producing step</button></div>}
-      content={selected.length === 1 && meshCard(selected[0]) ? <div ref={setMeshDetails}/> : api && selected.length===1 && tripoNode(selected[0]) ? <TripoPanel key={selected[0].id} item={selected[0]} api={api} enabled={tripoOn} busy={commandBusy} actions={tripo} settings={openSettings}/> : generationEnabled && api && selected.length === 1 && isGenerator(selected[0]) ? <GenerationPanel key={selected[0].id} api={api} item={selected[0]} job={boardJobs.find(job => job.generatorId === selected[0].id)} busy={boardBusy} commandBusy={commandBusy || !generationActive}
+      content={selected.length === 1 && meshCard(selected[0]) ? <div ref={setMeshDetails}/> : api && selected.length===1 && tripoNode(selected[0]) ? <TripoPanel key={selected[0].id} item={selected[0]} api={api} enabled={tripoOn} busy={commandBusy} actions={tripo} settings={openSettings}/> : imageNodesEnabled && api && selected.length === 1 && isGenerator(selected[0]) ? <GenerationPanel key={selected[0].id} api={api} item={selected[0]} job={boardJobs.find(job => job.generatorId === selected[0].id)} busy={boardBusy} commandBusy={commandBusy || toolChange === 'disabling'}
+        tripo={tripo} tripoEnabled={tripoOn} generationEnabled={generationActive} settings={openSettings}
         focusPrompt={promptFocus === selected[0].id} promptFocused={() => setPromptFocus(null)}
         run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} importResult={job => void generation.importResult(job)} /> : undefined} />}
     </div>

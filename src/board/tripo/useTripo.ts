@@ -3,6 +3,7 @@ import type { ExcalidrawImperativeAPI as API } from '@excalidraw/excalidraw/type
 import type { TripoRun } from '../../shared/tripo'
 import type { useProject } from '../useProject'
 import { placeTripoResults } from './elements'
+import { rememberEditingConfig } from '../generationEditing'
 
 const empty:TripoRun[]=[]
 export function useTripo(api:API|null,workspace:ReturnType<typeof useProject>,importing:MutableRefObject<boolean>,enabled:boolean) {
@@ -39,8 +40,12 @@ export function useTripo(api:API|null,workspace:ReturnType<typeof useProject>,im
   }
   async function start(nodeId:string) { await action(async token=>{
     await flush(); if (!current()) return
+    const config=api!.getSceneElements().find(e=>e.id===nodeId)?.customData?.muraGenerator
     const run=await window.desktop.tripo.start(token,nodeId)
     session.fresh.add(run.id); await refresh()
+    if (current() && config?.provider==='tripo' && run.inputs.some(i=>i.role==='image')) {
+      try { rememberEditingConfig(config) } catch (error) { workspace.setError('Could not remember these editing settings: '+String(error)) }
+    }
   }) }
   async function resume(run:TripoRun) { await action(async token=>{
     await window.desktop.tripo.resume(token,run.id); session.fresh.add(run.id); await refresh()

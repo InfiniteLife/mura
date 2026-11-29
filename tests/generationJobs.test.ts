@@ -23,6 +23,15 @@ async function setup(run: GenerationProviderRun) {
 }
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(r => { resolve = r }); return { promise, resolve } }
 
+it('refuses Tripo on the generic submission path so upload and billing confirmation cannot be bypassed', async () => {
+  const run = vi.fn(async () => result), { jobs } = await setup(run)
+  const input = request()
+  input.config = { version: 1, provider: 'tripo', prompt: '', tripo: { operation: 'text-to-image', settings: {} } }
+  await expect(jobs.start(origin, input, defaultGenerationSettings)).rejects.toThrow(/confirmed Tripo action/)
+  expect(run).not.toHaveBeenCalled()
+  expect(await jobs.list(origin)).toEqual([])
+})
+
 it('captures immutable origin and original input bytes, stages output, and requires saved provenance to acknowledge', async () => {
   const finish = deferred<ProviderResult>(), entered = deferred<void>()
   let capturedPrompt = '', capturedBytes = Buffer.alloc(0)

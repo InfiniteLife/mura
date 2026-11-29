@@ -1,10 +1,13 @@
-export type GenerationProvider = 'codex' | 'comfyui'
+import { validateTripoConfig, type TripoConfig } from './tripoCatalog'
+
+export type GenerationProvider = 'codex' | 'comfyui' | 'tripo'
 export type ComfyWorkflow = Record<string, { class_type: string; inputs: Record<string, unknown>; _meta?: { title?: string } }>
 export interface WorkflowBinding { nodeId: string; input: string }
 export interface GenerationConfig {
   version: 1
   provider: GenerationProvider
   prompt: string
+  tripo?: TripoConfig
   workflow?: { name: string; graph: ComfyWorkflow; promptInput?: WorkflowBinding; imageInputs: WorkflowBinding[]; libraryId?: string }
 }
 export type SavedWorkflow = NonNullable<GenerationConfig['workflow']>
@@ -71,8 +74,13 @@ export function validateComfyWorkflow(value: unknown): ComfyWorkflow {
   return structuredClone(value) as ComfyWorkflow
 }
 export function validateGenerationConfig(value: unknown): GenerationConfig {
-  requireValue(object(value) && value.version === 1 && ['codex', 'comfyui'].includes(value.provider) && typeof value.prompt === 'string' && value.prompt.length <= 100000, 'Invalid generation settings.')
+  requireValue(object(value) && value.version === 1 && ['codex', 'comfyui', 'tripo'].includes(value.provider) && typeof value.prompt === 'string' && value.prompt.length <= 100000, 'Invalid generation settings.')
   const config: GenerationConfig = { version: 1, provider: value.provider, prompt: value.prompt }
+  if (value.tripo !== undefined) {
+    config.tripo = validateTripoConfig(value.tripo)
+    requireValue(['text-to-image', 'image-to-image'].includes(config.tripo.operation), 'Use a separate Tripo step for this operation.')
+  }
+  requireValue(config.provider !== 'tripo' || config.tripo, 'Choose Tripo image settings before generating.')
   if (value.workflow !== undefined) {
     const workflow = value.workflow
     requireValue(object(workflow) && typeof workflow.name === 'string' && Array.isArray(workflow.imageInputs), 'Invalid workflow configuration.')

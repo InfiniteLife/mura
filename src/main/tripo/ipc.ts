@@ -8,7 +8,7 @@ import { TripoClient } from './client'
 import { TripoCredentials } from './credentials'
 import { originOf, prepareTripo } from './inputs'
 import { TripoRuns } from './runs'
-import { tripoNode } from '../../shared/tripo'
+import { resolveTripoNode } from '../../shared/tripoGeneration'
 import type { TripoConfig } from '../../shared/tripoCatalog'
 import { isStudioStep } from '../../shared/tripoStudioSteps'
 import { checkStudio, openStudioClient, signInStudio } from './studioAccess'
@@ -58,8 +58,7 @@ export function registerTripoIpc(window:BrowserWindow,profile:string,active:(tok
   on('list',(token:string)=>runs.list(originOf(active(token))))
   on('start',(token:string,nodeId:string)=>exclusive(async signal=>{
     const s=active(token); await s.settle()
-    const node=s.savedElements.find(e=>e.id===nodeId && !e.isDeleted)
-    const operation=node && tripoNode(node)?.config.operation
+    const operation=resolveTripoNode(s.savedElements,nodeId)?.config.operation
     if (!operation) throw new Error('Save the Tripo step before running it.')
     const studio=isStudioStep(operation), api=studio ? undefined : await connection()
     const prepared=await prepareTripo(s,profile,nodeId,runs,api?.credentialId), count=prepared.setup.config.count ?? 1

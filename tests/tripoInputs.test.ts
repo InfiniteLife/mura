@@ -86,6 +86,24 @@ async function fixture(desktop = false) {
 }
 
 describe('saved Tripo inputs', () => {
+  it('prepares a unified generator from saved native wires and original pixels', async () => {
+    const f = await fixture(true), bytes = png(74), config = defaultTripoConfig('image-to-image')
+    const stackTarget = { coverId: 'original', collectionId: 'stack-original' }
+    const generator: SceneElement = { ...geom, id: nodeId, type: 'rectangle', customData: {
+      muraGenerator: { version: 1, provider: 'tripo', prompt: 'Local prompt', tripo: { ...config, count: 3 } },
+      muraEditStack: stackTarget,
+    } }
+    const wire = (source: string): SceneElement => ({ ...geom, id: 'wire-' + source, type: 'arrow', points: [[0, 0], [100, 100]], customData: { muraLink: 'generation' },
+      startBinding: { elementId: source, focus: 0, gap: 8 }, endBinding: { elementId: nodeId, focus: 0, gap: 8 } })
+    await f.save([generator, image('original', { muraStack: { collectionId: stackTarget.collectionId, versions: [] } }),
+      { ...geom, id: 'text', type: 'text', text: 'Connected prompt' }, wire('text'), wire('original')], [file('original', bytes)])
+    const prepared = await f.prepare(), upload = vi.fn(async () => 'file_original')
+    expect(prepared.setup.prompt).toBe('Local prompt\n\nConnected prompt')
+    expect(prepared.setup.config.count).toBe(3)
+    expect(prepared.setup.stackTarget).toEqual(stackTarget)
+    expect((await prepared.upload(upload)).body).toMatchObject({ input: 'file_original', prompt: 'Local prompt\n\nConnected prompt' })
+    expect(upload).toHaveBeenCalledExactlyOnceWith(bytes, 'reference.png', 'image/png')
+  })
   it('resolves just the selected native original from a heavy board without loading unrelated images', async () => {
     const f = await fixture(true), images = Array.from({ length:16 }, (_, i) => file('item-' + i, png(i)))
     await f.save([...images.map(f => image(f.id)), step(defaultTripoConfig('image-to-model'), [bind('image', 'item-2')])], images)

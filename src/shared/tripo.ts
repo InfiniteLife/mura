@@ -1,6 +1,7 @@
 import type { TripoConfig } from './tripoCatalog'
 import type { MeshPrepared } from './mesh'
 import type { ImageFile } from './project'
+import type { GenerationStackTarget } from './generation'
 
 export type TripoBinding = { role: string; elementId: string }
 export interface TripoNode {
@@ -11,6 +12,7 @@ export interface TripoNode {
 }
 export type TripoSetup = Omit<TripoNode, 'version'|'inputs'> & {
   generatorId: string
+  stackTarget?: GenerationStackTarget
   inputs: (TripoBinding & { hash?: string; taskId?: string; name?: string })[]
 }
 export type TripoOutput = {

@@ -1,7 +1,8 @@
 # Image Generation
 
-Mura can generate or edit images using a separate signed-in Codex session or a
-local ComfyUI workflow. These are explicit actions, not automatic graph execution.
+Mura can generate or edit images using a separate signed-in Codex session, a
+local ComfyUI workflow, or Tripo's developer API. All three use the same
+**Image generation** node and **Provider** dropdown. These are explicit actions, not automatic graph execution.
 The board stays usable while a provider works.
 
 ## Turn The Tool On Or Off
@@ -42,8 +43,8 @@ off. No server is stopped and no provider settings or pending outputs are erased
    **Expand to board** ungroups the images without changing their positions or
    quality; this is undoable. ComfyUI still requires matching image-input slots.
 
-Settings changes never trigger generation. One job runs at a time across the
-app in this slice. Previously generated images are not replaced.
+Settings changes never trigger generation. Codex/ComfyUI share one active-job
+limit; Tripo retains its own single-action limit. Previously generated images are not replaced.
 New nodes use the selected compact pill design; existing node sizes and positions
 are preserved. The image strip is a normal Excalidraw group, not a new file format.
 
@@ -81,6 +82,31 @@ Input order remains the existing arrow order in board JSON. No migration or
 second graph store is introduced. Last editing settings are a local preference,
 not a change to other existing nodes. **Drawing actions...** retains access to
 the editor's other context-menu operations.
+
+### Tripo Provider
+
+Enable **Tripo** in Settings > Tools and configure its developer API key there.
+The shared Image generation button is also available when only Tripo is enabled;
+this does not enable Codex/ComfyUI or start a local server. Choose **Tripo** in
+Provider, then **Text to image** or **Edit or fuse images**, a model, 1-4 outputs,
+and model-specific image settings. Selecting Tripo on a node with image inputs
+initially chooses editing mode. When adding references to a text-only Tripo node,
+switch Image mode to editing; references are never silently ignored.
+
+Provider changes keep the same node, prompt, wires, ComfyUI workflow and Tripo
+settings. Switching is disabled while that node has a tracked running task.
+Generate retains the native upload/billing confirmation and existing Tripo
+recovery history. **Stop watching** is not cloud cancellation. Results keep their
+original pixels and Tripo task provenance, form normal grouped image strips, and
+can feed another image node or a separate Tripo mesh step. Explicit stack edits
+append versions without replacing the cover.
+
+Older Tripo image steps remain readable and runnable. **Use shared Image
+Generation node** converts one selected step, preserving its identity, geometry,
+settings, inputs and output history; the conversion is undoable. Nothing is
+converted just by opening a board. New generator settings use the existing
+element metadata and board JSON envelope, with no bulk migration. Turnarounds,
+mesh generation, rigging and other specialized operations stay under **Tripo step**.
 
 ComfyUI supplies actual sampling progress when available. Queuing/model loading
 and Codex generation use an indeterminate bar, not invented percentages. Cancel

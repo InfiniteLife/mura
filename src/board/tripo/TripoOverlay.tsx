@@ -17,7 +17,7 @@ export function TripoOverlay({api,enabled,runs,details}:{api:API;enabled:boolean
         for (const e of elements) {
           const node=tripoNode(e)
           if (node) { ids.add(e.id); for (const b of node.inputs) ids.add(b.elementId) }
-          else if (tripoMarker(e)) ids.add(e.id)
+          else if (tripoMarker(e)) { ids.add(e.id); ids.add(tripoMarker(e)!.generatorId) }
         }
         related=ids.size ? elements.filter(e=>ids.has(e.id)) : []
       }
@@ -36,9 +36,10 @@ export function TripoOverlay({api,enabled,runs,details}:{api:API;enabled:boolean
     if (!b || typeof b.elementId!=='string') continue
     const source=byId.get(b.elementId); if (source) wires.push({source,target:node,key:node.id+':'+b.role+':'+b.elementId})
   }
-  for (const e of scene) { const m=tripoMarker(e),source=m && byId.get(m.generatorId); if (source) wires.push({source,target:e,key:e.id}) }
+  for (const e of scene) { const m=tripoMarker(e),source=m && byId.get(m.generatorId)
+    if (source && !(source.customData?.muraGenerator && e.groupIds.some(id=>id.startsWith('mura-results:')))) wires.push({source,target:e,key:e.id}) }
   return <div className="generation-overlay tripo-overlay"><div ref={layer} className="generation-scene">
-    {nodes.length>0 && <svg className="tripo-lines" aria-hidden="true">{wires.map(({source,target,key})=>{
+    {wires.length>0 && <svg className="tripo-lines" aria-hidden="true">{wires.map(({source,target,key})=>{
       const x=source.x+source.width/2,y=source.y+source.height,tx=target.x+target.width/2,ty=target.y,mid=(ty+y)/2
       return <path key={key} d={'M '+x+' '+y+' C '+x+' '+mid+', '+tx+' '+mid+', '+tx+' '+ty}/>
     })}</svg>}

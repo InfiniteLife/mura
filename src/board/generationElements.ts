@@ -28,9 +28,14 @@ export function configureGenerator(api: ExcalidrawImperativeAPI, id: string, con
   api.updateScene({ elements: api.getSceneElements().map(e => e.id === id ? newElementWith(e, { customData: { ...e.customData, muraGenerator: config } }) : e), captureUpdate: CaptureUpdateAction.IMMEDIATELY })
 }
 export function connectGeneration(api: ExcalidrawImperativeAPI, sourceId: string, targetId: string) {
-  const elements = api.getSceneElements(), source = elements.find(e => e.id === sourceId), target = elements.find(e => e.id === targetId)
+  const elements = api.getSceneElements()
+  const next = withGenerationConnection(elements, sourceId, targetId)
+  if (next !== elements) api.updateScene({ elements: next, captureUpdate: CaptureUpdateAction.IMMEDIATELY })
+}
+export function withGenerationConnection(elements: readonly ExcalidrawElement[], sourceId: string, targetId: string): readonly ExcalidrawElement[] {
+  const source = elements.find(e => e.id === sourceId && !e.isDeleted), target = elements.find(e => e.id === targetId && !e.isDeleted)
   if (!source || !target || !isGenerationSource(source) || !isGenerator(target)) throw new Error('Connect text, a note, or an image to a generation node.')
-  if (elements.some(e => e.type === 'arrow' && e.customData?.muraLink === 'generation' && e.startBinding?.elementId === sourceId && e.endBinding?.elementId === targetId)) return
+  if (elements.some(e => !e.isDeleted && e.type === 'arrow' && e.customData?.muraLink === 'generation' && e.startBinding?.elementId === sourceId && e.endBinding?.elementId === targetId)) return elements
   const x = source.x + source.width / 2, y = source.y + source.height + 8
   const dx = target.x + target.width / 2 - x, dy = target.y - 8 - y
   const [arrow] = convertToExcalidrawElements([{ type: 'arrow', x, y, points: [[0, 0], [dx * .15, dy * .45], [dx * .85, dy * .55], [dx, dy]],
@@ -38,7 +43,7 @@ export function connectGeneration(api: ExcalidrawImperativeAPI, sourceId: string
     customData: { muraLink: 'generation' } }])
   if (arrow.type !== 'arrow') throw new Error('Could not create a generation connection.')
   const connected = newElementWith(arrow, { startBinding: { elementId: source.id, focus: 0, gap: 8 }, endBinding: { elementId: target.id, focus: 0, gap: 8 } })
-  api.updateScene({ elements: [...elements.map(e => e.id === source.id || e.id === target.id ? newElementWith(e, { boundElements: [...(e.boundElements || []), { type: 'arrow', id: arrow.id }] }) : e), connected], captureUpdate: CaptureUpdateAction.IMMEDIATELY })
+  return [...elements.map(e => e.id === source.id || e.id === target.id ? newElementWith(e, { boundElements: [...(e.boundElements || []), { type: 'arrow', id: arrow.id }] }) : e), connected]
 }
 export function disconnectGeneration(api: ExcalidrawImperativeAPI, arrowId: string) {
   api.updateScene({ elements: api.getSceneElements().map(e => e.id === arrowId ? newElementWith(e, { isDeleted: true }) :

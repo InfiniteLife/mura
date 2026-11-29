@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { ComfyStatus } from '../shared/generation'
 
-export function useComfyStatus() {
+export function useComfyStatus(enabled = true) {
   const [status, setStatus] = useState<ComfyStatus | null>(null)
   useEffect(() => {
+    if (!enabled) return
     let alive = true, receivedEvent = false
     const unsubscribe = window.desktop.onComfyStatusChanged(value => {
       receivedEvent = true
@@ -15,6 +16,6 @@ export function useComfyStatus() {
       if (alive && !receivedEvent) setStatus({ state: 'failed', message: String(error), url: '' })
     })
     return () => { alive = false; unsubscribe() }
-  }, [])
-  return status
+  }, [enabled])
+  return enabled ? status : null
 }

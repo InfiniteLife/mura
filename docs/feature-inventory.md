@@ -100,6 +100,12 @@ design requirements. The initial implementation is documented in [workbench](wor
 
 ## Generation: First Slice
 
+- **Unified image node (2026-11-29):** Codex, ComfyUI and Tripo share one Provider
+  dropdown, board input wires and grouped image results. Tripo retains its model
+  controls, 1-4 image count, native billing confirmation and task recovery.
+  Existing Tripo image steps remain intact with an explicit undoable conversion;
+  turnaround, mesh and processing nodes remain separate. No bulk board migration.
+
 - **Optional built-in tool:** Settings > Tools controls image generation across
   boards on this computer. New profiles start without generation controls;
   upgrading keeps them available. Show all Mura tools also opts into future
