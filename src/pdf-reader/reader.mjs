@@ -10,7 +10,9 @@ async function preview(doc, name) {
   const view = page.getViewport({ scale: 640 / Math.max(natural.width, natural.height) })
   const paper = document.createElement('canvas')
   paper.width = Math.max(1, Math.ceil(view.width)); paper.height = Math.max(1, Math.ceil(view.height))
-  await page.render({ canvas: paper, viewport: view }).promise
+  // This frame is hidden. PDF.js display renders wait for animation frames that
+  // Chromium can suspend; its print intent rasterizes offscreen without them.
+  await page.render({ canvas: paper, viewport: view, intent: 'print' }).promise
   const poster = document.createElement('canvas')
   poster.width = Math.max(260, paper.width); poster.height = paper.height + 52
   const ctx = poster.getContext('2d')

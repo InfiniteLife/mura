@@ -27,6 +27,8 @@ accidentally save a copy without the PDFs. Other boards retain their existing
 format; there is no bulk migration.
 
 **Verification:** `npm run check:pdf` exercises the built app in hidden Electron
-windows with a generated three-page document, the Windows text clipboard, search
-highlights, distinct reader tabs, missing source independence, portable copy,
-and reopen after moving the project. This is not a guarantee for every PDF.
+windows with a generated three-page document. It drops a file from disk with
+background throttling enabled and no animation frames in the hidden preview,
+then verifies that a retry during import leaves exactly one card. It also checks
+the Windows text clipboard, search highlights, reader tabs, portable copy and
+reopening after moving the project. This is not a guarantee for every PDF.

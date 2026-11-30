@@ -20,7 +20,9 @@ export function startReader(host: HTMLElement, name: string, action: 'preview' |
   frame.src = readerUrl; host.appendChild(frame)
   let timer: ReturnType<typeof setTimeout>
   const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('The PDF reader did not respond. Close this tab and try again.')), 90_000)
+    timer = setTimeout(() => reject(new Error(action === 'preview'
+      ? `The first-page preview for "${name}" timed out. The PDF was not added; you can retry the import.`
+      : 'The PDF reader did not respond. Close this tab and try again.')), 90_000)
   })
   return { frame, find: () => channel.port1.postMessage('find'), ready: Promise.race([ready, deadline]).finally(() => clearTimeout(timer)),
     close() { disposed = true; clearTimeout(timer); frame.remove(); channel.port1.close(); channel.port2.close() } }

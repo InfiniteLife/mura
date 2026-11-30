@@ -84,6 +84,7 @@ export function Board() {
   const writingTools = useRef(false)
   const drawing = useRef(false)
   const meshes = useRef<MeshBoardHandle>(null)
+  const importingPdf = useRef<File | null>(null)
   const [importMenu, setImportMenu] = useState<HTMLButtonElement | null>(null)
   const [pdfTabs, setPdfTabs] = useState<PdfCard[]>([]), [pdfId, setPdfId] = useState<string | null>(null)
   const [meshDetails, setMeshDetails] = useState<HTMLDivElement | null>(null)
@@ -307,11 +308,18 @@ export function Board() {
     return elements.map(e => withoutImageStack(safePastedMesh(e, index)))
   }
   async function addPdf(file: File, point?: { clientX: number; clientY: number }) {
-    if (!api || importing.current || boardBusy) throw new Error('Wait for the current operation before importing a PDF.')
-    importing.current = true; setMessage('Importing PDF...')
+    const pending = importingPdf.current
+    if (pending) {
+      if (pending.name === file.name && pending.size === file.size && pending.lastModified === file.lastModified) {
+        setMessage(`Still importing "${pending.name}". No second copy was added.`); return
+      }
+      throw new Error(`"${file.name}" was not added. Try again after "${pending.name}" finishes importing.`)
+    }
+    if (!api || importing.current || boardBusy || !workspace.isCurrent(workspace.revision)) throw new Error(`The board is busy. "${file.name}" was not added; drop it again when the board is ready.`)
+    importing.current = true; importingPdf.current = file; setMessage(`Importing "${file.name}"...`)
     try { await insertPdf(api, workspace.project?.token ?? null, file, () => workspace.isCurrent(workspace.revision), point); setMessage('PDF added') }
     catch (error) { setMessage('PDF was not added'); throw error }
-    finally { importing.current = false }
+    finally { importingPdf.current = null; importing.current = false }
   }
   function openPdf(card: PdfCard) {
     setPdfTabs(current => current.some(t => t.hash === card.hash) ? current : [...current, card])
@@ -481,14 +489,14 @@ export function Board() {
       }
       editCalloutOnDoubleClick(api, event)
     }} onDragOver={event => event.preventDefault()} onDropCapture={event => {
-      if (!api || !event.dataTransfer.files.length) return
+      if (!event.dataTransfer.files.length) return
       event.preventDefault(); event.stopPropagation()
-      if (workspace.busy) return
       const dropped = Array.from(event.dataTransfer.files)
       if (dropped.some(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name))) {
         if (dropped.length !== 1) { setError('Drop one PDF at a time. No files were imported.'); return }
         void run(() => addPdf(dropped[0], { clientX: event.clientX, clientY: event.clientY })); return
       }
+      if (!api || workspace.busy) return
       if (Array.from(event.dataTransfer.files).some(f => /\.(blend|glb)$/i.test(f.name))) {
         if (event.dataTransfer.files.length !== 1) { setError('Drop one mesh file at a time.'); return }
         meshes.current?.drop({clientX:event.clientX,clientY:event.clientY});return

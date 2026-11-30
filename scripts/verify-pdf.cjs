@@ -3,12 +3,12 @@ const { _electron } = require('playwright')
 const { createHash } = require('node:crypto')
 const { mkdtemp, mkdir, readFile, writeFile, rename, readdir } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
-const { join } = require('node:path')
+const { basename, join } = require('node:path')
 const repo = join(__dirname, '..'), output = join(repo, 'output/playwright/pdf')
 let app, page
 async function launch(profile) {
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
-  app = await _electron.launch({ executablePath: require('electron'), args: [repo, '--verify-board', '--user-data-dir=' + profile], env })
+  app = await _electron.launch({ executablePath: require('electron'), args: [process.env.MURA_CHECK_APP_ROOT || repo, '--verify-board', '--user-data-dir=' + profile], env })
   page = await app.firstWindow(); page.setDefaultTimeout(12000)
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
@@ -57,6 +57,39 @@ async function drop(bytes, name, fraction = .78) {
     canvas.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + r.width * fraction, clientY: r.top + r.height * .65 }))
   }, { data: bytes.toString('base64'), name, fraction })
 }
+async function dropFromDisk(file, count) {
+  const canvas = await page.locator('canvas.interactive').boundingBox()
+  const at = { x: canvas.x + canvas.width * .78, y: canvas.y + canvas.height * .65 }
+  const cdp = await page.context().newCDPSession(page)
+  // A cross-origin thumbnail frame can be loaded but receive no paint ticks.
+  const stallPaint = await page.addInitScript(() => {
+    if (location.protocol === 'mura-reader:') window.requestAnimationFrame = () => 1
+  })
+  try {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setBackgroundThrottling(true))
+    await page.evaluate(() => {
+      window.addEventListener('drop', event => { window.pdfDiskDrop = event.isTrusted && event.dataTransfer.files[0]?.name }, { once: true, capture: true })
+      // Hold the first real file read long enough to repeat the user's drop before it completes.
+      const read = File.prototype.arrayBuffer, gate = Promise.withResolvers()
+      window.resumePdfRead = gate.resolve
+      File.prototype.arrayBuffer = async function () { File.prototype.arrayBuffer = read; await gate.promise; return read.call(this) }
+    })
+    const data = { files: [file], items: [], dragOperationsMask: 1 }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      for (const type of ['dragEnter', 'dragOver', 'drop']) await cdp.send('Input.dispatchDragEvent', { type, ...at, data })
+    }
+    assert.equal(await page.evaluate(() => window.pdfDiskDrop), basename(file))
+    await page.waitForFunction(name => document.querySelector('.save-status')?.textContent.includes(`Still importing "${name}"`),
+      basename(file), { polling: 100, timeout: 5000 })
+    await page.evaluate(() => window.resumePdfRead())
+    await page.waitForFunction(n => window.trial.api.getSceneElements().filter(e => e.customData?.muraPdf).length === n,
+      count, { polling: 100, timeout: 15000 })
+  } finally {
+    await page.evaluate(() => window.resumePdfRead?.())
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setBackgroundThrottling(false))
+    await stallPaint.dispose(); await cdp.detach()
+  }
+}
 async function run() {
   const temp = await mkdtemp(join(tmpdir(), 'mura-pdf-check-')), profile = join(temp, 'profile')
   const root = join(temp, 'Original'), copy = join(temp, 'Portable'), moved = join(temp, 'Moved')
@@ -64,11 +97,7 @@ async function run() {
   await launch(profile)
   const bytes = await fixture(), name = 'Reference Atlas.pdf', file = join(temp, name)
   await writeFile(file, bytes); await writeFile(join(output, 'fixture.pdf'), bytes)
-  await page.getByRole('button', { name: 'Import options' }).click()
-  const picker = page.waitForEvent('filechooser')
-  await page.getByRole('menuitem', { name: 'PDF document...' }).click()
-  await (await picker).setFiles(file)
-  await page.waitForFunction(() => window.trial.api.getSceneElements().some(e => e.customData?.muraPdf))
+  await dropFromDisk(file, 1)
   const poster = await page.evaluate(() => {
     const api = window.trial.api, card = api.getSceneElements()[0]
     return api.getFiles()[card.fileId].dataURL.split(',')[1]
@@ -126,9 +155,13 @@ async function run() {
   await page.getByRole('tab', { name: 'Main board' }).waitFor()
   const hash = createHash('sha256').update(bytes).digest('hex')
   assert.deepEqual(await readFile(join(root, 'assets', hash + '.pdf')), bytes)
-  await drop(bytes, 'Dropped.pdf')
+  const picked = join(temp, 'Picked.pdf'); await writeFile(picked, bytes)
+  await page.getByRole('button', { name: 'Import options' }).click()
+  const picker = page.waitForEvent('filechooser')
+  await page.getByRole('menuitem', { name: 'PDF document...' }).click()
+  await (await picker).setFiles(picked)
   await page.waitForFunction(() => window.trial.api.getSceneElements().filter(e => e.customData?.muraPdf).length === 2)
-  await openCard(1); await page.getByRole('button', { name: 'Close PDF: Dropped.pdf' }).click()
+  await openCard(1); await page.getByRole('button', { name: 'Close PDF: Picked.pdf' }).click()
   const second = Buffer.concat([bytes, Buffer.from('\n%second document\n')]), secondHash = createHash('sha256').update(second).digest('hex')
   await drop(second, 'Second.pdf', .35)
   await page.waitForFunction(() => window.trial.api.getSceneElements().filter(e => e.customData?.muraPdf).length === 3)
