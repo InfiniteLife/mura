@@ -29,7 +29,11 @@ version-1 project format remain intact. No user-data migration is performed.
   and hollow endpoint are grouped with the text, so dragging or duplicating the
   callout keeps it together. The endpoint is a visual pointer, not an attachment
   to an image. Connecting the callout as a prompt uses its heading and body.
-  Existing rectangular notes stay as they were; both use native board elements.
+  Clearing a text field leaves it blank; double-click below the heading to write
+  in an empty body again. If an older callout's bracket has stretched or its
+  pointer has detached, select it and choose **Details > Realign callout**. This
+  undoable action only repositions its marks. It does not replace any text or
+  change other notes. Existing rectangular notes stay as they were.
 - Bottom Details toggle opens/closes the right panel. Images show filename,
   source dimensions, displayed board size, format, position, rotation, opacity
   and original-PNG copy. Other elements show their applicable properties.

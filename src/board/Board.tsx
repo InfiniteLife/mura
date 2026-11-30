@@ -18,7 +18,7 @@ import { TripoPanel, TripoHistory } from './tripo/TripoPanel'
 import { TripoInputShelf } from './tripo/TripoInputs'
 import { TripoOverlay } from './tripo/TripoOverlay'
 import './tripo/tripo.css'
-import { addNote, boardItemCount, editCalloutOnDoubleClick, followCalloutText } from './notes'
+import { addNote, boardItemCount, editCalloutOnDoubleClick, followCalloutText, realignCallout } from './notes'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import { addGenerator, isGenerator } from './generationElements'
 import { defaultTripoConfig } from '../shared/tripoCatalog'
@@ -516,6 +516,7 @@ export function Board() {
       {initial && api && container.current && (layers.penAssigned || workspace.annotations) && <AnnotationCanvas key={`annotations-${workspace.revision}`} api={api} host={container.current} model={layers} busy={boardBusy} drawing={drawing} />}
     </main>
     {details && <ItemDetails key={workspace.revision} elements={selected} files={api?.getFiles() || {}} close={() => toggleDetails(false)} copy={() => void run(copyOriginal)} rename={renameImage} busy={boardBusy}
+      realignNote={id => void run(async () => { if (api && !boardBusy) { realignCallout(api, id); focusBoard() } })}
       inputShelf={api && tripoOn && <TripoInputShelf api={api} selected={selected} busy={commandBusy}/>}
       copyLocation={format => void run(() => copyFileLocation(format))}
       editImage={imageNodesActive ? editImage : undefined} visitGenerator={generationActive ? navigation.visitGenerator : undefined}

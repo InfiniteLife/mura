@@ -7,11 +7,12 @@ import { isGenerator } from './generationElements'
 import { selectedCallout } from './notes'
 import { getCommonBounds } from '@excalidraw/excalidraw'
 
-export function ItemDetails({ elements, files, close, copy, copyLocation, rename, busy, content, extra, inputShelf, enableGeneration, editImage, visitGenerator, renameTarget, renameOpened, tabs, layerPanel }: {
+export function ItemDetails({ elements, files, close, copy, copyLocation, rename, realignNote, busy, content, extra, inputShelf, enableGeneration, editImage, visitGenerator, renameTarget, renameOpened, tabs, layerPanel }: {
   tabs?: ReactNode; layerPanel?: ReactNode
   elements: readonly ExcalidrawElement[]; files: BinaryFiles; close: () => void; copy: () => void
   copyLocation: (format: 'uri' | 'path') => void
   rename: (id: string, name: string, restoreFocus?: boolean) => boolean; busy: boolean
+  realignNote: (id: string) => void
   content?: ReactNode
   extra?: ReactNode; inputShelf?: ReactNode
   renameTarget?: string | null; renameOpened?: () => void
@@ -42,6 +43,7 @@ export function ItemDetails({ elements, files, close, copy, copyLocation, rename
         {!emptyStack && <><dt>Opacity</dt><dd>{item.opacity}%</dd></>}
       </dl>
       {file?.mimeType === 'image/png' && <button className="details-copy" onClick={copy}>Copy original PNG</button>}
+      {callout && <button className="details-copy" disabled={busy || callout.locked} title="Fit the bracket and pointer to the existing text fields" onClick={() => realignNote(callout.id)}>Realign callout</button>}
       {file && editImage && <button className="details-copy" disabled={busy} onClick={() => editImage(item.id)}>Edit with AI</button>}
       {visitGenerator && item.customData?.muraGenerationResult && <button className="details-copy" disabled={busy} title="Visit the generator. Alt+Left returns to this view." onClick={() => visitGenerator(item.customData!.muraGenerationResult)}>Go to producing generator</button>}
       <div className="details-tip">{emptyStack ? 'Drag a board image near this stack, then release it in the tray above the outline to set the cover.' : file ? 'Alt+click an image to pick its displayed size. Select other images and press Alt+R to fit them inside that size without stretching. Original resolution is unchanged.' : 'Double-click text to edit. Drag the item to arrange it on the board.'}</div>

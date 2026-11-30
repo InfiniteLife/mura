@@ -3,6 +3,13 @@ import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import { flushSync } from 'react-dom'
 import { itemAtPoint } from './generationEditing'
+import { calloutMarks, calloutTextWidth } from './calloutLayout'
+
+const headingInk = '#302462'
+function fieldStyle(heading: boolean, scale = 1) {
+  return { textAlign: 'left', verticalAlign: 'top', fontFamily: heading ? 7 : 2, fontSize: (heading ? 27 : 17) * scale,
+    strokeColor: heading ? headingInk : '#0e0d0d', customData: { muraNotePart: 'label' } } as const
+}
 
 export function boardItemCount(elements: readonly ExcalidrawElement[]) {
   const callouts = new Set<string>()
@@ -23,17 +30,46 @@ export function selectedCallout(selected: readonly ExcalidrawElement[]) {
 export function editCalloutOnDoubleClick(api: ExcalidrawImperativeAPI, event: React.MouseEvent) {
   if (!(event.target instanceof HTMLCanvasElement) || event.altKey || event.ctrlKey || event.metaKey) return
   const state = api.getAppState()
-  if (state.viewModeEnabled || state.activeTool.type !== 'selection' || !Object.keys(state.selectedGroupIds).length) return
-  const selected = api.getSceneElements().filter(e => state.selectedElementIds[e.id])
-  const body = selectedCallout(selected)
-  if (!body || !state.selectedGroupIds[body.groupIds[0]]) return
-  const hit = itemAtPoint(selected.filter(e => e === body || e.customData?.muraNotePart === 'heading'),
-    viewportCoordsToSceneCoords(event, state))
-  if (!hit || hit.locked) return
+  if (state.viewModeEnabled || state.activeTool.type !== 'selection' || state.editingTextElement) return
+  const elements = api.getSceneElements()
+  const top = itemAtPoint(elements, viewportCoordsToSceneCoords(event, state))
+  const hit = top?.type === 'text' && top.containerId ? elements.find(e => e.id === top.containerId) : top
+  const heading = hit?.customData?.muraNotePart === 'heading'
+  if (hit?.type !== 'rectangle' || hit.locked || top?.locked || !hit.groupIds[0] || (!heading && hit.customData?.muraNote !== 'margin-callout')) return
+  const existing = elements.find(e => e.type === 'text' && e.containerId === hit.id)
+  if (existing && !state.selectedGroupIds[hit.groupIds[0]]) return
+  let next: readonly ExcalidrawElement[] | undefined
+  if (!existing) {
+    // Excalidraw removes whitespace-only labels on commit. Rebind a genuinely
+    // empty field for this edit; don't put example text back into a user's note.
+    const [label] = convertToExcalidrawElements([{ type: 'text', text: '', x: hit.x + 5, y: hit.y + 5,
+      ...fieldStyle(heading, hit.width / calloutTextWidth), angle: hit.angle, groupIds: hit.groupIds, frameId: hit.frameId, containerId: hit.id }])
+    next = api.getSceneElementsIncludingDeleted().flatMap(e => e.id !== hit.id ? [e] :
+      [newElementWith(e, { boundElements: [...(e.boundElements || []).filter(b => b.type !== 'text'), { type: 'text', id: label.id }] }), label])
+  }
   // Let this same double-click reach the native text editor instead of spending
   // the first one entering the template group. The SDK still performs hit testing.
-  flushSync(() => api.updateScene({ appState: { selectedGroupIds: {}, selectedElementIds: { [hit.id]: true } },
-    captureUpdate: CaptureUpdateAction.NEVER }))
+  flushSync(() => api.updateScene({ elements: next, appState: { selectedGroupIds: {}, selectedElementIds: { [hit.id]: true } },
+    captureUpdate: next ? CaptureUpdateAction.EVENTUALLY : CaptureUpdateAction.NEVER }))
+}
+
+export function realignCallout(api: ExcalidrawImperativeAPI, id: string) {
+  const all = api.getSceneElementsIncludingDeleted(), body = all.find(e => !e.isDeleted && e.id === id)
+  const group = body?.groupIds[0]
+  if (body?.type !== 'rectangle' || body.customData?.muraNote !== 'margin-callout' || !group || body.locked)
+    throw Error('Select an unlocked margin callout to realign.')
+  const members = all.filter(e => !e.isDeleted && e.groupIds[0] === group)
+  const find = (part: string) => members.filter(e => e.customData?.muraNotePart === part)
+  const [headings, brackets, leaders, anchors] = ['heading', 'bracket', 'leader', 'anchor'].map(find)
+  if ([headings, brackets, leaders, anchors].some(matches => matches.length !== 1) ||
+      members.filter(e => e.customData?.muraNote === 'margin-callout').length !== 1) throw Error('Select one intact margin callout to realign.')
+  const [heading] = headings, [bracket] = brackets, [leader] = leaders, [anchor] = anchors
+  if (heading.type !== 'rectangle' || bracket.type !== 'line' || leader.type !== 'line' || anchor.type !== 'ellipse') throw Error('This callout has different drawing elements.')
+  if ([bracket, leader, anchor].some(e => e.locked)) throw Error('Unlock the callout marks before realigning them.')
+  const marks = calloutMarks(heading, body, body.width / calloutTextWidth)
+  api.updateScene({ elements: all.map(e => e === bracket ? newElementWith(e, { ...marks.bracket, angle: body.angle }) :
+    e === leader ? newElementWith(e, { ...marks.leader, angle: body.angle }) :
+    e === anchor ? newElementWith(e, { ...marks.anchor, angle: body.angle }) : e), captureUpdate: CaptureUpdateAction.IMMEDIATELY })
 }
 
 // Native bound labels grow their containers downward. Let a growing headline
@@ -57,10 +93,15 @@ export function followCalloutText(api: ExcalidrawImperativeAPI) {
         return newElementWith(e, { x: e.x + dx, y: e.y + dy - delta / 2 })
       }
       const part = e.customData?.muraNotePart
-      if (part === 'anchor' || part === 'leader') return newElementWith(e, { x: e.x + dx, y: e.y + dy })
-      if (part === 'bracket' && e.type === 'line' && e.points.length === 4 && e.height + delta > 0) {
+      if (part === 'anchor') return newElementWith(e, { x: e.x + dx, y: e.y + dy })
+      if (part === 'leader' && e.type === 'line' && e.points.length === 2) return newElementWith(e, {
+        x: e.x + dx, y: e.y + dy, width: Math.abs(e.points[1][0] - e.points[0][0]), height: Math.abs(e.points[1][1] - e.points[0][1]) })
+      if (part === 'bracket' && e.type === 'line' && e.points.length === 4 && e.points[3][1] + delta > e.points[0][1]) {
         const points = e.points.map((p, i) => i < 2 ? p : [p[0], p[1] + delta] as typeof p)
-        return newElementWith(e, { x: e.x + dx, y: e.y + dy - delta / 2, height: e.height + delta, points })
+        // Earlier notes have SDK default dimensions (100 x 0) despite correct points.
+        const xs = points.map(p => p[0]), ys = points.map(p => p[1])
+        return newElementWith(e, { x: e.x + dx, y: e.y + dy - delta / 2, points,
+          width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) })
       }
       return e
     })
@@ -74,18 +115,18 @@ export function addNote(api: ExcalidrawImperativeAPI) {
   const x = center.x - 168, y = center.y - 47
   const group = crypto.randomUUID(), groupIds = [group]
   // Excalidraw stores light-theme ink. Its dark canvas displays this violet as lavender.
-  const ink = '#302462'
-  const mark = { groupIds, roughness: 0, strokeColor: ink, strokeWidth: 2, backgroundColor: 'transparent' }
-  const box = { groupIds, roughness: 0, strokeColor: 'transparent', backgroundColor: 'transparent', width: 270 }
-  const label = { groupIds, customData: { muraNotePart: 'label' }, textAlign: 'left', verticalAlign: 'top', fontFamily: 2 } as const
+  const mark = { groupIds, roughness: 0, strokeColor: headingInk, strokeWidth: 2, backgroundColor: 'transparent' }
+  const box = { groupIds, roughness: 0, strokeColor: 'transparent', backgroundColor: 'transparent', width: calloutTextWidth }
+  const heading = { ...box, x: x + 55, y: y + 6, height: 42 }, body = { ...box, x: x + 55, y: y + 50, height: 40 }
+  const marks = calloutMarks(heading, body, 1)
   const elements = convertToExcalidrawElements([
-    { ...mark, type: 'line', x: x + 49, y, points: [[0, 0], [-9, 0], [-9, 94], [0, 94]], customData: { muraNotePart: 'bracket' } },
-    { ...mark, type: 'line', x: x + 10, y: y + 47, points: [[0, 0], [30, 0]], customData: { muraNotePart: 'leader' } },
-    { ...mark, type: 'ellipse', x, y: y + 42, width: 10, height: 10, customData: { muraNotePart: 'anchor' } },
-    { ...box, type: 'rectangle', x: x + 55, y: y + 6, height: 42, customData: { muraNotePart: 'heading' },
-      label: { ...label, text: 'Margin note', fontSize: 27, fontFamily: 7, strokeColor: ink } },
-    { ...box, type: 'rectangle', x: x + 55, y: y + 50, height: 40, customData: { muraNote: 'margin-callout' },
-      label: { ...label, text: 'Double-click to write your note.', fontSize: 17, strokeColor: '#0e0d0d' } },
+    { ...mark, type: 'line', ...marks.bracket, customData: { muraNotePart: 'bracket' } },
+    { ...mark, type: 'line', ...marks.leader, customData: { muraNotePart: 'leader' } },
+    { ...mark, type: 'ellipse', ...marks.anchor, customData: { muraNotePart: 'anchor' } },
+    { ...heading, type: 'rectangle', customData: { muraNotePart: 'heading' },
+      label: { ...fieldStyle(true), groupIds, text: 'Margin note' } },
+    { ...body, type: 'rectangle', customData: { muraNote: 'margin-callout' },
+      label: { ...fieldStyle(false), groupIds, text: 'Double-click to write your note.' } },
   ])
   api.setActiveTool({ type: 'selection' })
   api.updateScene({ elements: [...api.getSceneElementsIncludingDeleted(), ...elements],
