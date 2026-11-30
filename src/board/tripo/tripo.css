@@ -12,6 +12,15 @@
 .tripo-panel small,.tripo-hint,.tripo-connection small,.tripo-history small { color:#acacaa; font-size:11px; line-height:1.5; overflow-wrap:anywhere }
 .tripo-slot small { margin-top:-5px }
 .tripo-binding { display:flex; align-items:center; gap:5px }
+.tripo-binding select { flex:1 }
+.tripo-use-selected { display:grid; place-items:center; width:40px; height:40px; border:1px solid #595248; border-radius:5px; color:#e0c79e; background:#302e2a; }
+.tripo-use-selected:not(:disabled):hover,.tripo-use-selected:focus-visible { background:#443d33; border-color:#b39771; }
+.tripo-use-selected:disabled { cursor:default; }
+.tripo-selection-hint { font-size:11px; line-height:1.45; color:#bdb7ad; overflow-wrap:anywhere; }
+.tripo-input-shelf { border-bottom:1px solid var(--border); padding:12px 18px 6px; }
+.tripo-shelf-header,.tripo-return-step { display:flex; align-items:center; justify-content:space-between; }
+.tripo-return-step { gap:5px; text-align:left; color:#ead7ba; font-size:14px; font-weight:600; }
+.tripo-return-step:hover { text-decoration:underline; }
 .tripo-binding img { width:30px; height:30px; object-fit:contain; background:#17191b; border-radius:3px }
 .tripo-count { display:flex; border:1px solid #555049; border-radius:6px; overflow:hidden }
 .tripo-count button { flex:1; padding:6px; background:#242629; color:#c8c7c3 }

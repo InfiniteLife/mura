@@ -5,6 +5,19 @@
 3. For example, select Tripo's **Text to image** mode, enter an additional prompt, and choose **1, 2, 3 or 4** output images. **Generate 2 images** asks for confirmation of two separate API tasks. A batch runs sequentially. You can select one candidate for **Image to mesh**, or prepare a turnaround and assign named views in **Views to mesh**. The [control matrix](tripo-controls.md) covers image fusion, per-view edits, H/P models, textures, segmentation, animation and conversion.
 4. Each completed output has its own provenance. Images keep their original bytes. A supported GLB gets a mesh card and local **Inspect 3D**. Other formats can be saved from the run. **Tripo runs** at the bottom of the board also works after deleting the producing node. You can add missing results without replacing ones already on the board.
 
+## Assign the selected board object
+
+Open a **Tripo step** in Details, then click an object on the board. The step's
+input selectors stay above the object's own details. Click the **left arrow**
+beside the input you want to fill or replace: for example, assign a note to
+**Prompt** or an image to **Front view**. An empty row adds a reference; an
+occupied row replaces just that reference. The dropdown still works, too.
+
+The arrow requires one compatible object. Selecting a grouped note counts as
+one note, and choosing a prompt source leaves any typed prompt intact. Click the
+step name to return to its settings or **×** to dismiss the shortcuts. Assigning
+is undoable and does not upload anything or start a task.
+
 ## Use Studio credits instead of API credits
 
 Use **Check Studio connection** to check a previous sign-in, or **Connect Studio account** and approve the personal account in your browser. Mura uses the installed Codex executable as the MCP client, with a separate profile and OS keyring entry. No ChatGPT prompt or generation session is run, no global connector is installed, and the renderer receives neither tokens nor signed URLs. **Disconnect Studio account** removes this connection's local authorization.

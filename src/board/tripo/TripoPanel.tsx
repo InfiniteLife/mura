@@ -6,7 +6,8 @@ import { tripoNode, type TripoNode, type TripoRun } from '../../shared/tripo'
 import { isStudioStep, studioModelLabel } from '../../shared/tripoStudioSteps'
 import { Control } from './StudioFields'
 import { StudioLibrary } from './StudioLibrary'
-import { fits, setTripoNode, tripoName } from './elements'
+import { fits, setTripoNode } from './elements'
+import { TripoInputs } from './TripoInputs'
 import type { TripoActions } from './useTripo'
 import { isTripoImageOperation } from '../../shared/tripoGeneration'
 import { convertTripoImageGenerator } from './imageGenerator'
@@ -60,25 +61,7 @@ export function TripoPanel({item,api,actions,busy,enabled,settings}:{item:Elemen
         {d.models.map(m=><option key={m} value={m}>{studio?studioModelLabel(m):m}</option>)}</select></label>}
       {d.maxCount>1 && <div className="tripo-field"><span>Output images</span><div role="group" aria-label="Output image count" className="tripo-count">
         {[1,2,3,4].map(n=><button type="button" key={n} aria-pressed={count===n} onClick={()=>change({...node.config,count:n})}>{n}</button>)}</div></div>}
-      {d.slots.length>0 && <h3>Inputs</h3>}{d.slots.map(slot=>{
-        const bound=node.inputs.filter(b=>b.role===slot.role), choices=elements.filter(e=>fits(slot,e,d.id))
-        const replace=(old:string|undefined,id:string)=>patch({...node,inputs:
-          old ? node.inputs.flatMap(b=>b.role===slot.role && b.elementId===old ? id ? [{role:slot.role,elementId:id}] : [] : [b])
-              : [...node.inputs,{role:slot.role,elementId:id}]})
-        return <div key={slot.role} className="tripo-slot"><strong>{slot.label}</strong><small>{slot.min ? 'Required' : 'Optional'}{slot.max>1?' · up to '+slot.max:''}</small>
-          {slot.kind==='prompt' && <textarea aria-label="Tripo prompt" value={node.prompt} placeholder="Describe what you want..." rows={3} onChange={e=>patch({...node,prompt:e.target.value})}/>}
-          {[...bound.map(b=>b.elementId),...(bound.length<slot.max?['']:[])].map((id,i)=>{
-            const chosen=elements.find(e=>e.id===id), options=choices.filter(e=>e.id===id || !bound.some(b=>b.elementId===e.id))
-            return <label key={id || 'add'} className="tripo-binding">
-              {chosen?.type==='image' && chosen.fileId && <img alt="" crossOrigin="anonymous" src={api.getFiles()[chosen.fileId]?.dataURL}/>}
-              <select aria-label={slot.label+' board input '+(i+1)} value={id} onChange={e=>replace(id,e.target.value)}>
-                <option value="">{id?'Remove input':slot.kind==='prompt'?'Connect board text…':'Choose board item…'}</option>
-                {id && !options.some(e=>e.id===id) && <option value={id}>Missing input</option>}
-                {options.map(e=><option value={e.id} key={e.id}>{tripoName(e)} · {e.id.slice(0,5)}</option>)}
-              </select></label>
-          })}
-        </div>
-      })}
+      <TripoInputs api={api} item={item} node={node} descriptor={d} selected={[item]}/>
       {d.fields.length>0 && <details key={d.id} className="tripo-options" open={studio || d.id==='edit-multiview' || undefined}><summary>{d.id==='edit-multiview'?'Per-view instructions':'Step settings'} ({d.fields.length})</summary>
         {d.fields.map(field=><Control key={d.id+field.key} field={field} value={node.config.settings[field.key]} set={v=>{
           const settings={...node.config.settings}; if (v===undefined) delete settings[field.key]; else settings[field.key]=v

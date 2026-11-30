@@ -7,13 +7,13 @@ import { isGenerator } from './generationElements'
 import { selectedCallout } from './notes'
 import { getCommonBounds } from '@excalidraw/excalidraw'
 
-export function ItemDetails({ elements, files, close, copy, copyLocation, rename, busy, content, extra, enableGeneration, editImage, visitGenerator, renameTarget, renameOpened, tabs, layerPanel }: {
+export function ItemDetails({ elements, files, close, copy, copyLocation, rename, busy, content, extra, inputShelf, enableGeneration, editImage, visitGenerator, renameTarget, renameOpened, tabs, layerPanel }: {
   tabs?: ReactNode; layerPanel?: ReactNode
   elements: readonly ExcalidrawElement[]; files: BinaryFiles; close: () => void; copy: () => void
   copyLocation: (format: 'uri' | 'path') => void
   rename: (id: string, name: string, restoreFocus?: boolean) => boolean; busy: boolean
   content?: ReactNode
-  extra?: ReactNode
+  extra?: ReactNode; inputShelf?: ReactNode
   renameTarget?: string | null; renameOpened?: () => void
   enableGeneration?: () => void; editImage?: (id: string) => void; visitGenerator?: (result: { generatorId: string; runId: string }) => void
 }) {
@@ -24,6 +24,7 @@ export function ItemDetails({ elements, files, close, copy, copyLocation, rename
   const format = (n: number) => Number.isInteger(n) ? String(n) : n.toFixed(1)
   return <aside className="item-details" aria-label={layerPanel ? 'Board layers' : 'Item details'}>
     <div className="details-heading">{tabs || <span>Item details</span>}<button className="icon-button" aria-label={layerPanel ? 'Close layers' : 'Close details'} onClick={close}><Icon name="close" size={16} /></button></div>
+    {!layerPanel && inputShelf}
     {layerPanel || content || (item && isGenerator(item) ? <div className="details-body"><span className="eyebrow">GENERATION NODE</span><h2>Image generation is off</h2>
       <p>This node and its connections are preserved. Enable image generation on this computer to edit or run it.</p>
       <button className="details-copy" disabled={!enableGeneration} onClick={enableGeneration}>Enable image generation</button>

@@ -15,6 +15,7 @@ import { tripoNode, tripoMarker } from '../shared/tripo'
 import { addTripoNode } from './tripo/elements'
 import { useTripo } from './tripo/useTripo'
 import { TripoPanel, TripoHistory } from './tripo/TripoPanel'
+import { TripoInputShelf } from './tripo/TripoInputs'
 import { TripoOverlay } from './tripo/TripoOverlay'
 import './tripo/tripo.css'
 import { addNote, boardItemCount, editCalloutOnDoubleClick, followCalloutText } from './notes'
@@ -515,6 +516,7 @@ export function Board() {
       {initial && api && container.current && (layers.penAssigned || workspace.annotations) && <AnnotationCanvas key={`annotations-${workspace.revision}`} api={api} host={container.current} model={layers} busy={boardBusy} drawing={drawing} />}
     </main>
     {details && <ItemDetails key={workspace.revision} elements={selected} files={api?.getFiles() || {}} close={() => toggleDetails(false)} copy={() => void run(copyOriginal)} rename={renameImage} busy={boardBusy}
+      inputShelf={api && tripoOn && <TripoInputShelf api={api} selected={selected} busy={commandBusy}/>}
       copyLocation={format => void run(() => copyFileLocation(format))}
       editImage={imageNodesActive ? editImage : undefined} visitGenerator={generationActive ? navigation.visitGenerator : undefined}
       enableGeneration={!generationEnabled && toolSettings && !toolChange ? () => void saveTools({ ...toolSettings, imageGeneration: true }) : undefined}
