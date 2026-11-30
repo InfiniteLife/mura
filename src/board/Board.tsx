@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Excalidraw, CaptureUpdateAction, convertToExcalidrawElements, restoreAppState, restoreElements, exportToBlob, exportToClipboard, newElementWith } from '@excalidraw/excalidraw'
+import { Excalidraw, CaptureUpdateAction, convertToExcalidrawElements, restoreAppState, restoreElements, exportToBlob, exportToClipboard, newElementWith, viewportCoordsToSceneCoords } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI, ExcalidrawProps } from '@excalidraw/excalidraw/types'
 import { importImages } from './importImages'
 import { attachWheelZoom } from './wheelZoom'
@@ -31,7 +31,7 @@ import { StudioTitleBar } from './StudioTitleBar'
 import { GenerationActivity } from './GenerationActivity'
 import { useGenerationNavigation } from './useGenerationNavigation'
 import { useGenerationEditing } from './useGenerationEditing'
-import { lastEditingConfig, selectedSetup } from './generationEditing'
+import { itemAtPoint, lastEditingConfig, selectedSetup } from './generationEditing'
 import { useImageSizePicker } from './useImageSizePicker'
 import { useImageSelection } from './useImageSelection'
 import { ImageStacks } from './ImageStacks'
@@ -49,6 +49,10 @@ import './layers.css'
 import { MeshBoard, type MeshBoardHandle } from './mesh/MeshBoard'
 import { meshCard } from '../shared/mesh'
 import { safePastedMesh } from './mesh/meshElements'
+import { pdfCard, pdfHashes, type PdfCard } from '../shared/pdf'
+import { PdfTab } from './pdf/PdfTab'
+import { insertPdf } from './pdf/pdfElements'
+import { TreeMenu } from './TreeMenu'
 
 declare const __MURA_EXCALIDRAW_REVISION__: string
 declare global {
@@ -80,6 +84,8 @@ export function Board() {
   const writingTools = useRef(false)
   const drawing = useRef(false)
   const meshes = useRef<MeshBoardHandle>(null)
+  const [importMenu, setImportMenu] = useState<HTMLButtonElement | null>(null)
+  const [pdfTabs, setPdfTabs] = useState<PdfCard[]>([]), [pdfId, setPdfId] = useState<string | null>(null)
   const [meshDetails, setMeshDetails] = useState<HTMLDivElement | null>(null)
   const syncScene = useRef<() => void>(() => {})
   const workspace = useProject(() => importing.current || drawing.current || writingTools.current, () => syncScene.current())
@@ -115,12 +121,15 @@ export function Board() {
   const [comfyTab, setComfyTab] = useState<'closed' | 'active' | 'background'>('closed')
   const header = useRef<HTMLElement>(null)
   const comfyActive = generationEnabled && comfyTab === 'active'
+  const pdfActive = comfyActive ? null : pdfId
+  const pdfOwner = workspace.project?.root ?? 'draft:' + workspace.mount
+  useLayoutEffect(() => { setPdfTabs([]); setPdfId(null); setImportMenu(null) }, [pdfOwner])
   const [focusGenerator, setFocusGenerator] = useState<string | null>(null)
   const [promptFocus, setPromptFocus] = useState<string | null>(null)
   const [nameFocus, setNameFocus] = useState<string | null>(null)
   const applied = useRef({ mount: 0, revision: 0 })
   const [revealStack, setRevealStack] = useState<string[] | null>(null)
-  const navigation = useGenerationNavigation(api, workspace, generation, importing, () => !comfyActive && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision, setRevealStack, generationActive)
+  const navigation = useGenerationNavigation(api, workspace, generation, importing, () => !pdfActive && !comfyActive && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision, setRevealStack, generationActive)
   // Switching the editor into view mode clears its selection. Background result imports
   // must serialize with project/generation commands, not suspend editing.
   const boardBusy = workspace.busy || navigation.busy
@@ -288,10 +297,31 @@ export function Board() {
     try { await importOriginals(files, point) }
     finally { importing.current = false }
   }
-  async function cleanPastedMeshes<T extends ExcalidrawElement>(elements: readonly T[]) {
+  async function preparePastedElements<T extends ExcalidrawElement>(elements: readonly T[]) {
+    for (const hash of pdfHashes(elements)) {
+      try { await window.desktop.pdf.check(workspace.project?.token ?? null, hash) }
+      catch (error) { throw new Error('Could not paste a PDF card. Import its original into this project first. ' + String(error)) }
+    }
     if (!elements.some(meshCard)) return elements.map(withoutImageStack)
     const index = workspace.project ? await window.desktop.mesh.index(workspace.project.token) : undefined
     return elements.map(e => withoutImageStack(safePastedMesh(e, index)))
+  }
+  async function addPdf(file: File, point?: { clientX: number; clientY: number }) {
+    if (!api || importing.current || boardBusy) throw new Error('Wait for the current operation before importing a PDF.')
+    importing.current = true; setMessage('Importing PDF...')
+    try { await insertPdf(api, workspace.project?.token ?? null, file, () => workspace.isCurrent(workspace.revision), point); setMessage('PDF added') }
+    catch (error) { setMessage('PDF was not added'); throw error }
+    finally { importing.current = false }
+  }
+  function openPdf(card: PdfCard) {
+    setPdfTabs(current => current.some(t => t.hash === card.hash) ? current : [...current, card])
+    leaveComfy(); setPdfId(card.hash)
+  }
+  function chooseImport(pdf = false) {
+    if (!input.current) return
+    input.current.accept = pdf ? 'application/pdf,.pdf' : 'image/png,image/jpeg,image/webp'
+    input.current.multiple = !pdf
+    input.current.click()
   }
   async function copyOriginal() {
     if (copyingImages.current) { setMessage('Still copying images. Wait for copying to finish before copying again.'); return }
@@ -332,14 +362,14 @@ export function Board() {
     if (!api || boardBusy || importing.current) return
     const items = api.getSceneElements().filter(item => api.getAppState().selectedElementIds[item.id])
     const item = items.length === 1 ? items[0] : undefined
-    if (item?.type !== 'image') throw new Error('Select one image or mesh card to copy its file location.')
+    if (item?.type !== 'image') throw new Error('Select one image, mesh or PDF card to copy its file location.')
     if (!workspace.project) throw new Error('Save this board to a project folder before copying a file location.')
     if (copyingImages.current) throw new Error('Wait for the current copy to finish.')
-    const mesh = meshCard(item), id = mesh ? mesh.sourceId : item.fileId
+    const mesh = meshCard(item), pdf = pdfCard(item), id = pdf?.hash ?? mesh?.sourceId ?? item.fileId
     if (!id) throw new Error('The selected item has no source file.')
     copyingImages.current = true
     try {
-      await window.desktop.copyFileLocation(workspace.project.token, mesh ? 'mesh' : 'image', id, format)
+      await window.desktop.copyFileLocation(workspace.project.token, pdf ? 'pdf' : mesh ? 'mesh' : 'image', id, format)
       setMessage(format === 'uri' ? 'File URI copied' : 'File path copied')
     } finally { copyingImages.current = false }
   }
@@ -357,22 +387,30 @@ export function Board() {
     return true
   }
   const selectedTripo=selected.length===1 ? tripoMarker(selected[0]) : undefined
+  const selectedPdf = selected.length === 1 ? pdfCard(selected[0]) : undefined
   return <div className={'workspace' + (comfyActive ? ' comfy-active' : '')} data-engine="excalidraw">
     <header className="app-header" ref={header}>
       <StudioTitleBar workspace={workspace} ready={!!api} generationEnabled={generationEnabled} settings={openSettings}>
         <BoardTabs key={workspace.project?.root ?? 'draft'} document={workspace.project} ids={workspace.openBoards} activeId={activeBoard?.id ?? null} draft={!workspace.project && !!initial}
           busy={commandBusy} error={error} open={workspace.switchBoard} close={workspace.closeBoards} edit={workspace.editProject}
+          pdf={{ tabs: pdfTabs, active: pdfActive, select: setPdfId, close: hash => {
+            setPdfTabs(list => list.filter(t => t.hash !== hash)); setPdfId(id => id === hash ? null : id)
+          } }}
           comfy={!generationEnabled || comfyTab === 'closed' ? null : { active: comfyActive, leave: leaveComfy, select: () => setComfyTab('active'), close: () => void run(async () => {
             await window.desktop.closeComfyEditor(); setComfyTab('closed')
           }) }} />
       </StudioTitleBar>
-      {comfyActive ? <ComfyEditorToolbar key={workspace.revision} board={api && initial ? activeBoard?.name || 'Untitled board' : null}
+      {pdfActive ? null : comfyActive ? <ComfyEditorToolbar key={workspace.revision} board={api && initial ? activeBoard?.name || 'Untitled board' : null}
         busy={boardBusy} back={leaveComfy} place={workflow => {
           if (!api || boardBusy || !workspace.isCurrent(workspace.revision)) throw new Error('The board is unavailable. No node was added.')
           const id = addGenerator(api, { version: 1, provider: 'comfyui', prompt: '', workflow }, [])
           leaveComfy(); setFocusGenerator(id); toggleDetails(true); requestAnimationFrame(focusBoard)
         }} /> : <div className="board-toolbar" role="toolbar" aria-label="Board actions">
-        <button className="import-button" title="Import images at original quality" disabled={!initial || !api || workspace.busy} onClick={() => input.current!.click()}><Icon name="image" size={16} />Import</button>
+        <button className="import-button" title="Import images at original quality" disabled={!initial || !api || workspace.busy} onClick={() => chooseImport()}><Icon name="image" size={16} />Import</button>
+        <button className="import-options" aria-label="Import options" aria-haspopup="menu" aria-expanded={!!importMenu} disabled={!initial || !api || commandBusy}
+          onClick={e => setImportMenu(e.currentTarget)}>&#9662;</button>
+        {importMenu && <TreeMenu label="Import" anchor={importMenu} x={importMenu.getBoundingClientRect().left} y={importMenu.getBoundingClientRect().bottom}
+          close={() => setImportMenu(null)} actions={[{ label: 'Images...', run: () => chooseImport() }, { label: 'PDF document...', run: () => chooseImport(true) }]} />}
         <button title="Add or manage linked Blender and GLB mesh files" disabled={!initial || !api || commandBusy} onClick={()=>meshes.current?.open()}>Mesh</button>
         {tripoOn && <button disabled={!initial || !api || commandBusy} title="Add a Tripo turnaround, 3D or processing step. For image creation, use Image generation." onClick={()=>{
           addTripoNode(api!);toggleDetails(true)
@@ -400,11 +438,14 @@ export function Board() {
     {tripoOn && tripoHistory && <dialog ref={tripoDialog} className="entry-dialog tripo-runs-dialog" onCancel={()=>setTripoHistory(false)} aria-label="Tripo run history">
       <span className="eyebrow">THIS BOARD</span><h2>Tripo runs</h2><TripoHistory runs={tripo.runs} actions={tripo} busy={commandBusy}/>
       <div className="dialog-actions"><button onClick={()=>setTripoHistory(false)}>Done</button></div></dialog>}
-    <div className="workbench-body" inert={comfyActive}>
+    <div className="workbench-stage">
+    {pdfTabs.map(card => <PdfTab key={pdfOwner + card.hash} card={card} active={pdfActive === card.hash} token={workspace.project?.token ?? null}/>)}
+    <div className={'workbench-body' + (pdfActive ? ' behind-pdf' : '')} inert={comfyActive || !!pdfActive}>
     <ProjectSidebar document={workspace.project} busy={commandBusy} open={workspace.switchBoard} edit={workspace.editProject} saveAs={workspace.saveAs} error={workspace.error} activeId={activeBoard?.id ?? null} />
     <section className="board-workspace" aria-label="Board workspace">
     <input ref={input} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" onChange={event => {
-      const files = Array.from(event.target.files || []); event.target.value = ''; void run(() => addImages(files))
+      const files = Array.from(event.target.files || []), pdf = !event.target.multiple; event.target.value = ''
+      if (files.length) void run(() => pdf ? addPdf(files[0]) : addImages(files))
     }} />
     <div className="canvas-and-details" onKeyDownCapture={event => {
       if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyC') {
@@ -417,7 +458,7 @@ export function Board() {
       const state = api.getAppState()
       if (state.cursorButton === 'down' || state.croppingElementId) return
       const images = api.getSceneElements().filter(item => state.selectedElementIds[item.id])
-      if (images.length !== 1 || images[0].type !== 'image') return
+      if (images.length !== 1 || images[0].type !== 'image' || pdfCard(images[0])) return
       event.preventDefault(); event.stopPropagation()
       if (!event.repeat) { toggleDetails(true); setNameFocus(images[0].id) }
     }}>
@@ -432,10 +473,22 @@ export function Board() {
       if (event.repeat) return
       if (grid) setGridMode(mode => mode === 'off' ? lastGridMode.current : 'off')
       else setObjectSnap(value => !value)
-    }} onDoubleClickCapture={event => { if (api && !boardBusy && !layers.penAssigned) editCalloutOnDoubleClick(api, event) }} onDragOver={event => event.preventDefault()} onDropCapture={event => {
+    }} onDoubleClickCapture={event => {
+      if (!api || boardBusy || layers.penAssigned) return
+      if (event.target instanceof Element && event.target.matches('canvas.interactive')) {
+        const hit = itemAtPoint(api.getSceneElements(), viewportCoordsToSceneCoords(event, api.getAppState())), card = hit && pdfCard(hit)
+        if (card) { event.preventDefault(); event.stopPropagation(); openPdf(card); return }
+      }
+      editCalloutOnDoubleClick(api, event)
+    }} onDragOver={event => event.preventDefault()} onDropCapture={event => {
       if (!api || !event.dataTransfer.files.length) return
       event.preventDefault(); event.stopPropagation()
       if (workspace.busy) return
+      const dropped = Array.from(event.dataTransfer.files)
+      if (dropped.some(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name))) {
+        if (dropped.length !== 1) { setError('Drop one PDF at a time. No files were imported.'); return }
+        void run(() => addPdf(dropped[0], { clientX: event.clientX, clientY: event.clientY })); return
+      }
       if (Array.from(event.dataTransfer.files).some(f => /\.(blend|glb)$/i.test(f.name))) {
         if (event.dataTransfer.files.length !== 1) { setError('Drop one mesh file at a time.'); return }
         meshes.current?.drop({clientX:event.clientX,clientY:event.clientY});return
@@ -477,7 +530,10 @@ export function Board() {
           return next.map(e => original.has(e.id) ? e : withoutImageStack(e))
         }}
         onPaste={async (data, event) => {
-          if (data.elements) data.elements = await cleanPastedMeshes(data.elements)
+          if (data.elements) {
+            try { data.elements = await preparePastedElements(data.elements) }
+            catch (error) { setError(String(error)); return false }
+          }
           // Keyboard and context-menu paste share the original-preserving importer.
           const files = Array.from(event?.clipboardData?.files || [])
           if (!files.length && (data.elements || data.text || data.mixedContent || data.spreadsheet)) return true
@@ -487,7 +543,7 @@ export function Board() {
           try {
             const scene = await readImageScene(files)
             if (!workspace.isCurrent(revision)) return false
-            if (scene) { Object.assign(data, scene, {elements:await cleanPastedMeshes(scene.elements ?? [])}); return true }
+            if (scene) { Object.assign(data, scene, {elements:await preparePastedElements(scene.elements ?? [])}); return true }
             if (!files.length) return true
             setMessage('Importing originals...'); await importOriginals(files)
           } catch (error) { setError(String(error)) }
@@ -530,7 +586,8 @@ export function Board() {
           const el=api!.getSceneElements().find(e=>e.id===selectedTripo.generatorId)
           if(el){api!.updateScene({appState:{selectedElementIds:{[el.id]:true}},captureUpdate:CaptureUpdateAction.NEVER});api!.scrollToContent(el)}
         }}>Go to producing step</button></div>}
-      content={selected.length === 1 && meshCard(selected[0]) ? <div ref={setMeshDetails}/> : api && selected.length===1 && tripoNode(selected[0]) ? <TripoPanel key={selected[0].id} item={selected[0]} api={api} enabled={tripoOn} busy={commandBusy} actions={tripo} settings={openSettings}/> : imageNodesEnabled && api && selected.length === 1 && isGenerator(selected[0]) ? <GenerationPanel key={selected[0].id} api={api} item={selected[0]} job={boardJobs.find(job => job.generatorId === selected[0].id)} busy={boardBusy} commandBusy={commandBusy || toolChange === 'disabling'}
+      content={selectedPdf ? <div className="details-body"><span className="eyebrow">PDF DOCUMENT</span><h2>{selectedPdf.name}</h2><p>{selectedPdf.pages} {selectedPdf.pages === 1 ? 'page' : 'pages'}</p><button className="details-copy" onClick={() => openPdf(selectedPdf)}>Open PDF</button></div>
+        : selected.length === 1 && meshCard(selected[0]) ? <div ref={setMeshDetails}/> : api && selected.length===1 && tripoNode(selected[0]) ? <TripoPanel key={selected[0].id} item={selected[0]} api={api} enabled={tripoOn} busy={commandBusy} actions={tripo} settings={openSettings}/> : imageNodesEnabled && api && selected.length === 1 && isGenerator(selected[0]) ? <GenerationPanel key={selected[0].id} api={api} item={selected[0]} job={boardJobs.find(job => job.generatorId === selected[0].id)} busy={boardBusy} commandBusy={commandBusy || toolChange === 'disabling'}
         tripo={tripo} tripoEnabled={tripoOn} generationEnabled={generationActive} settings={openSettings}
         focusPrompt={promptFocus === selected[0].id} promptFocused={() => setPromptFocus(null)}
         run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} importResult={job => void generation.importResult(job)} /> : undefined} />}
@@ -561,6 +618,7 @@ export function Board() {
         <ZoomReadout api={api} />{(['Details', 'Layers'] as const).map(tab => <button key={tab} className={'details-toggle' + (details && panel === tab ? ' active' : '')} aria-pressed={details && panel === tab} onClick={() => toggleDetails(!details || panel !== tab, tab)}><Icon name={tab === 'Details' ? 'details' : 'layers'} size={16} />{tab}</button>)}</div>
     </footer>
     </section>
+    </div>
     </div>
   </div>
 }

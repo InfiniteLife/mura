@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { constants, copyFile, link, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm } from 'node:fs/promises'
+import { constants, copyFile, link, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import type { BoardSnapshot, ImageFile, ProjectChange, ProjectDocument, ProjectManifest } from '../shared/project'
 import { extensions, localView, record, stableJSON, validateBoard, validateManifest, validateSnapshot, type AssetReference, type BoardFile } from './projectFormat'
@@ -8,6 +8,10 @@ import { boundedMap, DesktopOriginals, isOriginalURL, mediaHeavy, originalName, 
 import { allBoardImages, hasImageStack } from '../shared/imageStack'
 import { meshCard } from '../shared/mesh'
 import { readMeshIndex } from './mesh/sources'
+import { pdfHashes } from '../shared/pdf'
+import { checkPdf, readPdf } from './pdfOriginals'
+import { atomicWrite } from './atomicWrite'
+export { atomicWrite }
 
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT'
 const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
@@ -23,15 +27,6 @@ async function readSafe(path: string): Promise<Buffer> {
 }
 export async function optionalText(path: string): Promise<string | null> {
   try { return (await readSafe(path)).toString('utf8') } catch (e) { if (missing(e)) return null; throw e }
-}
-export async function atomicWrite(path: string, data: string | Buffer) {
-  // Same-directory replacement: incomplete writes never replace the last good file.
-  const temp = join(dirname(path), `.mura-${randomUUID()}.tmp`)
-  const handle = await open(temp, 'wx')
-  try {
-    await handle.writeFile(data); await handle.sync(); await handle.close()
-    await rename(temp, path)
-  } finally { await handle.close(); await rm(temp, { force: true }) }
 }
 async function metadata(root: string) {
   const text = await optionalText(join(root, 'project.json'))
@@ -231,7 +226,9 @@ export class ProjectSession {
     // Scene-only updates cannot erase ink. An explicit empty list removes the last layer.
     const annotations = input.annotations ?? this.board.annotations
     const annotationData = annotations === undefined ? {} : { annotations }
-    const version = await checkMeshRefs(this.root, elements) ? 4 : elements.some(hasImageStack) ? 3 : annotations === undefined ? 1 : 2
+    const meshes = await checkMeshRefs(this.root, elements), pdfs = pdfHashes(elements)
+    for (const hash of pdfs) await checkPdf(this.root, hash)
+    const version = pdfs.length ? 5 : meshes ? 4 : elements.some(hasImageStack) ? 3 : annotations === undefined ? 1 : 2
     const board: BoardFile = { format: 'mura-board', version, ...annotationData, id: this.board.id, elements,
       assets: Object.fromEntries(entries), viewBackgroundColor: input.appState.viewBackgroundColor ?? '#ffffff' }
     const text = stableJSON(board), view = localView(input.appState)
@@ -253,12 +250,12 @@ export class ProjectSession {
   }
 }
 
-async function createContents(root: string, name: string, localRoot: string, snapshot: BoardSnapshot, prepareMeshes?: (root:string)=>Promise<void>, transport?: DesktopOriginals) {
+async function createContents(root: string, name: string, localRoot: string, snapshot: BoardSnapshot, prepareAssets?: (root:string)=>Promise<void>, transport?: DesktopOriginals) {
   const id = randomUUID(), boardId = randomUUID()
   const project: ProjectManifest = { format: 'mura-project', version: 1, id, name, boards: [{ id: boardId, name: 'Main board', folderId: null }], folders: [] }
   const manifestText = stableJSON(project)
   await directory(join(root, 'boards'), true); await directory(join(root, 'assets'), true); await directory(join(root, '.mura-local'), true)
-  await prepareMeshes?.(root)
+  await prepareAssets?.(root)
   await atomicWrite(join(root, '.gitignore'), '/.mura-local/\n.mura-*.tmp\n')
   await atomicWrite(join(root, 'project.json'), manifestText)
   const empty: BoardFile = { format: 'mura-board', version: 1, id: boardId, elements: [], assets: {}, viewBackgroundColor: '#ffffff' }
@@ -282,19 +279,19 @@ async function publishNew(source: string, destination: string): Promise<void> {
     }
   } else throw new Error('Unexpected file in staged project')
 }
-export async function createProject(root: string, localRoot: string, snapshot: BoardSnapshot, prepareMeshes?: (root:string)=>Promise<void>, transport?: DesktopOriginals): Promise<ProjectSession> {
+export async function createProject(root: string, localRoot: string, snapshot: BoardSnapshot, prepareAssets?: (root:string)=>Promise<void>, transport?: DesktopOriginals): Promise<ProjectSession> {
   validateSnapshot(snapshot)
   await directory(root, true)
   root = await realpath(root)
   if ((await readdir(root)).length) throw new Error('Choose an empty folder for a new project; existing files will not be replaced')
   const name = basename(root)
-  if (!transport || !Object.values(snapshot.files).some(file => typeof file?.dataURL === 'string' && isOriginalURL(file.dataURL))) {
-    return createContents(root, name, localRoot, snapshot, prepareMeshes, transport)
+  if (!pdfHashes(snapshot.elements).length && (!transport || !Object.values(snapshot.files).some(file => typeof file?.dataURL === 'string' && isOriginalURL(file.dataURL)))) {
+    return createContents(root, name, localRoot, snapshot, prepareAssets, transport)
   }
   // Source checks and mesh/image copies finish in our own empty staging directory before publishing any project file.
   const stage = await mkdtemp(join(root, '.mura-copy-'))
   try {
-    const staged = await createContents(stage, name, localRoot, snapshot, prepareMeshes, transport)
+    const staged = await createContents(stage, name, localRoot, snapshot, prepareAssets, transport)
     if ((await readdir(root)).some(entry => entry !== basename(stage))) throw new Error('The destination is no longer empty; no project files were published')
     for (const entry of await readdir(stage)) {
       if (entry !== 'project.json') await publishNew(join(stage,entry),join(root,entry))
@@ -319,6 +316,7 @@ export async function openProject(root: string, localRoot: string, boardId?: str
   const known = images instanceof DesktopOriginals && originals === images.current ? knownAssets : undefined
   const board = parseBoard(boardText, id), files = await loadAssets(root, board, images instanceof DesktopOriginals ? images.cache : images, originals, known)
   await checkMeshRefs(root, board.elements)
+  for (const hash of pdfHashes(board.elements)) await checkPdf(root, hash)
   let view = localView({}), warning: string | undefined
   try {
     const saved = await optionalText(join(localRoot, `${project.id}-${id}.json`))
@@ -333,6 +331,7 @@ export async function recoverProject(root: string, localRoot: string, boardId?: 
   const previous = (await readSafe(join(root, '.mura-local', `${id}.previous.json`))).toString('utf8')
   const board = parseBoard(previous, id); await loadAssets(root, board, transport?.cache, transport?.prepare(root, project.id))
   await checkMeshRefs(root, board.elements)
+  for (const hash of pdfHashes(board.elements)) await readPdf(root, hash)
   const path = join(root, 'boards', `${id}.json`), damaged = await optionalText(path)
   if (damaged !== null) await atomicWrite(join(root, '.mura-local', `${id}.damaged-${randomUUID()}.json`), damaged)
   await atomicWrite(path, previous)

@@ -1,0 +1,15 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px "Segoe UI", sans-serif; color: #e7e4dd; background: #37383b; }
+header, #search { display: flex; align-items: center; gap: 6px; padding: 6px 12px; background: #242528; }
+header { height: 42px; }
+#name { font-weight: 600; margin-right: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+button, input { color: inherit; font: inherit; border: 1px solid #505156; border-radius: 4px; background: #303135; padding: 3px 7px; }
+button { cursor: pointer; white-space: nowrap; }
+button:hover { background: #414247; }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid #d4b586; }
+#page { width: 65px; }
+#search { position: absolute; z-index: 2; right: 12px; top: 43px; border-radius: 4px; box-shadow: 0 3px 12px #0006; }
+[hidden] { display: none !important; }
+#container { position: absolute; inset: 42px 0 0; overflow: auto; outline: none; color-scheme: light; }
+#status { position: absolute; inset: 54px auto auto 16px; padding: 8px; background: #242528; }

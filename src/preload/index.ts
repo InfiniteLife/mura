@@ -12,6 +12,11 @@ window.addEventListener('drop', event => {
   }
 }, true)
 const desktop: DesktopApi = {
+  pdf: {
+    store: (token, bytes) => ipcRenderer.invoke('mura:store-pdf', token, bytes),
+    read: (token, hash) => ipcRenderer.invoke('mura:read-pdf', token, hash),
+    check: (token, hash) => ipcRenderer.invoke('mura:check-pdf', token, hash),
+  },
   tripo: {
     studioLookup:(tool,args,save)=>ipcRenderer.invoke('mura:tripo-studio-lookup',tool,args,save),
     studioUploadFile:kind=>ipcRenderer.invoke('mura:tripo-studio-upload-file',kind),
@@ -106,7 +111,7 @@ const desktop: DesktopApi = {
     return () => ipcRenderer.removeListener('mura:generation-changed', listener)
   },
   restoreProject: () => ipcRenderer.invoke('mura:restore-project'),
-  createProject: snapshot => ipcRenderer.invoke('mura:create-project', snapshot),
+  createProject: (snapshot, token) => ipcRenderer.invoke('mura:create-project', snapshot, token),
   openProject: () => ipcRenderer.invoke('mura:open-project'),
   switchBoard: (token, id, knownAssets) => ipcRenderer.invoke('mura:switch-board', token, id, knownAssets),
   editProject: (token, change) => ipcRenderer.invoke('mura:edit-project', token, change),

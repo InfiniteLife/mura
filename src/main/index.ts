@@ -5,13 +5,16 @@ import { isAllowedNavigation } from './windowPolicy'
 import { registerProjectIpc } from './projectIpc'
 import { originalScheme } from './projectOriginals'
 import { registerImageClipboardIpc } from './imageClipboard'
+import { readerScheme, readerOrigin } from '../shared/pdfReader'
+import { serveReader } from './pdfReaderProtocol'
 import { muraAppId, windowsLaunch } from '../../scripts/windows-launch.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const legacy = process.env.MURA_LEGACY_BOARD === '1'
 const hiddenCheck = app.commandLine.hasSwitch('verify-board') && !app.commandLine.hasSwitch('verify-visible')
 if (!legacy) protocol.registerSchemesAsPrivileged([{ scheme: originalScheme,
-  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+  { scheme: readerScheme, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
 app.setName('Mura')
 if (process.platform === 'win32') app.setAppUserModelId(muraAppId)
 app.setPath('userData', app.commandLine.getSwitchValue('user-data-dir') ||
@@ -66,6 +69,9 @@ if (!app.requestSingleInstanceLock()) {
       if (!isAllowedNavigation(url, appUrl)) event.preventDefault()
     })
     window.webContents.on('will-attach-webview', event => event.preventDefault())
+    window.webContents.on('will-frame-navigate', event => {
+      if (!event.isMainFrame && event.frame?.url.startsWith(readerOrigin + '/') && !event.url.startsWith(readerOrigin + '/')) event.preventDefault()
+    })
 
     const assertTrusted = (event: Electron.IpcMainInvokeEvent) => {
       if (!window || event.sender !== window.webContents ||
@@ -78,6 +84,7 @@ if (!app.requestSingleInstanceLock()) {
     if (!legacy) {
       const serveOriginal = await registerProjectIpc(window, app.getPath('userData'), assertTrusted)
       window.webContents.session.protocol.handle(originalScheme, request => serveOriginal(request, appUrl))
+      window.webContents.session.protocol.handle(readerScheme, request => serveReader(join(here, '../pdf-reader'), request))
       registerImageClipboardIpc(join(app.getPath('temp'), 'mura-clipboard'), assertTrusted)
     }
     await window.loadURL(appUrl)

@@ -1,4 +1,6 @@
 import { clipboard, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { BoardSnapshot, ProjectChange } from '../shared/project'
@@ -15,6 +17,8 @@ import { meshCard, type MeshCard } from '../shared/mesh'
 import { allBoardImages } from '../shared/imageStack'
 import { MeshSources, regular } from './mesh/sources'
 import { copyBoardMeshes } from './mesh/portableBoard'
+import { pdfHashes } from '../shared/pdf'
+import { checkPdf, copyPdfs, readPdf, storePdf } from './pdfOriginals'
 
 export async function registerProjectIpc(window: BrowserWindow, userData: string, assertTrusted: (event: IpcMainInvokeEvent) => void) {
   const tools = await ToolPreferences.open(userData)
@@ -22,6 +26,16 @@ export async function registerProjectIpc(window: BrowserWindow, userData: string
   let closeHandlerReady = false, responsive = true, nativeClosing = false
   const local = join(userData, 'project-views'), recent = join(userData, 'last-project.json')
   const assetCache = new AssetCache(), originals = new DesktopOriginals(assetCache)
+  let draftRoot: string | undefined
+  function pdfRoot(token: string | null) {
+    if (token !== null) return active(token).root
+    if (!draftRoot) {
+      draftRoot = mkdtempSync(join(tmpdir(), 'mura-pdf-draft-'))
+      mkdirSync(join(draftRoot, 'assets'))
+    }
+    return draftRoot
+  }
+  window.once('closed', () => { if (draftRoot) rmSync(draftRoot, { recursive: true, force: true }) })
   let cachePreferences: Awaited<ReturnType<typeof readCacheSettings>>
   const settingsReady = readCacheSettings(userData).then(value => { cachePreferences = value; assetCache.configure(value.settings) })
   const handle = (name: string, action: (...args: any[]) => unknown) => ipcMain.handle(`mura:${name}`, (event, ...args) => {
@@ -51,7 +65,7 @@ export async function registerProjectIpc(window: BrowserWindow, userData: string
       return recoverProject(root, local, boardId, originals, knownAssets)
     }
   }
-  const choose = async (create: boolean, snapshot?: BoardSnapshot) => {
+  const choose = async (create: boolean, snapshot?: BoardSnapshot, sourceToken?: string | null) => {
     if (choosing) throw new Error('A project dialog is already open')
     choosing = true
     try {
@@ -71,7 +85,12 @@ export async function registerProjectIpc(window: BrowserWindow, userData: string
         if(answer.response!==1)return null
         copyMeshes=root=>copyBoardMeshes(db,cards,root,meshes.verifyCopy)
       }
-      const next = create ? await createProject(choice.filePaths[0], local, snapshot!, copyMeshes, originals) : await load(choice.filePaths[0])
+      const hashes = create && snapshot ? pdfHashes(snapshot.elements) : []
+      const source = hashes.length ? pdfRoot(sourceToken === undefined ? session?.token ?? null : sourceToken) : null
+      const next = create ? await createProject(choice.filePaths[0], local, snapshot!, async root => {
+        await copyMeshes?.(root)
+        if (source) await copyPdfs(source, root, hashes)
+      }, originals) : await load(choice.filePaths[0])
       return await activate(next)
     } finally { choosing = false }
   }
@@ -83,18 +102,21 @@ export async function registerProjectIpc(window: BrowserWindow, userData: string
     if (typeof saved.root !== 'string') throw new Error('Last-project settings are unreadable. Open a project folder explicitly.')
     return activate(await load(saved.root, saved.boardId))
   })
-  handle('create-project', (snapshot: BoardSnapshot) => choose(true, snapshot))
+  handle('create-project', (snapshot: BoardSnapshot, token?: string | null) => choose(true, snapshot, token))
   handle('open-project', () => choose(false))
   const active = (token: string) => {
     if (!session || session.token !== token) throw new Error('This board is no longer the active project')
     return session
   }
   const generation = registerGenerationIpc(window, userData, active, handle, tools)
+  handle('store-pdf', (token: string | null, bytes: Uint8Array) => storePdf(pdfRoot(token), bytes))
+  handle('read-pdf', async (token: string | null, hash: string) => new Uint8Array(await readPdf(pdfRoot(token), hash)))
+  handle('check-pdf', async (token: string | null, hash: string) => { await checkPdf(pdfRoot(token), hash) })
   handle('copy-file-location', async (token: string, kind: string, id: string, format: string) => {
     const current = active(token)
-    if (typeof id !== 'string' || !['image', 'mesh'].includes(kind) || !['uri', 'path'].includes(format)) throw new Error('Invalid file location request')
+    if (typeof id !== 'string' || !['image', 'mesh', 'pdf'].includes(kind) || !['uri', 'path'].includes(format)) throw new Error('Invalid file location request')
     await current.settle()
-    const path = kind === 'image' ? await current.savedImagePath(id)
+    const path = kind === 'pdf' ? await checkPdf(current.root, id) : kind === 'image' ? await current.savedImagePath(id)
       : await new MeshSources(current.root, current.project.id, userData).path(id)
     if (kind === 'mesh') await regular(path)
     active(token)

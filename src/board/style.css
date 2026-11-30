@@ -22,6 +22,14 @@ button.primary:hover:not(:disabled) { background: #e5cba4; color: #201c16; }
 .project-controls { display: flex; align-items: center; flex: none; gap: 4px; margin-left: auto; padding-left: 24px; font-size: 12px; }
 .save-button { display: flex; align-items: center; gap: 6px; color: #c5c5bf; white-space: nowrap; }
 .workbench-body { display: flex; flex: 1; min-height: 0; }
+.workbench-stage { position: relative; display: flex; flex: 1; min-height: 0; }
+.workbench-body.behind-pdf { visibility: hidden; opacity: 0; pointer-events: none; }
+.pdf-tab-surface { position: absolute; z-index: 1; inset: 0; background: #37383b; }
+.pdf-frame-host, .pdf-frame-host iframe { width: 100%; height: 100%; border: 0; display: block; }
+.pdf-frame-host[hidden] { display: none; }
+.pdf-badge { color: var(--accent); font-size: 10px; font-weight: 700; }
+.pdf-failure { padding: 18px; }
+.board-toolbar .import-options { padding-inline: 5px; margin-left: -4px; }
 .comfy-active .workbench-body { visibility: hidden; }
 .comfy-transfer-message { color: var(--muted); font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .comfy-active :is(.project-switcher, .project-controls, .tab-add, .board-tab:not(.comfy-tab) .tab-close) { display: none; }

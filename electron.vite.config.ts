@@ -1,6 +1,7 @@
 import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 import { resolve } from 'node:path'
+import { cpSync, mkdirSync } from 'node:fs'
 import { getExcalidrawBuild } from './scripts/excalidraw.mjs'
 import type { Plugin } from 'vite'
 
@@ -20,7 +21,19 @@ export default defineConfig(({ mode }) => {
     },
   }
   return {
-    main: { define: { 'process.env.MURA_LEGACY_BOARD': JSON.stringify(legacy ? '1' : '0') } },
+    main: { define: { 'process.env.MURA_LEGACY_BOARD': JSON.stringify(legacy ? '1' : '0') },
+      plugins: legacy ? [] : [{
+        name: 'mura-offline-pdf-reader',
+        writeBundle() {
+          const out = resolve('out/pdf-reader'), dist = resolve('node_modules/pdfjs-dist')
+          mkdirSync(out, { recursive: true })
+          cpSync(resolve('src/pdf-reader'), out, { recursive: true })
+          for (const item of ['build/pdf.min.mjs', 'build/pdf.worker.min.mjs', 'web/pdf_viewer.mjs', 'web/pdf_viewer.css', 'web/images',
+            'cmaps', 'standard_fonts', 'iccs', 'wasm', 'LICENSE']) {
+            cpSync(resolve(dist, item), resolve(out, item.split('/').pop()!), { recursive: true })
+          }
+        },
+      }] },
     preload: {
       build: {
         rollupOptions: { output: { format: 'cjs', entryFileNames: 'index.cjs' } },

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Mura PDF reader</title>
+  <link rel="stylesheet" href="pdf_viewer.css"><link rel="stylesheet" href="reader.css">
+  <script type="module" src="reader.mjs"></script>
+</head>
+<body>
+  <header aria-label="PDF controls">
+    <span id="name"></span>
+    <button id="prev" aria-label="Previous page">Previous</button>
+    <input id="page" type="number" min="1" value="1" aria-label="Page number"><span id="count"></span>
+    <button id="next" aria-label="Next page">Next</button>
+    <button id="out" aria-label="Zoom out">-</button><button id="fit">Fit width</button><button id="in" aria-label="Zoom in">+</button>
+    <button id="find" title="Find in document (Ctrl+F)">Find</button>
+  </header>
+  <section id="search" hidden aria-label="Find in PDF">
+    <input id="query" type="search" placeholder="Find in document" aria-label="Find in document">
+    <button id="back" aria-label="Previous match">Previous</button><button id="forward" aria-label="Next match">Next</button>
+    <output id="matches" aria-live="polite"></output><button id="dismiss" aria-label="Close search">Close</button>
+  </section>
+  <div id="container" tabindex="0" aria-label="Document pages"><div class="pdfViewer"></div></div>
+  <div id="status" role="status">Opening PDF...</div>
+</body>
+</html>

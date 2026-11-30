@@ -1,10 +1,11 @@
 import type { BoardSnapshot, ProjectManifest, SceneElement, ViewState } from '../shared/project'
 import { allBoardImages, hasImageStack, stackVersions } from '../shared/imageStack'
 import { meshCard, validateMeshCard } from '../shared/mesh'
+import { pdfCard, pdfHashes } from '../shared/pdf'
 
 export interface AssetReference { hash: string; mimeType: string; created: number }
 export interface BoardFile {
-  format: 'mura-board'; version: 1 | 2 | 3 | 4; id: string
+  format: 'mura-board'; version: 1 | 2 | 3 | 4 | 5; id: string
   annotations?: BoardSnapshot['annotations']
   elements: readonly SceneElement[]
   assets: Record<string, AssetReference>
@@ -56,6 +57,7 @@ export function validateElements(value: unknown, archived = false): asserts valu
     requireValue(record(e) && typeof e.id === 'string' && e.id.length > 0 && e.id.length <= 256 && !ids.has(e.id) && types.has(e.type), 'Invalid or duplicate board element')
     ids.add(e.id)
     validateMeshCard(e)
+    pdfCard(e as SceneElement)
     const versions = stackVersions(e as SceneElement)
     if (versions.length) validateElements(versions, true)
     for (const key of ['x', 'y', 'width', 'height', 'angle']) requireValue(typeof e[key] === 'number' && Number.isFinite(e[key]), `Invalid board element ${key}`)
@@ -122,11 +124,12 @@ function validateAnnotations(value: unknown) {
   }
 }
 export function validateBoard(value: unknown, id: string): asserts value is BoardFile {
-  requireValue(record(value) && value.format === 'mura-board' && [1, 2, 3, 4].includes(value.version) && value.id === id, 'Invalid board format, version or identity')
+  requireValue(record(value) && value.format === 'mura-board' && [1, 2, 3, 4, 5].includes(value.version) && value.id === id, 'Invalid board format, version or identity')
   if (value.version === 2 || value.annotations !== undefined) validateAnnotations(value.annotations)
   validateElements(value.elements)
   requireValue(value.version >= 3 || !value.elements.some(hasImageStack), 'Image stacks require board version 3 or later')
-  requireValue(value.version === 4 || !Array.from(allBoardImages(value.elements)).some(meshCard), 'Mesh cards require board version 4')
+  requireValue(value.version >= 4 || !Array.from(allBoardImages(value.elements)).some(meshCard), 'Mesh cards require board version 4 or later')
+  requireValue(value.version >= 5 || !pdfHashes(value.elements).length, 'PDF cards require board version 5')
   requireValue(record(value.assets) && typeof value.viewBackgroundColor === 'string', 'Invalid board asset references')
   for (const asset of Object.values(value.assets)) {
     requireValue(record(asset) && typeof asset.hash === 'string' && /^[a-f0-9]{64}$/.test(asset.hash) && Object.hasOwn(extensions, asset.mimeType) && Number.isFinite(asset.created), 'Invalid asset reference')

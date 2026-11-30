@@ -15,6 +15,7 @@
     "check:tabs": "node scripts/verify-tabs.cjs",
     "check:stacks": "node scripts/verify-image-stacks.cjs",
     "check:mesh": "node scripts/verify-mesh-viewer.cjs",
+    "check:pdf": "node scripts/verify-pdf.cjs",
     "check:tripo": "node scripts/verify-tripo-workflow.cjs",
     "check:tripo-contracts": "node scripts/check-tripo-contracts.cjs",
     "check:tripo-studio": "node scripts/verify-tripo-studio.cjs",
@@ -38,6 +39,7 @@
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
     "@tldraw/assets": "5.6.0",
+    "pdfjs-dist": "6.5.438",
     "react": "19.2.1",
     "react-dom": "19.2.1",
     "three": "0.187.0",

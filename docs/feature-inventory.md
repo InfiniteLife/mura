@@ -34,6 +34,9 @@ Only the first development slice is planned in detail. Revisit priorities as the
   it is updated. An open window is not restarted; close/relaunch applies changes.
   Taskbar pinning must retain Mura's identity and launch the same current-version launcher.
 - Multiple saved boards and tabs within the application.
+- [PDF documents](pdf-viewer.md): drop a PDF or choose **Import ▾ > PDF document**.
+  The board shows a first-page card; double-click opens the original in an offline
+  reader tab with selectable text and document-wide Ctrl+F.
 - Keep a single editor for frequent tab switching. Image-heavy boards open with
   lightweight references to verified project originals, and load the images
   around the current view. Recently visited areas stay ready for a return pan or

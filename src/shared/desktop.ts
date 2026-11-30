@@ -8,9 +8,14 @@ import type { ComfyInstallation, ComfyStatus, ComfyWorkflow, GenerationJob, Gene
 export interface DesktopApi {
   tripo: import('./tripo').TripoApi
   mesh: import('./mesh').MeshApi
+  pdf: {
+    store(token: string | null, bytes: Uint8Array): Promise<string>
+    read(token: string | null, hash: string): Promise<Uint8Array>
+    check(token: string | null, hash: string): Promise<void>
+  }
   getVersion(): Promise<string>
   copyImageFiles(selection: ImageSelection): Promise<void>
-  copyFileLocation(token: string, kind: 'image' | 'mesh', id: string, format: 'uri' | 'path'): Promise<void>
+  copyFileLocation(token: string, kind: 'image' | 'mesh' | 'pdf', id: string, format: 'uri' | 'path'): Promise<void>
   getCacheSettings(): Promise<{ settings: CacheSettings; warning?: string }>
   setCacheSettings(settings: CacheSettings): Promise<CacheSettings>
   getToolSettings(): Promise<{ settings: ToolSettings; warning?: string }>
@@ -47,7 +52,7 @@ export interface DesktopApi {
   inspectGenerationWorkflow(graph: ComfyWorkflow, name: string): Promise<WorkflowImport>
   onGenerationChanged(callback: () => void): () => void
   restoreProject(): Promise<ProjectDocument | null>
-  createProject(snapshot: BoardSnapshot): Promise<ProjectDocument | null>
+  createProject(snapshot: BoardSnapshot, sourceToken?: string | null): Promise<ProjectDocument | null>
   openProject(): Promise<ProjectDocument | null>
   switchBoard(token: string, id: string, knownAssets?: Record<string, string>): Promise<ProjectDocument>
   editProject(token: string, change: ProjectChange): Promise<ProjectDocument>

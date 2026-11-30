@@ -128,7 +128,7 @@ export function useProject(isImporting: () => boolean, syncEditor: () => void) {
       // Save-as must remain available when the original destination cannot be saved.
       const old = queue.current; old?.dispose(); await old?.settle()
       try {
-        const document = await window.desktop.createProject(read() as unknown as BoardSnapshot)
+        const document = await window.desktop.createProject(read() as unknown as BoardSnapshot, current.current?.token ?? null)
         if (document) adopt(document, document.snapshot as unknown as Snapshot, 'Saved')
       } finally { if (old && old === queue.current && old.dirty) old.changed() }
     })
@@ -192,7 +192,7 @@ export function useProject(isImporting: () => boolean, syncEditor: () => void) {
         if (!visible.current || !ids.includes('draft')) return
         // Closing an unsaved draft must never discard it implicitly.
         if (draftDirty.current) {
-          document = await window.desktop.createProject(read() as unknown as BoardSnapshot)
+          document = await window.desktop.createProject(read() as unknown as BoardSnapshot, null)
           if (!document) return
           adopt(document, document.snapshot as unknown as Snapshot, 'Saved')
         }
