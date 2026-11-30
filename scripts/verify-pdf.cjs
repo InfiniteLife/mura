@@ -26,9 +26,10 @@ async function fixture() {
   return Buffer.from(await app.evaluate(async ({ BrowserWindow }) => {
     const hidden = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } })
     try {
-      const html = '<style>@page{size:600px 780px;margin:0}body{margin:0;font:24px Georgia;color:#141414}section{padding:40px;break-after:page}section:last-child{break-after:auto}svg{display:block}</style>' +
+      const html = '<style>@page{size:600px 780px;margin:0}body{margin:0;font:24px Georgia;color:#141414}section{position:relative;padding:40px;break-after:page}section:last-child{break-after:auto}svg{display:block}.ledger{position:absolute;top:680px;left:260px;font:12px/14px Arial;color:#2448aa}</style>' +
         '<section><h1>Reference Atlas</h1><p>Copy this passage.</p><svg width="220" height="80"><rect width="110" height="80" fill="#b65032"/><circle cx="150" cy="40" r="35" fill="#32816a"/></svg></section>' +
-        '<section><h1>Plate two</h1><p>Hidden quartz sample</p></section><section><h1>Plate three</h1><p>Hidden quartz sample</p><canvas width="160" height="45"></canvas></section>'
+        '<section><h1>Plate two</h1><p>Hidden quartz sample</p></section><section><h1>Plate three</h1><p>Hidden quartz sample</p><canvas width="160" height="45"></canvas>' +
+        '<div class="ledger"><div>FIELD UPPER</div><div>FIELD MIDDLE</div><div>FIELD LOWER</div></div></section>'
       await hidden.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
       await hidden.webContents.executeJavaScript("const c=document.querySelector('canvas').getContext('2d');c.fillStyle='#5533aa';c.fillRect(0,0,160,45);c.fillStyle='white';c.fillText('raster only',12,24)")
       return (await hidden.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true })).toString('base64')
@@ -41,6 +42,12 @@ async function dialogs(folder) {
 const board = () => page.getByRole('tab', { name: /^(Main board|Untitled board)$/ })
 const reader = () => page.frameLocator('.pdf-tab-surface:not([hidden]) iframe')
 async function openCard(index = 0) {
+  // Switching from the reader restores the taller board toolbar. Wait for
+  // Excalidraw to observe the resize before converting scene points to pixels.
+  await page.waitForFunction(() => {
+    const rect = document.querySelector('canvas.interactive')?.getBoundingClientRect(), s = window.trial?.api.getAppState()
+    return rect && s && Math.abs(s.offsetTop - rect.top) < 1 && Math.abs(s.height - rect.height) < 1
+  })
   const p = await page.evaluate(index => {
     const api = window.trial.api, el = api.getSceneElements().filter(e => e.customData?.muraPdf)[index], s = api.getAppState()
     return { x: s.offsetLeft + (el.x + el.width / 2 + s.scrollX) * s.zoom.value, y: s.offsetTop + (el.y + el.height / 2 + s.scrollY) * s.zoom.value }
@@ -144,6 +151,7 @@ async function run() {
   await view.locator('.page[data-page-number="3"] .highlight.selected').first().waitFor()
   await query.fill('raster only'); await view.locator('#matches', { hasText: 'No matches' }).waitFor()
   await query.press('Escape')
+  await require('./fixtures/pdf-text-alignment.cjs')(app, page, view, output)
   const zoom = await view.locator('.page[data-page-number="3"]').evaluate(el => el.getBoundingClientRect().width)
   await view.getByRole('button', { name: 'Zoom in', exact: true }).click()
   assert.ok(await view.locator('.page[data-page-number="3"]').evaluate(el => el.getBoundingClientRect().width) > zoom)

@@ -1,4 +1,6 @@
-* { box-sizing: border-box; }
+/* The PDF.js page dimensions describe its content. Including its border in
+   those dimensions shrinks the painted canvas but not the text hit targets. */
+:is(header, #search), :is(header, #search) * { box-sizing: border-box; }
 body { margin: 0; font: 14px "Segoe UI", sans-serif; color: #e7e4dd; background: #37383b; }
 header, #search { display: flex; align-items: center; gap: 6px; padding: 6px 12px; background: #242528; }
 header { height: 42px; }
@@ -12,4 +14,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid #d4b586; }
 #search { position: absolute; z-index: 2; right: 12px; top: 43px; border-radius: 4px; box-shadow: 0 3px 12px #0006; }
 [hidden] { display: none !important; }
 #container { position: absolute; inset: 42px 0 0; overflow: auto; outline: none; color-scheme: light; }
+@media (forced-colors: none) {
+  .pdfViewer .textLayer .highlight {
+    --highlight-bg-color: rgb(255 204 0 / 48%);
+    --highlight-selected-bg-color: rgb(255 135 0 / 48%);
+  }
+  .pdfViewer .textLayer .highlight.selected { outline: 2px solid #a94c00; outline-offset: -1px; }
+  .pdfViewer .canvasWrapper .selection { background-color: rgb(40 120 255 / 38%); }
+  .pdfViewer .textLayer:not(.selectionRendering) span::selection { background-color: rgb(40 120 255 / 38%); }
+}
 #status { position: absolute; inset: 54px auto auto 16px; padding: 8px; background: #242528; }

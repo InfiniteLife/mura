@@ -8,8 +8,10 @@ in a Mura tab. Reopening the same document focuses its existing tab.
 - Scroll, enter a page number, use **Previous / Next**, zoom, or **Fit width**.
   Switching back to the board leaves the PDF tab at its current place.
 - Select text and press **Ctrl+C** to copy it as text. **Ctrl+F** searches the
-  entire active PDF. Enter and Shift+Enter move between matches; Escape closes
-  search. Copy permissions and the document's text encoding still apply.
+  entire active PDF. Matches are yellow; the current match has an orange fill
+  and outline. Drag-selected text is blue. System high-contrast colors take
+  precedence. Enter and Shift+Enter move between matches; Escape closes search.
+  Copy permissions and the document's text encoding still apply.
 - Image-only scans display normally but do not gain searchable text. Scans with
   an existing text layer can be searched. No OCR, PDF editing, password prompt,
   document scripts, or external link launching is provided.
@@ -30,5 +32,6 @@ format; there is no bulk migration.
 windows with a generated three-page document. It drops a file from disk with
 background throttling enabled and no animation frames in the hidden preview,
 then verifies that a retry during import leaves exactly one card. It also checks
-the Windows text clipboard, search highlights, reader tabs, portable copy and
+the Windows text clipboard and compares search marks and mouse selection with
+printed rows at two zoom levels. It covers reader tabs, portable copy and
 reopening after moving the project. This is not a guarantee for every PDF.
