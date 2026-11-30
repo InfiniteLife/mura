@@ -2,6 +2,7 @@ import type { SceneElement, ImageFile } from '../shared/project'
 import { isGenerationStackTarget, object, validateGenerationConfig, type GenerationRequest, type GenerationConfig, type WorkflowImport } from '../shared/generation'
 import { hasImageStack } from '../shared/imageStack'
 import { portableOriginal } from './originalImages'
+import { boundNoteText } from '../shared/noteText'
 
 export async function submitGeneration<T>(elements: readonly SceneElement[], files: Record<string, ImageFile>, generatorId: string, save: () => Promise<void>, start: (request: GenerationRequest) => Promise<T>): Promise<T> {
   const request = resolveGeneration(elements, files, generatorId)
@@ -41,7 +42,7 @@ export function resolveGeneration(elements: readonly SceneElement[], files: Reco
       references.push({ elementId: source.id, name: object(source.customData) && typeof source.customData.name === 'string' ? source.customData.name : 'Reference', mimeType: original.mimeType, dataURL: original.dataURL })
     } else {
       const text = source.type === 'text' ? source.text : object(source.customData) && !source.customData.muraGenerator
-        ? live.filter(e => e.type === 'text' && e.containerId === source.id).map(e => e.text).join('\n') : undefined
+        ? boundNoteText(live, source) : undefined
       if (typeof text !== 'string' || !text.trim()) throw new Error('Connect a text item, note, or image. Connect a generator\'s result image, not the generator itself.')
       prompts.push(text.trim())
     }

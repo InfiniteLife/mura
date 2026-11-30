@@ -15,6 +15,7 @@ import { isStudioStep } from '../../shared/tripoStudioSteps'
 import { studioUploadPlan } from './studioClient'
 import { isGenerationStackTarget } from '../../shared/generation'
 import { hasImageStack } from '../../shared/imageStack'
+import { boundNoteText } from '../../shared/noteText'
 
 export const originOf = (s:ProjectSession):Origin => ({root:s.root,projectId:s.project.id,boardId:s.boardId})
 type Asset = {bytes:Buffer; mime:string; filename:string}
@@ -41,7 +42,7 @@ export async function prepareTripo(session:ProjectSession,profile:string,nodeId:
     const name=String(record(el.customData) && el.customData.name || slot.label).slice(0,100)
     if (slot.kind==='prompt') {
       const text=el.type==='text' && !el.containerId ? el.text : record(el.customData) && el.customData.muraNote
-        ? live.filter(e=>e.type==='text' && e.containerId===el.id).map(e=>e.text).join('\n') : undefined
+        ? boundNoteText(live,el) : undefined
       if (typeof text!=='string' || !text.trim()) throw new Error('Choose a board note or a text item for '+slot.label+'.')
       prompts.push(text.trim()); setup.inputs.push({role,elementId,name}); continue
     }

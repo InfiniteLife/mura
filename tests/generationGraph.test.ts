@@ -26,6 +26,18 @@ describe('generation graph', () => {
     expect(result.sourceIds).toEqual(['note'])
   })
 
+  it('uses just the linked callout heading and authored body as one prompt, even in a larger group', () => {
+    const callout = (id: string, heading: string): SceneElement[] => [
+      { id, type: 'rectangle', groupIds: [id, 'outer'], customData: { muraNote: 'margin-callout' } },
+      { id: id + '-head', type: 'rectangle', groupIds: [id, 'outer'], customData: { muraNotePart: 'heading' } },
+      { id: id + '-h', type: 'text', containerId: id + '-head', text: heading },
+      { id: id + '-b', type: 'text', containerId: id, text: 'Soft\nlight', originalText: 'Soft light' },
+    ]
+    const result = resolveGeneration([node, ...callout('first', 'Other note'), ...callout('copy', 'Cavern'), link('wire', 'copy')], {}, 'generate')
+    expect(result.prompt).toBe('Keep the lighting\n\nCavern\nSoft light')
+    expect(result.sourceIds).toEqual(['copy'])
+  })
+
   it('never hands a provider an inaccessible local image handle in place of original bytes', async () => {
     const unavailable = { original: { ...files.original, dataURL: 'mura-asset://expired/original' } }
     let submitted = false

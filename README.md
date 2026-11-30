@@ -85,8 +85,10 @@ cached file memory and file count. Apply saves preferences on this computer; Res
 defaults fills in the original limits. Image limits take effect on the next board
 switch without clearing the current board or undo history. These are cache budgets,
 not limits on saved content or total app RAM.
-Add note creates an editable card. The bottom Details button shows selected-item
-information; the grid uses subtle dots with adaptive snapping by default.
+**Add note** creates a borderless margin callout. Double-click its heading or
+body to write, then drag the whole callout beside a reference. The bottom Details
+button shows selected-item information; the grid uses subtle dots with adaptive
+snapping by default.
 Choose **New stack** to start empty, or select one or more board images and
 choose **Make stack**. The first image added to an empty stack becomes its cover.
 Drag a loose image into the tray **above** a stack to add it; dropping on the

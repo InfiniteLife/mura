@@ -17,7 +17,7 @@ import { useTripo } from './tripo/useTripo'
 import { TripoPanel, TripoHistory } from './tripo/TripoPanel'
 import { TripoOverlay } from './tripo/TripoOverlay'
 import './tripo/tripo.css'
-import { addNote } from './notes'
+import { addNote, boardItemCount, editCalloutOnDoubleClick, followCalloutText } from './notes'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import { addGenerator, isGenerator } from './generationElements'
 import { defaultTripoConfig } from '../shared/tripoCatalog'
@@ -217,6 +217,7 @@ export function Board() {
     return () => { delete window.trial }
   }, [api])
   useEffect(() => { if (api) return attachWheelZoom(container.current!, api) }, [api])
+  useEffect(() => { if (api) return followCalloutText(api) }, [api, workspace.revision])
   useEffect(() => {
     if (!api) return
     const syncGrid: Parameters<ExcalidrawImperativeAPI['onScrollChange']>[0] = (_x, _y, zoom) => {
@@ -375,7 +376,7 @@ export function Board() {
         {tripoOn && <button disabled={!initial || !api || commandBusy} title="Add a Tripo turnaround, 3D or processing step. For image creation, use Image generation." onClick={()=>{
           addTripoNode(api!);toggleDetails(true)
         }}>Tripo step</button>}
-        <button disabled={!initial || !api || workspace.busy} onClick={() => void run(async () => addNote(api!))}><Icon name="note" size={16} />Add note</button>
+        <button title="Add a margin callout" disabled={!initial || !api || boardBusy} onClick={() => void run(async () => { addNote(api!); focusBoard() })}><Icon name="note" size={16} />Add note</button>
         <button title="Create an empty image stack in the center of the view" disabled={!initial || !api || boardBusy || layers.penAssigned} onClick={() => void run(async () => {
           api!.setActiveTool({ type: 'selection' })
           makeImageStack(api!, [])
@@ -430,7 +431,7 @@ export function Board() {
       if (event.repeat) return
       if (grid) setGridMode(mode => mode === 'off' ? lastGridMode.current : 'off')
       else setObjectSnap(value => !value)
-    }} onDragOver={event => event.preventDefault()} onDropCapture={event => {
+    }} onDoubleClickCapture={event => { if (api && !boardBusy && !layers.penAssigned) editCalloutOnDoubleClick(api, event) }} onDragOver={event => event.preventDefault()} onDropCapture={event => {
       if (!api || !event.dataTransfer.files.length) return
       event.preventDefault(); event.stopPropagation()
       if (workspace.busy) return
@@ -494,7 +495,7 @@ export function Board() {
         }}
         onChange={(elements, state, files) => {
           if (applied.current.mount !== workspace.mount || applied.current.revision !== workspace.revision || !workspace.isCurrent(applied.current.revision)) return
-          setCount(elements.filter(e => !e.isDeleted).length)
+          setCount(boardItemCount(elements))
           const chosen = elements.filter(e => !e.isDeleted && state.selectedElementIds[e.id])
           const key = JSON.stringify(chosen.map(e => [e.id, e.version, e.versionNonce]))
           if (key !== selectionKey.current) { selectionKey.current = key; setSelected(chosen) }
@@ -548,7 +549,7 @@ export function Board() {
         if (waiting.boardId !== workspace.project?.boardId || workspace.closed) void workspace.switchBoard(waiting.boardId)
         else void generation.importResult(waiting)
       }}>{waiting.boardId === workspace.project?.boardId ? 'Add waiting results' : 'Results on another board'}</button>}</>}
-      <span className="item-count">{count} items</span><div className="view-controls">
+      <span className="item-count">{count} {count === 1 ? 'item' : 'items'}</span><div className="view-controls">
         <button className="snap-toggle" aria-label="Auto-fit imports" aria-pressed={autoFitImports} title="Fit newly imported images inside the display size you picked with Alt+click. Without a picked size, imports keep their usual size." onClick={() => setAutoFitImports(value => !value)}>Auto-fit imports <span>{autoFitImports ? 'On' : 'Off'}</span></button>
         <button className="snap-toggle" aria-label="Grid snap" aria-pressed={gridMode !== 'off'} title="Toggle dotted grid and grid snapping (Ctrl+'). Restores your last fixed/adaptive mode." onClick={() => setGridMode(gridMode === 'off' ? lastGridMode.current : 'off')}>Grid snap <span>{gridMode !== 'off' ? 'On' : 'Off'}</span></button>
         <label><select aria-label="Grid mode" value={gridMode} onChange={event => setGridMode(event.target.value)}><option value="off">Off</option><option value="fixed">Fixed dots</option><option value="adaptive">Adaptive dots</option></select></label>

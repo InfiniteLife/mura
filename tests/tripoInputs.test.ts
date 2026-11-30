@@ -86,6 +86,19 @@ async function fixture(desktop = false) {
 }
 
 describe('saved Tripo inputs', () => {
+  it('reads the heading and unwrapped body of a saved margin callout as one input', async () => {
+    const f = await fixture(), groupIds = ['callout']
+    await f.save([
+      { ...geom, groupIds, type: 'rectangle', id: 'body', customData: { muraNote: 'margin-callout' } },
+      { ...geom, groupIds, type: 'rectangle', id: 'head', customData: { muraNotePart: 'heading' } },
+      { ...geom, groupIds, type: 'text', id: 'title', containerId: 'head', text: 'Cavern lighting' },
+      { ...geom, groupIds, type: 'text', id: 'copy', containerId: 'body', text: 'Warm\nrim light', originalText: 'Warm rim light' },
+      step(defaultTripoConfig('text-to-model'), [bind('prompt', 'body')]),
+    ], [])
+    const { setup, uploads } = await f.prepare()
+    expect(setup.prompt).toBe('Cavern lighting\nWarm rim light')
+    expect(uploads).toBe(0)
+  })
   it('prepares a unified generator from saved native wires and original pixels', async () => {
     const f = await fixture(true), bytes = png(74), config = defaultTripoConfig('image-to-image')
     const stackTarget = { coverId: 'original', collectionId: 'stack-original' }

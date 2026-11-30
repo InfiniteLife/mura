@@ -4,6 +4,8 @@ import type { BinaryFiles } from '@excalidraw/excalidraw/types'
 import { Icon } from './Icon'
 import { hasImageStack } from '../shared/imageStack'
 import { isGenerator } from './generationElements'
+import { selectedCallout } from './notes'
+import { getCommonBounds } from '@excalidraw/excalidraw'
 
 export function ItemDetails({ elements, files, close, copy, copyLocation, rename, busy, content, extra, enableGeneration, editImage, visitGenerator, renameTarget, renameOpened, tabs, layerPanel }: {
   tabs?: ReactNode; layerPanel?: ReactNode
@@ -15,7 +17,9 @@ export function ItemDetails({ elements, files, close, copy, copyLocation, rename
   renameTarget?: string | null; renameOpened?: () => void
   enableGeneration?: () => void; editImage?: (id: string) => void; visitGenerator?: (result: { generatorId: string; runId: string }) => void
 }) {
-  const item = elements.length === 1 ? elements[0] : null, file = item?.type === 'image' && item.fileId ? files[item.fileId] : undefined
+  const callout = selectedCallout(elements)
+  const item = elements.length === 1 ? elements[0] : callout, file = item?.type === 'image' && item.fileId ? files[item.fileId] : undefined
+  const bounds = callout && elements.length > 1 ? getCommonBounds(elements) : null
   const emptyStack = item?.type === 'rectangle' && hasImageStack(item)
   const format = (n: number) => Number.isInteger(n) ? String(n) : n.toFixed(1)
   return <aside className="item-details" aria-label={layerPanel ? 'Board layers' : 'Item details'}>
@@ -27,13 +31,13 @@ export function ItemDetails({ elements, files, close, copy, copyLocation, rename
       <span className="eyebrow">{hasImageStack(item) ? 'IMAGE STACK' : item.customData?.muraNote ? 'NOTE CARD' : item.type.toUpperCase()}</span>
       {file && <div className="asset-preview"><img crossOrigin="anonymous" src={file.dataURL} alt={item.customData?.name || 'Selected reference'} /></div>}
       {item.type === 'image' ? <ImageName key={item.id} name={item.customData?.name || 'Untitled image'} busy={busy} rename={(name, restoreFocus) => rename(item.id, name, restoreFocus)} requested={renameTarget === item.id} opened={renameOpened} />
-        : <h2>{emptyStack ? 'Empty stack' : item.customData?.name || (item.customData?.muraNote ? 'Note' : item.type === 'text' ? 'Text' : 'Selected item')}</h2>}
+        : <h2>{callout ? 'Margin callout' : emptyStack ? 'Empty stack' : item.customData?.name || (item.customData?.muraNote ? 'Note' : item.type === 'text' ? 'Text' : 'Selected item')}</h2>}
       {item.type === 'text' && <p className="note-excerpt">{item.text}</p>}
       <dl>
         {file && <><dt>Original size</dt><dd>{item.customData?.sourceWidth && item.customData?.sourceHeight ? `${item.customData.sourceWidth} × ${item.customData.sourceHeight} px` : 'Not recorded'}</dd>
           <dt>Format</dt><dd>{file.mimeType.replace('image/', '').toUpperCase()}</dd><dt>Source quality</dt><dd className="quality">Original bytes retained</dd></>}
-        <dt>Displayed size</dt><dd>{format(item.width)} × {format(item.height)} units</dd>
-        <dt>Position</dt><dd>{format(item.x)}, {format(item.y)}</dd><dt>Rotation</dt><dd>{format(item.angle * 180 / Math.PI)}°</dd>
+        <dt>Displayed size</dt><dd>{format(bounds ? bounds[2] - bounds[0] : item.width)} × {format(bounds ? bounds[3] - bounds[1] : item.height)} units</dd>
+        <dt>Position</dt><dd>{format(bounds?.[0] ?? item.x)}, {format(bounds?.[1] ?? item.y)}</dd><dt>Rotation</dt><dd>{format(item.angle * 180 / Math.PI)}°</dd>
         {!emptyStack && <><dt>Opacity</dt><dd>{item.opacity}%</dd></>}
       </dl>
       {file?.mimeType === 'image/png' && <button className="details-copy" onClick={copy}>Copy original PNG</button>}

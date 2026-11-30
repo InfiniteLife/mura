@@ -2,7 +2,7 @@ interface Point { x: number; y: number }
 interface Box extends Point { width: number; height: number; angle?: number }
 interface Item {
   id: string; type: string; isDeleted?: boolean; x?: number; y?: number; width?: number; height?: number; angle?: number
-  containerId?: string | null; customData?: Record<string, any> | null
+  containerId?: string | null; groupIds?: readonly string[]; customData?: Record<string, any> | null
   startBinding?: { elementId: string } | null; endBinding?: { elementId: string } | null
 }
 const hasBox = (item: Item): item is Item & Box => [item.x, item.y, item.width, item.height].every(Number.isFinite)
@@ -41,11 +41,16 @@ export function generationConnections<T extends Item>(elements: readonly T[]) {
   return connections
 }
 export function connectionTarget<T extends Item>(elements: readonly T[], end: 'start' | 'end', point: Point) {
-  return [...elements].reverse().find(item => {
-    if (item.isDeleted || !hasBox(item)) return false
+  for (let i = elements.length - 1; i >= 0; i--) {
+    const item = elements[i]
+    if (item.isDeleted || !hasBox(item)) continue
     const generator = !!item.customData?.muraGenerator
-    if (item.customData?.muraMesh || (end === 'end' ? !generator : generator || !(item.type === 'image' || item.type === 'text' && !item.containerId || item.customData?.muraNote))) return false
+    const part = item.customData?.muraNotePart && item.groupIds?.[0]
+    if (item.customData?.muraMesh || (end === 'end' ? !generator : generator || !(item.type === 'image' || item.type === 'text' && !item.containerId || item.customData?.muraNote || part))) continue
     const x = point.x - item.x - item.width / 2, y = point.y - item.y - item.height / 2, a = item.angle || 0
-    return Math.abs(x * Math.cos(a) + y * Math.sin(a)) <= item.width / 2 + 16 && Math.abs(y * Math.cos(a) - x * Math.sin(a)) <= item.height / 2 + 16
-  })
+    if (Math.abs(x * Math.cos(a) + y * Math.sin(a)) > item.width / 2 + 16 || Math.abs(y * Math.cos(a) - x * Math.sin(a)) > item.height / 2 + 16) continue
+    if (!part) return item
+    const owner = elements.find(e => !e.isDeleted && e.groupIds?.[0] === part && e.customData?.muraNote === 'margin-callout')
+    if (owner) return owner
+  }
 }

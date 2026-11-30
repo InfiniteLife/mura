@@ -24,9 +24,12 @@ version-1 project format remain intact. No user-data migration is performed.
   original images and restoring the board's local camera. Failed loads leave the current
   editor intact. Project autosave is always enabled; a changed unsaved draft asks
   for a project folder when its tab closes, and canceling keeps it open.
-- Add note inserts a standard Excalidraw rectangle with bound editable text.
-  Double-click to write; normal selection, movement, resizing, undo and saves
-  apply. This is not a separate rich-text or task-management subsystem.
+- **Add note** places a borderless Margin Callout at the center of the view.
+  Double-click the lavender heading or the body to edit it. The bracket, leader
+  and hollow endpoint are grouped with the text, so dragging or duplicating the
+  callout keeps it together. The endpoint is a visual pointer, not an attachment
+  to an image. Connecting the callout as a prompt uses its heading and body.
+  Existing rectangular notes stay as they were; both use native board elements.
 - Bottom Details toggle opens/closes the right panel. Images show filename,
   source dimensions, displayed board size, format, position, rotation, opacity
   and original-PNG copy. Other elements show their applicable properties.

@@ -44,3 +44,10 @@ it('gives each incoming wire its own ordered, rotation-aware attachment point', 
     }
   }
 })
+
+it('reconnects a wire dropped on the heading to the whole callout, not its decorative elements', () => {
+  const body = { id: 'note', type: 'rectangle', x: 0, y: 80, width: 250, height: 40, groupIds: ['group'], customData: { muraNote: 'margin-callout' } }
+  const title = { ...body, id: 'title', y: 0, customData: { muraNotePart: 'heading' } }
+  expect(connectionTarget([body, title], 'start', { x: 50, y: 15 })).toBe(body)
+  expect(connectionTarget([body, title], 'end', { x: 50, y: 15 })).toBeUndefined()
+})
