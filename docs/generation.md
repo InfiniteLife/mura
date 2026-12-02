@@ -90,7 +90,8 @@ the editor's other context-menu operations.
 
 ### Tripo Provider
 
-Enable **Tripo** in Settings > Tools and configure its developer API key there.
+Enable **Tripo** in Settings > Tools and configure its developer API key in
+**AI connections > Tripo**. You don't need to enable Codex or ComfyUI.
 The shared Image generation button is also available when only Tripo is enabled;
 this does not enable Codex/ComfyUI or start a local server. Choose **Tripo** in
 Provider, then **Text to image** or **Edit or fuse images**, a model, 1-4 outputs,
@@ -167,7 +168,10 @@ save successful or discard unsaved work; normal save/close protection still appl
 ## Connections
 
 Open **AI connections** in the top bar, or **AI connections...** in a node's
-Details. Preferences are stored locally on this computer, not in the project.
+Details or Settings > Tools. They open the same dialog. Details selects the
+node's provider; the top bar returns to the last enabled provider you viewed.
+Switching tabs does not change the node or enable a tool. Preferences are
+stored locally on this computer, not in the project.
 
 ### Codex
 
@@ -176,7 +180,7 @@ Details. Preferences are stored locally on this computer, not in the project.
 - On Windows, automatic location checks the standard npm installation, the currently
   registered Codex desktop app, then the per-user standalone CLI. This setting is
   shared by all boards. An explicitly chosen executable takes precedence: if it
-  moves, open **AI connections > Codex connection** and choose its new location or
+  moves, open **AI connections > Codex** and choose its new location or
   **Use automatic location**. Mura never runs a project-local executable or shell
   shim as part of automatic discovery.
 - Generate starts a separate ephemeral session, not a message in the current

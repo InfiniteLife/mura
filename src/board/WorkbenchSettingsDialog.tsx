@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { cacheSettingRanges, defaultCacheSettings, type CacheSettings } from '../shared/cacheSettings'
 import { imageGenerationEnabled, tripoEnabled, type ToolSettings } from '../shared/toolSettings'
-import { TripoConnection } from './tripo/TripoConnection'
 
 const fields: { key: keyof CacheSettings; label: string; help: string }[] = [
   { key: 'boardCount', label: 'Cached boards', help: 'Includes the active board. Set to 1 to reload when switching boards.' },
@@ -10,9 +9,10 @@ const fields: { key: keyof CacheSettings; label: string; help: string }[] = [
   { key: 'fileCount', label: 'Cached image files', help: 'Maximum entries in the file cache. Least-recently-used files are removed first. Set to 0 to disable it.' },
 ]
 
-export function WorkbenchSettingsDialog({ settings, warning, error, close, submit, toolSettings, toolWarning, saveTools }: {
+export function WorkbenchSettingsDialog({ settings, warning, error, close, submit, toolSettings, toolWarning, saveTools, connections }: {
   settings: CacheSettings; warning: string; error: string; close: () => void; submit: (value: CacheSettings) => Promise<boolean>
   toolSettings: ToolSettings | null; toolWarning: string; saveTools: (value: ToolSettings) => Promise<boolean>
+  connections: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [section, setSection] = useState<'Tools' | 'Cache'>('Tools')
@@ -53,8 +53,8 @@ export function WorkbenchSettingsDialog({ settings, warning, error, close, submi
       <label className="tool-choice"><input type="checkbox" aria-label="Tripo" checked={!!toolSettings && tripoEnabled(toolSettings)}
         disabled={pending || !toolSettings || toolSettings.showAll} onChange={e=>toolSettings && void changeTools({...toolSettings,tripo:e.target.checked})}/>
         <span><strong>Tripo</strong><small>Use Studio MCP for image, mesh and animation tasks, or a developer API key for image generation and 3D steps. Board items remain when the tool is off.</small></span></label>
-      {toolSettings && tripoEnabled(toolSettings) && <TripoConnection/>}
       <div className="dialog-actions">
+        {toolSettings && (tripoEnabled(toolSettings) || imageGenerationEnabled(toolSettings)) && <button type="button" className="restore-defaults" disabled={pending} aria-haspopup="dialog" onClick={connections}>AI connections...</button>}
         {toolWarning && toolSettings && <button className="restore-defaults" disabled={pending} onClick={() => void changeTools({ showAll: false, imageGeneration: false })}>Keep tools off</button>}
         <button type="button" className="primary" disabled={pending} onClick={close}>Done</button>
       </div>

@@ -1,12 +1,15 @@
-import { useState } from 'react'
-import { GenerationSettingsDialog } from './GenerationSettingsDialog'
 import { useComfyStatus } from './useComfyStatus'
 import { setupBusy, useComfySetup } from './useComfySetup'
 
-export function ComfyConnection() {
-  const [open, setOpen] = useState(false), status = useComfyStatus()
+export function ComfyConnection({ open }: { open: () => void }) {
+  const status = useComfyStatus()
   const { state: setup } = useComfySetup()
-  return <><button aria-label="Open AI connections" title={status?.message || 'AI connections'} onClick={() => setOpen(true)} className="comfy-connection">
-    <span className={`status-dot ${status?.state || 'stopped'}`} />{setupBusy(setup) ? 'Setting up ComfyUI...' : status?.state === 'starting' ? 'Starting ComfyUI...' : status?.state === 'failed' ? 'AI needs attention' : 'AI connections'}
-  </button>{open && <GenerationSettingsDialog close={() => setOpen(false)} />}</>
+  const installing = setupBusy(setup)
+  const message = installing ? 'Setting up ComfyUI...' : status?.message
+  return <button aria-label="Open AI connections" aria-haspopup="dialog" aria-description={message} title={message}
+    onClick={open} className="comfy-connection">
+    <span className={`status-dot ${installing ? 'starting' : status?.state || 'stopped'}`} />
+    AI connections
+    {(installing || status?.state === 'starting') && <small>{installing ? 'Setup' : 'Starting'}</small>}
+  </button>
 }

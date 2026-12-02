@@ -3,7 +3,6 @@ import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { validateGenerationConfig, type GenerationConfig, type GenerationJob, type WorkflowImport, type SavedWorkflow } from '../shared/generation'
 import { configureGenerator, disconnectGeneration } from './generationElements'
-import { GenerationSettingsDialog } from './GenerationSettingsDialog'
 import { mergeChosenWorkflow } from './generationGraph'
 import { WorkflowLibraryPicker } from './WorkflowLibraryPicker'
 import { useComfyStatus } from './useComfyStatus'
@@ -19,6 +18,7 @@ interface PanelProps {
   run: (id: string) => void; cancel: (job: GenerationJob) => void; importResult: (job: GenerationJob) => void
   focusPrompt?: boolean; promptFocused?: () => void
   tripo: TripoActions; tripoEnabled: boolean; generationEnabled: boolean; settings: () => void
+  connections: (provider: GenerationConfig['provider']) => void; connectionsOpen: boolean
 }
 export function GenerationPanel(props: PanelProps) {
   let config: GenerationConfig
@@ -26,10 +26,10 @@ export function GenerationPanel(props: PanelProps) {
   catch (error) { return <div className="details-body" role="alert">{String(error)}</div> }
   return <GenerationPanelBody {...props} config={config} />
 }
-function GenerationPanelBody({ api, item, job, busy, commandBusy, run, cancel, importResult, config, focusPrompt, promptFocused, tripo, tripoEnabled, generationEnabled, settings }: PanelProps & { config: GenerationConfig }) {
+function GenerationPanelBody({ api, item, job, busy, commandBusy, run, cancel, importResult, config, focusPrompt, promptFocused, tripo, tripoEnabled, generationEnabled, settings, connections, connectionsOpen }: PanelProps & { config: GenerationConfig }) {
   const prompt = useRef<HTMLTextAreaElement>(null)
   useEffect(() => { if (focusPrompt) { prompt.current?.focus(); promptFocused?.() } }, [focusPrompt])
-  const [connectionSettings, setConnectionSettings] = useState(false), [inspection, setInspection] = useState<WorkflowImport | null>(null)
+  const [inspection, setInspection] = useState<WorkflowImport | null>(null)
   const [error, setError] = useState(''), [loading, setLoading] = useState(false), [inputsVersion, setInputsVersion] = useState(0)
   const [libraryRevision, setLibraryRevision] = useState(0), [inspectionRevision, setInspectionRevision] = useState(0), [workflowName, setWorkflowName] = useState('')
   const comfyStatus = useComfyStatus(generationEnabled), comfyReady = comfyStatus?.state === 'ready'
@@ -49,7 +49,7 @@ function GenerationPanelBody({ api, item, job, busy, commandBusy, run, cancel, i
         .catch(error => { if (alive) setError(String(error)) }).finally(() => { if (alive) setLoading(false) })
     } else setLoading(false)
     return () => { alive = false }
-  }, [item.id, workflow?.name, workflow?.libraryId, config.provider, connectionSettings, inspectionRevision, comfyReady])
+  }, [item.id, workflow?.name, workflow?.libraryId, config.provider, connectionsOpen, inspectionRevision, comfyReady])
   useEffect(() => {
     let key = ''
     return api.onChange(elements => {
@@ -97,8 +97,7 @@ function GenerationPanelBody({ api, item, job, busy, commandBusy, run, cancel, i
       const provider = event.target.value as GenerationConfig['provider']
       update({ ...config, provider, ...(provider === 'tripo' && !config.tripo ? { tripo: defaultTripoConfig(hasImages ? 'image-to-image' : 'text-to-image') } : {}) })
     }}><option value="codex">Codex</option><option value="comfyui">ComfyUI</option><option value="tripo">Tripo</option></select></label>
-    <button className="generation-connection-settings" onClick={() => usingTripo || !generationEnabled ? settings() : setConnectionSettings(true)}>AI connections...</button>
-    {connectionSettings && <GenerationSettingsDialog close={() => setConnectionSettings(false)} />}
+    <button className="generation-connection-settings" aria-haspopup="dialog" onClick={() => connections(config.provider)}>AI connections...</button>
     {!providerEnabled && <p>This provider is off. Its settings and connections are preserved. <button onClick={settings}>Open settings</button> to enable {usingTripo ? 'Tripo' : 'Image generation'}.</p>}
     <label>Additional prompt<textarea ref={prompt} aria-label="Additional prompt" rows={4} value={config.prompt} disabled={busy} placeholder="Or connect text directly from your board" onChange={event => update({ ...config, prompt: event.target.value })} /></label>
     <section className="generation-inputs"><h3>Connected inputs</h3>

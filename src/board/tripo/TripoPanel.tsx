@@ -29,7 +29,7 @@ export function TripoHistory({runs,actions,busy}:{runs:TripoRun[];actions:TripoA
     </details>
   })}</div>
 }
-export function TripoPanel({item,api,actions,busy,enabled,settings}:{item:Element;api:API;actions:TripoActions;busy:boolean;enabled:boolean;settings:()=>void}) {
+export function TripoPanel({item,api,actions,busy,enabled,settings,connections}:{item:Element;api:API;actions:TripoActions;busy:boolean;enabled:boolean;settings:()=>void;connections:()=>void}) {
   const node=tripoNode(item)!, [retry,setRetry]=useState(false), [conversionError,setConversionError]=useState('')
   let descriptor
   try { descriptor=describeTripo(node.config) } catch { return <section className="details-body"><h2>Unknown Tripo step</h2><p>This board item is preserved. Its model or settings are not recognized by this Mura version.</p></section> }
@@ -48,6 +48,7 @@ export function TripoPanel({item,api,actions,busy,enabled,settings}:{item:Elemen
   const studio=isStudioStep(d.id)
   return <section className="details-body tripo-panel"><span className="eyebrow">TRIPO STEP</span><h2>{d.label}</h2>
     {!enabled ? <><p>This step and its inputs are preserved. Turn on Tripo in Tools to edit or run it.</p><button onClick={settings}>Open settings</button></> : <>
+    <button className="generation-connection-settings" aria-haspopup="dialog" onClick={connections}>AI connections...</button>
     {isTripoImageOperation(d.id) && <button className="tripo-help" disabled={!editable || running} onClick={()=>{
       try { convertTripoImageGenerator(api,item.id) } catch (error) { setConversionError(String(error)) }
     }}>Use shared Image Generation node</button>}

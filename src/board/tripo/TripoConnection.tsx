@@ -12,22 +12,25 @@ function StudioAccount() {
       else setStatus(await (action==='check' ? api.studioStatus() : api.studioConnect()))
     } catch(e) { setError(String(e)); setStatus(undefined) } finally { setPending('') }
   }
-  return <div className="tripo-connection"><strong>Tripo Studio MCP</strong>
-    <small>Use a personal Studio account for reference images, models, materials, animation and export. Text-to-image uses the separate developer API below.</small>
-    <small role="status">{pending==='connect' ? 'Complete sign-in in your browser.' : pending ? 'Checking connection...' : !status ? 'Connection not checked.' :
-      !status.signedIn ? 'Not connected.' : status.textToMesh && status.imageToMesh ? 'Connected. Both modeling tools are available.' : 'Signed in, but one or more modeling tools are unavailable.'}</small>
+  return <section className="connection-group" aria-label="Tripo Studio MCP"><h3>Tripo Studio MCP</h3>
+    <p>Use your Studio account for turnaround images, models, animation and export.</p>
+    <p role="status">{pending==='connect' ? 'Complete sign-in in your browser.' : pending ? 'Checking connection...' : !status ? 'Connection not checked.' :
+      !status.signedIn ? 'Not connected.' : status.textToMesh && status.imageToMesh ? 'Connected. Both modeling tools are available.' : 'Signed in, but one or more modeling tools are unavailable.'}</p>
+    {status?.signedIn && <small>{status.availableTools} Studio tools available to this connection.</small>}
+    <div className="connection-actions">
     {!status?.signedIn && <button type="button" disabled={!!pending} onClick={()=>void act('connect')}>Connect Studio account</button>}
     {status?.signedIn && !status.fullAccess && <button type="button" disabled={!!pending} onClick={()=>void act('connect')}>Authorize editing and task cancellation</button>}
-    {status?.signedIn && <small>{status.availableTools} Studio tools available to this connection.</small>}
     <button type="button" disabled={!!pending} onClick={()=>void act('check')}>Check Studio connection</button>
     {status?.signedIn && <button type="button" disabled={!!pending} onClick={()=>void act('disconnect')}>Disconnect Studio account</button>}
+    </div>
     {error && <p role="alert">{error}</p>}
     <StudioLibrary/>
-  </div>
+  </section>
 }
 
-export function TripoConnection() {
+export function TripoConnection({ draftChanged }: { draftChanged: (dirty: boolean) => void }) {
   const [source,setSource]=useState(''),[key,setKey]=useState(''),[pending,setPending]=useState(false),[error,setError]=useState('')
+  function editKey(value: string) { setKey(value); draftChanged(!!value) }
   useEffect(()=>{
     let alive=true
     void window.desktop.tripo.credentials().then(s=>{if(alive)setSource(s.source)}).catch(e=>{if(alive)setError(String(e))})
@@ -36,13 +39,21 @@ export function TripoConnection() {
   async function change(clear:boolean) {
     setPending(true);setError('')
     try { if(clear) await window.desktop.tripo.clearKey(); else await window.desktop.tripo.saveKey(key)
-      setKey('');setSource((await window.desktop.tripo.credentials()).source)
+      editKey('');setSource((await window.desktop.tripo.credentials()).source)
     } catch(e){setError(String(e))} finally {setPending(false)}
   }
-  return <><StudioAccount/><div className="tripo-connection"><strong>Tripo API connection</strong><small>{source==='environment' ? 'Using TRIPO_API_KEY from this computer.' : source==='stored' ? 'A key is saved in OS-protected storage.' : 'Use a developer API key for the other steps. API credits are separate from Studio credits.'}</small>
-    {source!=='environment' && <><input aria-label="Tripo API key" type="password" autoComplete="off" spellCheck="false" value={key} placeholder={source==='stored'?'Enter replacement key':'API key'} onChange={e=>setKey(e.target.value)}/>
-      <button type="button" disabled={pending || !key.trim()} onClick={()=>void change(false)}>Save key</button>
-      {source==='stored' && <button type="button" disabled={pending} onClick={()=>void change(true)}>Clear saved key</button>}</>}
+  return <><section className="connection-group" aria-label="Tripo developer API"><h3>Tripo developer API</h3>
+    <p>Image generation, prompt edits and Developer API steps require a key. API credits are billed separately from Studio.</p>
+    {source && <p role="status">{source==='environment' ? 'Using TRIPO_API_KEY from this computer.' : source==='stored' ? 'A key is saved in OS-protected storage.' : 'No API key saved.'}</p>}
+    {source!=='environment' && (source || error) && <form onSubmit={event=>{event.preventDefault();if(!pending && key.trim())void change(false)}}>
+      <div className="connection-actions">
+        <input aria-label="Tripo API key" type="password" autoComplete="off" spellCheck="false" disabled={pending} value={key}
+          placeholder={source==='stored'?'Enter replacement key':'Enter Tripo API key'} onChange={e=>editKey(e.target.value)}/>
+        <button type="submit" disabled={pending || !key.trim()}>Save key</button>
+        {key ? <button type="button" disabled={pending} onClick={()=>editKey('')}>Discard edit</button>
+          : source==='stored' && <button type="button" disabled={pending} onClick={()=>void change(true)}>Clear saved key</button>}
+      </div>
+    </form>}
     {error && <p role="alert">{error}</p>}
-  </div></>
+  </section><StudioAccount/></>
 }

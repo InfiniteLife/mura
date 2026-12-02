@@ -30,7 +30,7 @@ export async function openStudioClient(profile: string, config: TripoConfig, mod
   const connection = await StudioConnection.open(profile)
   try {
     const { signedIn, tools } = await connection.catalog(true)
-    if (!signedIn) throw new Error('Connect your Tripo Studio account in Settings > Tools > Tripo first.')
+    if (!signedIn) throw new Error('Connect your Tripo Studio account in AI connections > Tripo first.')
     const tool = studioTool(config.operation), image=isStudioImageTask(tool)
     const needed: StudioTool[] = image ? ['tripo_get_image_task','tripo_get_image_asset'] :
       ['tripo_get_model_task',tool==='tripo_text_to_motion'?'tripo_get_motion_asset':tool==='tripo_export_model'?'tripo_get_model_export':'tripo_get_model_asset']
@@ -42,7 +42,7 @@ export async function openStudioClient(profile: string, config: TripoConfig, mod
       }
     }
     if (mode === 'recover') needed.push(image?'tripo_get_image_task_by_idempotency_key':'tripo_get_model_task_by_idempotency_key')
-    if (!needed.every(k => Object.hasOwn(tools, k))) throw new Error('Your Studio connection does not offer the required tools. Check Studio connection in Tools and authorize editing if available.')
+    if (!needed.every(k => Object.hasOwn(tools, k))) throw new Error('Your Studio connection does not offer the required tools. Check Studio connection in AI connections > Tripo and authorize editing if available.')
     if (mode === 'start' && tool.endsWith('_to_model')) {
       const schema = tools[tool].inputSchema
       const version = record(schema) && record(schema.properties) && schema.properties.model_version

@@ -98,6 +98,8 @@ async function installFixture(project, images, glb) {
     global.fetch=async(raw,opts={})=>{
       const url=new URL(raw), path=url.pathname, auth=new Headers(opts.headers).get('authorization'), method=opts.method||'GET'
       const json=data=>Response.json({code:0,data})
+      if(f.localStatus && method==='GET' && !auth && ['http://127.0.0.1:8188/system_stats','http://127.0.0.1:8219/system_stats'].includes(url.href))
+        return Response.json({system:{comfyui_version:'fixture'}})
       if(url.origin===api){
         if(auth!=='Bearer '+key)return reject('Fixture received unexpected API authentication')
         if(method==='POST' && ['/v3/generation/text-to-image','/v3/generation/image-to-model'].includes(path)){
@@ -208,6 +210,7 @@ async function verify() {
   const provider=page.getByRole('combobox',{name:'Provider',exact:true})
   assert.deepEqual(await provider.locator('option').allTextContents(),['Codex','ComfyUI','Tripo'])
   assert.equal(await provider.inputValue(),'tripo','Tripo-only profiles use the shared image node without enabling local providers')
+  await require('./check-ai-connections.cjs')(app,page,captures)
   const count=page.getByRole('group',{name:'Output image count'})
   await count.getByRole('button',{name:'2',exact:true}).click()
   const prompt='Design a compact field lantern with a brass handle, frosted glass and a painted metal base.'

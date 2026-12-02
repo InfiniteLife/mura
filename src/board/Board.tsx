@@ -10,6 +10,8 @@ import { ProjectSidebar } from './ProjectSidebar'
 import { ItemDetails } from './ItemDetails'
 import { BoardTabs } from './BoardTabs'
 import { WorkbenchSettingsDialog } from './WorkbenchSettingsDialog'
+import { GenerationSettingsDialog } from './GenerationSettingsDialog'
+import type { GenerationProvider } from '../shared/generation'
 import { imageGenerationEnabled, tripoEnabled, type ToolSettings } from '../shared/toolSettings'
 import { tripoNode, tripoMarker } from '../shared/tripo'
 import { addTripoNode } from './tripo/elements'
@@ -93,6 +95,8 @@ export function Board() {
   const layers = useAnnotationLayers(api, workspace)
   const [panel, setPanel] = useState<'Details' | 'Layers'>(() => localStorage.getItem('mura-panel') === 'Layers' ? 'Layers' : 'Details')
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [connections, setConnections] = useState<GenerationProvider | null>(null)
+  const lastConnection = useRef<GenerationProvider>('comfyui')
   const [toolSettings, setToolSettings] = useState<ToolSettings | null>(null), [toolWarning, setToolWarning] = useState('')
   const [toolRead, retryToolRead] = useState(0)
   const [toolChange, setToolChange] = useState<'saving' | 'disabling' | null>(null)
@@ -122,6 +126,7 @@ export function Board() {
   const [comfyTab, setComfyTab] = useState<'closed' | 'active' | 'background'>('closed')
   const header = useRef<HTMLElement>(null)
   const comfyActive = generationEnabled && comfyTab === 'active'
+  const showComfyEditor = comfyActive && !settingsOpen && !connections
   const pdfActive = comfyActive ? null : pdfId
   const pdfOwner = workspace.project?.root ?? 'draft:' + workspace.mount
   useLayoutEffect(() => { setPdfTabs([]); setPdfId(null); setImportMenu(null) }, [pdfOwner])
@@ -146,12 +151,12 @@ export function Board() {
     })
   }, [generationEnabled, setError])
   useLayoutEffect(() => {
-    if (!comfyActive || !header.current) return
+    if (!showComfyEditor || !header.current) return
     const show = () => void window.desktop.showComfyEditor(header.current!.getBoundingClientRect().bottom).catch(e => setError(String(e)))
     const observer = new ResizeObserver(show)
     observer.observe(header.current); show()
     return () => { observer.disconnect(); void window.desktop.showComfyEditor(null).catch(e => setError(String(e))) }
-  }, [comfyActive, setError])
+  }, [showComfyEditor, setError])
   const leaveComfy = () => setComfyTab(current => current === 'active' ? 'background' : current)
   const editing = useGenerationEditing(api, container, boardBusy, editImage, navigation.visitGenerator, setError, () => void run(copySelectedImages), id => setRevealStack([id]), imageNodesActive)
   const pickedSize = useImageSizePicker(api, container, workspace.revision, () => !boardBusy && !importing.current && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision && workspace.isCurrent(workspace.revision), setMessage)
@@ -246,6 +251,11 @@ export function Board() {
   function openSettings() {
     if (!toolSettings && toolWarning) retryToolRead(value => value + 1)
     setSettingsOpen(true)
+  }
+  function openConnections() {
+    const last = lastConnection.current
+    const available = last === 'tripo' ? tripoOn : generationEnabled
+    setConnections(available ? last : generationEnabled ? 'comfyui' : 'tripo')
   }
   async function saveTools(value: ToolSettings) {
     if (!toolSettings || writingTools.current) return false
@@ -398,7 +408,7 @@ export function Board() {
   const selectedPdf = selected.length === 1 ? pdfCard(selected[0]) : undefined
   return <div className={'workspace' + (comfyActive ? ' comfy-active' : '')} data-engine="excalidraw">
     <header className="app-header" ref={header}>
-      <StudioTitleBar workspace={workspace} ready={!!api} generationEnabled={generationEnabled} settings={openSettings}>
+      <StudioTitleBar workspace={workspace} ready={!!api} generationEnabled={generationEnabled} tripoEnabled={tripoOn} settings={openSettings} connections={openConnections}>
         <BoardTabs key={workspace.project?.root ?? 'draft'} document={workspace.project} ids={workspace.openBoards} activeId={activeBoard?.id ?? null} draft={!workspace.project && !!initial}
           busy={commandBusy} error={error} open={workspace.switchBoard} close={workspace.closeBoards} edit={workspace.editProject}
           pdf={{ tabs: pdfTabs, active: pdfActive, select: setPdfId, close: hash => {
@@ -442,7 +452,9 @@ export function Board() {
       </div>}
     </header>
     {settingsOpen && <WorkbenchSettingsDialog settings={workspace.cacheSettings} warning={workspace.cacheWarning} error={error} close={() => setSettingsOpen(false)} submit={workspace.saveCacheSettings}
-      toolSettings={toolSettings} toolWarning={toolWarning} saveTools={saveTools} />}
+      toolSettings={toolSettings} toolWarning={toolWarning} saveTools={saveTools} connections={() => setConnections(tripoOn ? 'tripo' : 'comfyui')} />}
+    {connections && <GenerationSettingsDialog initialProvider={connections} generationEnabled={generationEnabled} tripoEnabled={tripoOn}
+      settings={openSettings} close={provider => { lastConnection.current = provider; setConnections(null) }} />}
     {tripoOn && tripoHistory && <dialog ref={tripoDialog} className="entry-dialog tripo-runs-dialog" onCancel={()=>setTripoHistory(false)} aria-label="Tripo run history">
       <span className="eyebrow">THIS BOARD</span><h2>Tripo runs</h2><TripoHistory runs={tripo.runs} actions={tripo} busy={commandBusy}/>
       <div className="dialog-actions"><button onClick={()=>setTripoHistory(false)}>Done</button></div></dialog>}
@@ -595,8 +607,8 @@ export function Board() {
           if(el){api!.updateScene({appState:{selectedElementIds:{[el.id]:true}},captureUpdate:CaptureUpdateAction.NEVER});api!.scrollToContent(el)}
         }}>Go to producing step</button></div>}
       content={selectedPdf ? <div className="details-body"><span className="eyebrow">PDF DOCUMENT</span><h2>{selectedPdf.name}</h2><p>{selectedPdf.pages} {selectedPdf.pages === 1 ? 'page' : 'pages'}</p><button className="details-copy" onClick={() => openPdf(selectedPdf)}>Open PDF</button></div>
-        : selected.length === 1 && meshCard(selected[0]) ? <div ref={setMeshDetails}/> : api && selected.length===1 && tripoNode(selected[0]) ? <TripoPanel key={selected[0].id} item={selected[0]} api={api} enabled={tripoOn} busy={commandBusy} actions={tripo} settings={openSettings}/> : imageNodesEnabled && api && selected.length === 1 && isGenerator(selected[0]) ? <GenerationPanel key={selected[0].id} api={api} item={selected[0]} job={boardJobs.find(job => job.generatorId === selected[0].id)} busy={boardBusy} commandBusy={commandBusy || toolChange === 'disabling'}
-        tripo={tripo} tripoEnabled={tripoOn} generationEnabled={generationActive} settings={openSettings}
+        : selected.length === 1 && meshCard(selected[0]) ? <div ref={setMeshDetails}/> : api && selected.length===1 && tripoNode(selected[0]) ? <TripoPanel key={selected[0].id} item={selected[0]} api={api} enabled={tripoOn} busy={commandBusy} actions={tripo} settings={openSettings} connections={() => setConnections('tripo')}/> : imageNodesEnabled && api && selected.length === 1 && isGenerator(selected[0]) ? <GenerationPanel key={selected[0].id} api={api} item={selected[0]} job={boardJobs.find(job => job.generatorId === selected[0].id)} busy={boardBusy} commandBusy={commandBusy || toolChange === 'disabling'}
+        tripo={tripo} tripoEnabled={tripoOn} generationEnabled={generationActive} settings={openSettings} connections={setConnections} connectionsOpen={!!connections}
         focusPrompt={promptFocus === selected[0].id} promptFocused={() => setPromptFocus(null)}
         run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} importResult={job => void generation.importResult(job)} /> : undefined} />}
     </div>

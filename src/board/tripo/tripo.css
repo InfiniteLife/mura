@@ -7,9 +7,9 @@
 .tripo-panel h2 { margin:7px 0 17px; font-size:18px }
 .tripo-panel h3 { font-size:13px; margin:18px 0 8px; border-top:1px solid #36383b; padding-top:13px }
 .tripo-field,.tripo-slot { display:grid; gap:5px; margin:10px 0 }
-.tripo-panel :is(select,input,textarea),.tripo-connection input { box-sizing:border-box; width:100%; min-width:0; font:inherit; color:#dededb; border:1px solid #47494c; border-radius:5px; background:#222427; padding:6px 7px }
+.tripo-panel :is(select,input,textarea) { box-sizing:border-box; width:100%; min-width:0; font:inherit; color:#dededb; border:1px solid #47494c; border-radius:5px; background:#222427; padding:6px 7px }
 .tripo-panel textarea { resize:vertical }
-.tripo-panel small,.tripo-hint,.tripo-connection small,.tripo-history small { color:#acacaa; font-size:11px; line-height:1.5; overflow-wrap:anywhere }
+.tripo-panel small,.tripo-hint,.tripo-history small { color:#acacaa; font-size:11px; line-height:1.5; overflow-wrap:anywhere }
 .tripo-slot small { margin-top:-5px }
 .tripo-binding { display:flex; align-items:center; gap:5px }
 .tripo-binding select { flex:1 }
@@ -33,12 +33,10 @@
 .tripo-history { font-size:12px; overflow-wrap:anywhere }
 .tripo-history p { margin:6px 0; line-height:1.45 }
 .tripo-history pre { margin:6px 0; white-space:pre-wrap; max-height:230px; overflow:auto; font-size:10px }
-.tripo-history button,.tripo-result-actions button,.tripo-connection button,.tripo-help { color:#ded1b5; border:1px solid #4d4942; border-radius:5px; padding:5px 7px; margin:3px 3px 3px 0 }
+.tripo-history button,.tripo-result-actions button,.tripo-help { color:#ded1b5; border:1px solid #4d4942; border-radius:5px; padding:5px 7px; margin:3px 3px 3px 0 }
 .tripo-output { display:flex; align-items:center; justify-content:space-between; gap:4px; padding:5px 0 }
 .tripo-runs-dialog { width:min(480px,90vw); max-height:80vh; overflow:auto }
-.tripo-result-actions,.tripo-connection { display:grid; gap:5px; margin-top:12px }
-.tripo-connection { padding:10px 0; font-size:12px }
-.tripo-connection p { color:#e3b3aa }
+.tripo-result-actions { display:grid; gap:5px; margin-top:12px }
 .tripo-activity { font-size:11px; color:#c7b798; padding:2px 6px }
 .studio-library pre { max-height: 16rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .studio-structure { border: 1px solid #47494e; border-radius: 4px; padding: 6px; min-width: 0; }
