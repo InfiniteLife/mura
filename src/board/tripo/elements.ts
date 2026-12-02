@@ -29,10 +29,13 @@ export function addTripoNode(api:API) {
   const node:TripoNode={version:1,config,prompt:'',inputs:slots.flatMap(slot=>selected.filter(e=>fits(slot,e)).slice(0,slot.max).map(e=>({role:slot.role,elementId:e.id})))}
   const p=selected.length ? {x:Math.min(...selected.map(e=>e.x)),y:Math.max(...selected.map(e=>e.y+e.height))+86} :
     viewportCoordsToSceneCoords({clientX:state.offsetLeft+state.width/2-150,clientY:state.offsetTop+state.height/2-35},state)
-  const [el]=convertToExcalidrawElements([{type:'rectangle',...p,width:320,height:64,roughness:0,opacity:0,backgroundColor:'#28292c',fillStyle:'solid',
+  return insertTripoNode(api,node,{x:p.x+160,y:p.y})
+}
+export function insertTripoNode(api:API,node:TripoNode,input:{x:number;y:number}) {
+  const [el]=convertToExcalidrawElements([{type:'rectangle',x:input.x-160,y:input.y,width:320,height:64,roughness:0,opacity:0,backgroundColor:'#28292c',fillStyle:'solid',
     roundness:{type:3},customData:{muraTripoNode:node}}])
   api.setActiveTool({type:'selection'})
-  api.updateScene({elements:[...api.getSceneElementsIncludingDeleted(),el],appState:{selectedElementIds:{[el.id]:true}},captureUpdate:CaptureUpdateAction.IMMEDIATELY})
+  api.updateScene({elements:[...api.getSceneElementsIncludingDeleted(),el],appState:{selectedElementIds:{[el.id]:true},selectedGroupIds:{},editingGroupId:null},captureUpdate:CaptureUpdateAction.IMMEDIATELY})
   return el.id
 }
 export function setTripoNode(api:API,id:string,node:TripoNode) {

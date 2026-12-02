@@ -107,7 +107,9 @@ module.exports = async function verifyWires(page, { noteId, imageId, generatorId
   await undo()
   await page.evaluate(generatorId => {
     const api = window.trial.api, node = api.getSceneElements().find(e => e.id === generatorId)
-    api.updateScene({ elements: [...api.getSceneElements(), ...window.trial.restoreElements([{ ...node, id: 'wire-test-node', x: node.x + 470, version: 1, boundElements: [] }], null)] })
+    // Keep the new wire's midpoint clear of the pill even with a short margin note.
+    const y = Math.max(...api.getSceneElements().map(e => e.y + e.height)) + 160
+    api.updateScene({ elements: [...api.getSceneElements(), ...window.trial.restoreElements([{ ...node, id: 'wire-test-node', x: node.x + 470, y, version: 1, boundElements: [] }], null)] })
   }, generatorId)
   await page.getByRole('button', { name: 'Fit board', exact: true }).click()
   const node = await page.locator('[data-generator-id="wire-test-node"]').boundingBox()

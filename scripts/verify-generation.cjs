@@ -12,6 +12,7 @@ const appRoot = process.env.MURA_CHECK_APP_ROOT || repo
 const liveInstallation = process.argv.includes('--live-installation')
 const visibility = process.argv.includes('--generation-visibility')
 const visibleTestWindow = process.argv.includes('--visible-test-window')
+const hiddenWires = !visibleTestWindow && process.argv.includes('--generation-wires') && require('./fixtures/hidden-frames.cjs')
 const quiet = process.argv.includes('--quiet-generation'), outputCount = quiet ? 4 : 1
 const notifications = process.argv.includes('--generation-notifications')
 const testFocus = process.argv.includes('--generation-focus')
@@ -76,8 +77,9 @@ async function fixture() {
 }
 async function launch(profile) {
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
-  app = await _electron.launch({ executablePath: require('electron'), args: [appRoot, `--user-data-dir=${profile}`, '--verify-board', ...(visibleTestWindow ? ['--verify-visible'] : [])], env })
+  app = await _electron.launch({ executablePath: require('electron'), args: [appRoot, `--user-data-dir=${profile}`, '--verify-board', ...(visibleTestWindow ? ['--verify-visible'] : []), ...(hiddenWires ? hiddenWires.hiddenFrameArgs : [])], env })
   page = await app.firstWindow(); page.setDefaultTimeout(10000)
+  if (hiddenWires) await hiddenWires.enableHiddenFrames(page)
   page.on('pageerror', error => console.error('Renderer error:', error.message))
   await page.waitForFunction(() => window.trial)
 }
@@ -402,6 +404,7 @@ async function run() {
   if (process.argv.includes('--generation-wires')) {
     await require('./verify-generation-wires.cjs')(page, { noteId, imageId, generatorId })
     await page.screenshot({ path: join(output, 'generation-wires.png') })
+    await require('./verify-image-connection-menu.cjs')(page, imageId, output)
     await close(); await launch(profile)
     await page.waitForFunction(() => window.trial.api.getSceneElements().filter(e => e.customData?.muraLink === 'generation').every(e => e.locked && e.opacity === 0))
     assert.equal(await page.locator('[data-generation-wire]').count(), 2)

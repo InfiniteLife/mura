@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CaptureUpdateAction, getSceneVersion, newElementWith, viewportCoordsToSceneCoords } from '@excalidraw/excalidraw'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import type { GenerationJob } from '../shared/generation'
 import { connectGeneration, isGenerator, isGenerationSource, protectGenerationConnections } from './generationElements'
 import { generationResultGroups } from './generationLayout'
-import { connectionTarget, isGenerationConnection } from './generationConnections'
+import { connectionPath, connectionTarget, isGenerationConnection } from './generationConnections'
 import { GenerationWires } from './GenerationWires'
+import { ImageConnectionMenu, type ImageConnectionDrop } from './ImageConnectionMenu'
 import type { TripoActions } from './tripo/useTripo'
 
 export function GenerationOverlay({ api, jobs, busy, commandBusy, run, cancel, details, error, visitGenerator, tripo, tripoEnabled, generationEnabled }: {
@@ -17,8 +18,10 @@ export function GenerationOverlay({ api, jobs, busy, commandBusy, run, cancel, d
 }) {
   const layer = useRef<HTMLDivElement>(null), wire = useRef<SVGPathElement>(null)
   const [items, setItems] = useState<{ elements: readonly ExcalidrawElement[]; nodes: readonly ExcalidrawElement[]; sources: readonly ExcalidrawElement[]; groups: ReturnType<typeof generationResultGroups<ExcalidrawElement>> }>({ elements: [], nodes: [], sources: [], groups: [] })
-  const dragging = useRef<readonly ExcalidrawElement[]>([]), [connecting, setConnecting] = useState(false)
-  const dragStart = useRef({ x: 0, y: 0 })
+  const dragging = useRef<ImageConnectionDrop | null>(null), [connecting, setConnecting] = useState(false)
+  const [menu, setMenu] = useState<(ImageConnectionDrop & { path: string }) | null>(null)
+  const closeMenu = useCallback(() => setMenu(null), [])
+  useEffect(() => { if (busy) closeMenu() }, [busy, closeMenu])
   const connectedNodes = new Set(items.elements.filter(e => !e.isDeleted && isGenerationConnection(e) && e.type === 'arrow').map(e => e.type === 'arrow' ? e.endBinding?.elementId : undefined))
   useEffect(() => {
     let key = ''
@@ -41,32 +44,51 @@ export function GenerationOverlay({ api, jobs, busy, commandBusy, run, cancel, d
     sync(api.getSceneElements(), api.getAppState(), api.getFiles())
     return api.onChange(sync)
   }, [api])
+  function clearDrag() {
+    dragging.current = null; setConnecting(false)
+    wire.current?.setAttribute('d', '')
+  }
   function end(clientX: number, clientY: number) {
-    const sources = dragging.current; dragging.current = []; setConnecting(false)
-    if (wire.current) wire.current.setAttribute('d', '')
-    if (!sources.length || busy) return
+    const start = dragging.current
+    clearDrag()
+    if (!start || busy || api.getAppState().viewModeEnabled || Math.hypot(clientX - start.clientX, clientY - start.clientY) < 4) return
+    const { sources } = start
     const point = viewportCoordsToSceneCoords({ clientX, clientY }, api.getAppState())
     const target = connectionTarget(api.getSceneElements(), 'end', point)
-    if (!target) return
+    if (!target) {
+      // Pointer capture also delivers releases over toolbars and outside the board.
+      const hit = document.elementFromPoint(clientX, clientY)
+      if (hit instanceof HTMLCanvasElement && layer.current?.closest('.board-canvas')?.contains(hit) &&
+          sources.every(s => s.type === 'image' && isGenerationSource(s) && !s.customData?.muraPdf)) {
+        setMenu({ sources, point, clientX, clientY, path: connectionPath(start.point, point) })
+      }
+      return
+    }
     try { for (const source of sources) connectGeneration(api, source.id, target.id) } catch (reason) { error(String(reason)) }
   }
   function handle(sources: readonly ExcalidrawElement[], x: number, y: number, label: string) {
-    return <button className="generation-source" aria-label={label} title={sources.length > 1 ? `Drag all ${sources.length} images to a generation node` : 'Drag to a generation node'} disabled={busy}
+    return <button className="generation-source" aria-label={label} title={sources[0].type === 'image' ? 'Drag to a generation node or drop on the board to create one' : 'Drag to a generation node'} disabled={busy}
       style={{ left: x - 9, top: y - 9 }}
-      onPointerDown={event => { if (event.button !== 0) return; event.preventDefault(); event.stopPropagation(); event.currentTarget.focus(); const rect = event.currentTarget.getBoundingClientRect(); dragStart.current = viewportCoordsToSceneCoords({ clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }, api.getAppState()); dragging.current = sources; setConnecting(true); event.currentTarget.setPointerCapture(event.pointerId) }}
+      onPointerDown={event => {
+        if (event.button !== 0 || !event.isPrimary) return
+        event.preventDefault(); event.stopPropagation(); event.currentTarget.focus()
+        const rect = event.currentTarget.getBoundingClientRect()
+        const point = viewportCoordsToSceneCoords({ clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }, api.getAppState())
+        dragging.current = { sources, point, clientX: event.clientX, clientY: event.clientY }
+        setConnecting(true); event.currentTarget.setPointerCapture(event.pointerId)
+      }}
       onPointerMove={event => {
-        if (!dragging.current.length || !wire.current) return
+        if (!dragging.current || !event.currentTarget.hasPointerCapture(event.pointerId)) return
         const point = viewportCoordsToSceneCoords(event, api.getAppState())
-        const start = dragStart.current
-        wire.current.setAttribute('d', `M ${start.x} ${start.y} C ${start.x} ${start.y + 70}, ${point.x} ${point.y - 70}, ${point.x} ${point.y}`)
-      }} onPointerUp={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); end(event.clientX, event.clientY) }}
-      onPointerCancel={() => { dragging.current = []; setConnecting(false); wire.current?.setAttribute('d', '') }}
-      onKeyDown={event => { if (event.key === 'Escape') { dragging.current = []; setConnecting(false); wire.current?.setAttribute('d', '') } }}>+</button>
+        wire.current?.setAttribute('d', connectionPath(dragging.current.point, point))
+      }} onPointerUp={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) end(event.clientX, event.clientY) }}
+      onPointerCancel={clearDrag} onLostPointerCapture={() => { if (dragging.current) clearDrag() }}
+      onKeyDown={event => { if (event.key === 'Escape') clearDrag() }}>+</button>
   }
   return <div className={`generation-overlay ${connecting ? 'connecting' : ''}`}>
     <div ref={layer} className="generation-scene">
       <GenerationWires api={api} elements={items.elements} busy={busy} error={error} />
-      <svg className="generation-wire"><path ref={wire} /></svg>
+      <svg className="generation-wire"><path ref={wire} d={menu?.path ?? ''} /></svg>
       {items.groups.map(group => {
         const generator = items.nodes.find(node => node.id === group.generatorId)
         return <div key={group.id} className="generation-results" data-result-group={group.id} style={{ left: group.x, top: group.y, width: group.width, height: group.height }}>
@@ -104,5 +126,7 @@ export function GenerationOverlay({ api, jobs, busy, commandBusy, run, cancel, d
       {items.sources.length === 1 && items.sources[0].customData?.muraGenerationResult && <button className="generation-origin" aria-label="Jump to generator" title="Go to the producing generator. Alt+Left returns here." disabled={busy}
         style={{ left: items.sources[0].x, top: items.sources[0].y + items.sources[0].height + 4 }} onClick={() => visitGenerator(items.sources[0].customData!.muraGenerationResult)}>Generator</button>}
     </div>
+    {menu && !busy && <ImageConnectionMenu api={api} drop={menu} anchor={layer.current!.closest('.board-canvas')!.querySelector<HTMLElement>('.excalidraw')!}
+      close={closeMenu} details={details} error={error} generationEnabled={generationEnabled} tripoEnabled={tripoEnabled} />}
   </div>
 }

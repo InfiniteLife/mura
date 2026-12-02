@@ -13,15 +13,19 @@ export const isGenerator = (element: ExcalidrawElement) => !!element.customData?
 export const isGenerationSource = (element: ExcalidrawElement) => !element.customData?.muraMesh && !isGenerator(element) && (element.type === 'image' || element.type === 'text' && !element.containerId || !!element.customData?.muraNote)
 export function addGenerator(api: ExcalidrawImperativeAPI, config: GenerationConfig = { version: 1, provider: 'codex', prompt: '' }, sourceIds?: string[], editImageId?: string) {
   const state = api.getAppState(), selected = api.getSceneElements().filter(e => (sourceIds ? sourceIds.includes(e.id) : state.selectedElementIds[e.id]) && isGenerationSource(e))
-  const point = selected.length ? { x: (Math.min(...selected.map(e => e.x)) + Math.max(...selected.map(e => e.x + e.width))) / 2 - 180, y: Math.max(...selected.map(e => e.y + e.height)) + 100 }
-    : viewportCoordsToSceneCoords({ clientX: state.offsetLeft + state.width / 2 - 180, clientY: state.offsetTop + state.height / 2 - 32 }, state)
+  const input = selected.length ? { x: (Math.min(...selected.map(e => e.x)) + Math.max(...selected.map(e => e.x + e.width))) / 2, y: Math.max(...selected.map(e => e.y + e.height)) + 100 }
+    : viewportCoordsToSceneCoords({ clientX: state.offsetLeft + state.width / 2, clientY: state.offsetTop + state.height / 2 - 32 }, state)
+  return insertGenerator(api, config, selected, input, editImageId)
+}
+export function insertGenerator(api: ExcalidrawImperativeAPI, config: GenerationConfig, selected: readonly ExcalidrawElement[], input: { x: number; y: number }, editImageId?: string) {
   const cover = editImageId && selected.find(e => e.id === editImageId && e.type === 'image' && hasImageStack(e))
   const editTarget = cover ? { muraEditStack: { coverId: cover.id, collectionId: cover.customData!.muraStack.collectionId || cover.id } } : {}
   // Keep the filled native hit target for dragging/binding; the overlay draws the pill.
-  const [element] = convertToExcalidrawElements([{ type: 'rectangle', ...point, width: 360, height: 64, roughness: 0, strokeWidth: 1, opacity: 0,
+  const [element] = convertToExcalidrawElements([{ type: 'rectangle', x: input.x - 180, y: input.y, width: 360, height: 64, roughness: 0, strokeWidth: 1, opacity: 0,
     strokeColor: '#a58d68', backgroundColor: '#27292d', fillStyle: 'solid', roundness: { type: 3 }, customData: { muraGenerator: config, ...editTarget } }])
-  api.updateScene({ elements: [...api.getSceneElements(), element], appState: { selectedElementIds: { [element.id]: true } }, captureUpdate: CaptureUpdateAction.IMMEDIATELY })
-  for (const source of selected) connectGeneration(api, source.id, element.id)
+  let elements: readonly ExcalidrawElement[] = [...api.getSceneElementsIncludingDeleted(), element]
+  for (const source of selected) elements = withGenerationConnection(elements, source.id, element.id)
+  api.updateScene({ elements, appState: { selectedElementIds: { [element.id]: true }, selectedGroupIds: {}, editingGroupId: null }, captureUpdate: CaptureUpdateAction.IMMEDIATELY })
   return element.id
 }
 export function configureGenerator(api: ExcalidrawImperativeAPI, id: string, config: GenerationConfig) {

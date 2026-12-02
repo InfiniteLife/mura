@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef } from 'react'
+import { Fragment, useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 
-export type TreeMenuAction = { label: string; run: () => void }
+export type TreeMenuAction = { label: string; group?: string; run: () => void }
 export function TreeMenu({ x, y, label, actions, close, anchor }: {
   x: number; y: number; label: string; actions: TreeMenuAction[]
   close: () => void; anchor: HTMLElement
@@ -37,8 +37,11 @@ export function TreeMenu({ x, y, label, actions, close, anchor }: {
       if (next !== null) { event.preventDefault(); items[next].focus() }
     }}>
     <div className="tree-menu-title">{label}</div>
-    {actions.map(action => <button key={action.label} role="menuitem" onClick={() => {
-      close(); anchor.focus(); action.run()
-    }}>{action.label}</button>)}
+    {actions.map((action, index) => <Fragment key={action.label}>
+      {action.group && action.group !== actions[index - 1]?.group && <div className="tree-menu-group">{action.group}</div>}
+      <button role="menuitem" aria-description={action.group} onClick={() => {
+        close(); anchor.focus(); action.run()
+      }}>{action.label}</button>
+    </Fragment>)}
   </div>, window.document.body)
 }

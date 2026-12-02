@@ -29,8 +29,13 @@ off. No server is stopped and no provider settings or pending outputs are erased
 2. Add ordinary text, a note, or an image. Select inputs and click **Image
    generation** to create a connected node, or create the node first.
 3. To add another input, select it and drag its **+** handle onto the node.
-   Dropping it on empty space cancels the unfinished wire. Ordinary drawing
-   arrows are not executable connections.
+   Drop an image's **+** on open canvas to choose a connected node instead.
+   The menu lists enabled image providers and compatible Tripo steps. Choosing
+   one places its input at the drop and opens Details without running anything.
+   **Escape** or clicking outside dismisses the menu; **Undo** removes the new
+   node and its connections together. This also works from a result strip's
+   **+** with all its images. A blank drop from text or a note still cancels
+   the wire. Ordinary drawing arrows are not executable connections.
 4. Select the node to edit its provider, additional prompt, workflow bindings,
    and workflow settings in the existing **Details** panel. Remove connections
    there, **Alt+left-click** a wire, or right-click it and choose **Disconnect**. Renaming an input does
