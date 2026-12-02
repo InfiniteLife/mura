@@ -38,6 +38,37 @@ async function launch(profile) {
   assert.equal(await page.evaluate(() => window.trial.revision), pin.revision)
   assert.ok(page.url().startsWith('file:///'))
 }
+async function verifyCanvasMenu() {
+  const canvas = page.locator('canvas.interactive')
+  const menu = page.locator('.excalidraw .context-menu')
+  const view = () => page.evaluate(() => {
+    const { scrollX, scrollY, zoom } = window.trial.api.getAppState()
+    return { scrollX, scrollY, zoom: zoom.value }
+  })
+  const box = await canvas.boundingBox(), original = await view()
+  const right = box.x + box.width, bottom = box.y + box.height
+  const centerX = box.x + box.width / 2, centerY = box.y + box.height / 2
+  async function check(x, y) {
+    await page.mouse.click(x, y)
+    await page.mouse.click(x, y, { button: 'right' })
+    await menu.waitFor()
+    await page.waitForFunction(() => document.activeElement?.matches('.excalidraw .popover'))
+    const bounds = await menu.boundingBox()
+    assert.deepEqual(await canvas.boundingBox(), box, 'Opening the menu moved the canvas')
+    assert.deepEqual(await view(), original)
+    assert.ok(bounds.x >= box.x && bounds.x + bounds.width <= right &&
+      bounds.y >= box.y && bounds.y + bounds.height <= bottom, 'Menu clipped by canvas edge')
+    await page.keyboard.press('Escape')
+    await menu.waitFor({ state: 'hidden' })
+    assert.deepEqual(await canvas.boundingBox(), box)
+    return bounds
+  }
+  const size = await check(centerX, centerY)
+  // Overrun the edges by less than the toolbar/sidebar offsets, not just at the corners.
+  await check(centerX, bottom - size.height + box.y / 2)
+  await check(right - size.width + Math.min(box.x / 2, size.width / 2), centerY)
+  await check(centerX, bottom - 8)
+}
 async function drop() {
   return page.evaluate(async () => {
     const transfer = new DataTransfer(), sources = []
@@ -63,6 +94,9 @@ async function run() {
   const preferences = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences())
   assert.equal(preferences.sandbox, true); assert.equal(preferences.contextIsolation, true); assert.equal(preferences.nodeIntegration, false)
   passed('Source-built editor loads from local files with secure desktop settings')
+
+  await verifyCanvasMenu()
+  passed('Empty canvas context menu fits without moving the board')
 
   const sources = await drop(); await count(2)
   const stored = await page.evaluate(async () => Promise.all(Object.values(window.trial.api.getFiles()).map(async file => {

@@ -105,6 +105,10 @@ permanently needed or universally compatible.
   The host supplies the optional `projectImageBudget` prop in bytes; its local
   declaration matches the patched SDK interface. Recheck the viewport fixture
   and `node scripts/verify-original-navigation.cjs` including the first return paint.
+- `0011-canvas-context-menu.patch`: fit the drawing menu in editor-local
+  coordinates. Subtracting the toolbar and sidebar offsets twice let the menu
+  overflow, so focusing it scrolled the canvas. `npm run check:board` checks
+  menu bounds and canvas position after left/right clicks near both edges.
 
 Image fitting, import ownership, wheel zoom and adaptive grid live in `src/board/`
 and use public SDK APIs. Prefer this separation for new work. Patch files are
