@@ -208,7 +208,7 @@ async function verify() {
   })
   await button('Image generation').click()
   const provider=page.getByRole('combobox',{name:'Provider',exact:true})
-  assert.deepEqual(await provider.locator('option').allTextContents(),['Codex','ComfyUI','Tripo'])
+  assert.deepEqual(await provider.locator('option').allTextContents(),['Codex','ComfyUI','Tripo (developer API)'])
   assert.equal(await provider.inputValue(),'tripo','Tripo-only profiles use the shared image node without enabling local providers')
   await require('./check-ai-connections.cjs')(app,page,captures)
   const count=page.getByRole('group',{name:'Output image count'})

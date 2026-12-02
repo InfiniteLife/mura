@@ -1,4 +1,4 @@
-// Input constraints from authenticated Tripo Studio discovery, 2026-11-28.
+// Input constraints from authenticated Tripo Studio discovery, 2026-12-02.
 // Only reviewed tool names can cross the native boundary; no account or asset data.
 export const studioContracts = {
   tripo_cancel_model_task: { type: 'object', properties: {
@@ -22,7 +22,7 @@ export const studioContracts = {
     size_bytes: {"maximum":104857600,"minimum":1,"type":"integer"},
   }, required: ["format","size_bytes"] },
   tripo_export_model: { type: 'object', properties: {
-    export_orientation: {"enum":["","+x","-x","+y","-y","+z","-z"],"type":"string"},
+    export_orientation: {"enum":["+x","-x","+y","-y","+z","-z"],"type":"string"},
     export_vertex_colors: {"type":"boolean"},
     fbx_preset: {"enum":["blender","3dsmax","mixamo"],"type":"string"},
     format: {"enum":["glb","fbx","obj","stl","usdz","3mf"],"type":"string"},
@@ -37,7 +37,7 @@ export const studioContracts = {
     idempotency_key: {"maxLength":128,"minLength":1,"type":"string"},
     image_id: {"maxLength":36,"minLength":1,"type":"string"},
     image_key: {"maxLength":1024,"minLength":1,"type":"string"},
-    model: {"enum":["","default"],"type":"string"},
+    model: {"enum":["default"],"type":"string"},
   }, required: ["idempotency_key"] },
   tripo_generate_pbr: { type: 'object', properties: {
     idempotency_key: {"maxLength":128,"minLength":1,"type":"string"},
@@ -81,7 +81,7 @@ export const studioContracts = {
     idempotency_key: {"maxLength":128,"minLength":1,"type":"string"},
     image_id: {"maxLength":36,"minLength":1,"type":"string"},
     image_key: {"maxLength":1024,"minLength":1,"type":"string"},
-    model_version: {"enum":["v2.5-20250123","v3.0-20250812","v3.1-20260211","Nexus-v1.0-20260214","Nexus-v2.0-20260801"],"type":"string"},
+    model_version: {"maxLength":128,"minLength":1,"type":"string"},
     pbr: {"type":"boolean"},
     quad: {"type":"boolean"},
     segmentation_granularity: {"enum":["simple","balanced","detailed"],"type":"string"},
@@ -139,7 +139,7 @@ export const studioContracts = {
     geometry_quality: {"enum":["standard","detailed"],"type":"string"},
     idempotency_key: {"maxLength":128,"minLength":1,"type":"string"},
     left: {"maxLength":1024,"minLength":1,"type":"string"},
-    model_version: {"enum":["v2.5-20250123","v3.0-20250812","v3.1-20260211","Nexus-v1.0-20260214","Nexus-v2.0-20260801"],"type":"string"},
+    model_version: {"maxLength":128,"minLength":1,"type":"string"},
     pbr: {"type":"boolean"},
     quad: {"type":"boolean"},
     right: {"maxLength":1024,"minLength":1,"type":"string"},
@@ -182,7 +182,7 @@ export const studioContracts = {
   tripo_split_image: { type: 'object', properties: {
     idempotency_key: {"maxLength":128,"minLength":1,"type":"string"},
     image_id: {"maxLength":36,"minLength":1,"type":"string"},
-    model: {"enum":["","default"],"type":"string"},
+    model: {"enum":["default"],"type":"string"},
     resource_key: {"maxLength":1024,"minLength":1,"type":"string"},
   }, required: ["idempotency_key"] },
   tripo_text_to_model: { type: 'object', properties: {
@@ -192,7 +192,7 @@ export const studioContracts = {
     generate_parts: {"type":"boolean"},
     geometry_quality: {"enum":["standard","detailed"],"type":"string"},
     idempotency_key: {"maxLength":128,"minLength":1,"type":"string"},
-    model_version: {"enum":["v2.5-20250123","v3.0-20250812","v3.1-20260211","Nexus-v1.0-20260214","Nexus-v2.0-20260801"],"type":"string"},
+    model_version: {"maxLength":128,"minLength":1,"type":"string"},
     negative_prompt: {"maxLength":2000,"minLength":0,"type":"string"},
     pbr: {"type":"boolean"},
     prompt_text: {"maxLength":2000,"minLength":1,"type":"string"},
@@ -228,7 +228,7 @@ export const studioContracts = {
   tripo_upscale_image: { type: 'object', properties: {
     idempotency_key: {"maxLength":128,"minLength":1,"type":"string"},
     image_id: {"maxLength":36,"minLength":1,"type":"string"},
-    model: {"enum":["","default"],"type":"string"},
+    model: {"enum":["default"],"type":"string"},
     resource_key: {"maxLength":1024,"minLength":1,"type":"string"},
   }, required: ["idempotency_key"] },
   tripo_uv_unwrap: { type: 'object', properties: {

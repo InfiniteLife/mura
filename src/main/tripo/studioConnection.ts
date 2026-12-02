@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { CodexRpc } from '../generation/codexProtocol'
@@ -12,8 +12,18 @@ export { studioTools, type StudioTool } from '../../shared/tripoStudioSchema'
 const endpoint = 'https://msapi.tripo3d.ai/mcp'
 const scopes = ['openid', 'offline_access', 'asset:read', 'asset:download', 'asset:upload', 'asset:create', 'asset:edit', 'task:read', 'task:cancel']
 
+const studioHome = (profile: string) => join(profile, 'tripo-studio-codex')
+
+export async function hasStudioProfile(profile: string) {
+  try { return (await stat(studioHome(profile))).isDirectory() }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+    throw error
+  }
+}
+
 async function studioLaunch(profile: string) {
-  const home = join(profile, 'tripo-studio-codex')
+  const home = studioHome(profile)
   const name = 'mura-tripo-' + createHash('sha256').update(home).digest('hex').slice(0, 16)
   const { settings } = await readGenerationSettings(profile)
   const executable = await findCodex(settings.codexPath)

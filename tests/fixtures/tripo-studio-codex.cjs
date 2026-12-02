@@ -6,7 +6,7 @@ const imageTask='0206a838-3c83-4e02-a753-bbe93529a9af',imageIds=['9984d3d5-c849-
 const tools = Object.fromEntries(['tripo_text_to_model','tripo_image_to_model','tripo_create_image_upload_grant','tripo_get_model_task',
   'tripo_get_model_asset','tripo_get_model_task_by_idempotency_key','tripo_generate_multiview_images','tripo_get_image_task','tripo_get_image_asset',
   'tripo_list_model_assets','tripo_cancel_model_task','tripo_export_model'].map(k=>[k,{name:k,inputSchema:{
-    type:'object',properties:{model_version:{enum:['v3.1-20260211','Nexus-v2.0-20260801']}}}}]))
+    type:'object',properties:{model_version:{type:'string',minLength:1,maxLength:128,description:'Explicit model version'}}}}]))
 const toolResult = structuredContent => ({content:[],structuredContent})
 function result({method,params:p}) {
   if (method==='initialize') return {}

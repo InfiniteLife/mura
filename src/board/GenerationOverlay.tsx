@@ -104,15 +104,17 @@ export function GenerationOverlay({ api, jobs, busy, commandBusy, run, cancel, d
         const tripoRun = tripo.runs.find(r => r.generatorId === node.id), tripoRunning = tripoRun?.status === 'running'
         const enabled = usingTripo ? tripoEnabled : generationEnabled
         const count = config.tripo?.count ?? 1
+        const openDetails = () => {
+          api.updateScene({ appState: { selectedElementIds: { [node.id]: true } }, captureUpdate: CaptureUpdateAction.NEVER }); details()
+        }
         return <div key={node.id} className="generation-node" data-generator-id={node.id}
           style={{ left: node.x, top: node.y, width: node.width, height: node.height, transform: `rotate(${node.angle}rad)` }}>
           {(!connectedNodes.has(node.id) || connecting) && <span className="generation-input" title="Drop text or image connections here" />}
-          <button className="generation-title" disabled={busy} onClick={() => {
-            api.updateScene({ appState: { selectedElementIds: { [node.id]: true } }, captureUpdate: CaptureUpdateAction.NEVER }); details()
-          }} title="Edit generation settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9Z" /></svg><span>{config.provider === 'comfyui' && config.workflow?.name || 'Image generation'}</span></button>
-          <span className="generation-provider">{usingTripo ? 'Tripo' : config.provider === 'comfyui' ? 'ComfyUI' : 'Codex'}</span>
+          <button className="generation-title" disabled={busy} onClick={openDetails} title="Edit generation settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9Z" /></svg><span>{config.provider === 'comfyui' && config.workflow?.name || 'Image generation'}</span></button>
+          <span className="generation-provider">{usingTripo ? 'Tripo API' : config.provider === 'comfyui' ? 'ComfyUI' : 'Codex'}</span>
           <div className="generation-node-bottom">
-            {usingTripo ? <button disabled={commandBusy || !enabled || !tripoRunning && tripo.runs.some(r => r.status === 'running')}
+            {usingTripo && enabled && !tripoRunning && !tripo.apiReady ? <button disabled={busy} onClick={openDetails} title="See Studio MCP options and prompt-edit providers">Options</button>
+              : usingTripo ? <button disabled={commandBusy || !enabled || !tripoRunning && tripo.runs.some(r => r.status === 'running')}
               onClick={() => void (tripoRunning ? tripo.stop(tripoRun) : tripo.start(node.id))}>{tripoRunning ? 'Stop watching' : `Generate ${count}`}</button>
               : <button disabled={commandBusy || !enabled || !running && jobs.some(j => j.status === 'running')} onClick={() => running ? cancel(job) : run(node.id)}>{running ? 'Cancel' : 'Generate'}</button>}
           </div>

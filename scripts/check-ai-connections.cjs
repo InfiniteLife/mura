@@ -32,7 +32,7 @@ module.exports = async function checkConnections(app, page, captures) {
     await trigger.click()
     await selected('Tripo')
     await dialog.getByText('Using TRIPO_API_KEY from this computer.').waitFor()
-    await dialog.getByText('Connection not checked.').waitFor()
+    await dialog.getByText('Not connected.',{exact:true}).waitFor()
     assert.equal(await page.locator('dialog[open]').count(), 1)
     await page.keyboard.press('Escape')
     assert.ok(await trigger.evaluate(el => el === document.activeElement))

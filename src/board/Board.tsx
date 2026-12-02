@@ -105,7 +105,7 @@ export function Board() {
   const tripoOn=!!toolSettings && tripoEnabled(toolSettings)
   const imageNodesEnabled = generationEnabled || tripoOn
   const imageNodesActive = imageNodesEnabled && toolChange !== 'disabling'
-  const tripo=useTripo(api,workspace,importing,tripoOn)
+  const tripo=useTripo(api,workspace,importing,tripoOn,!!connections)
   const [tripoHistory,setTripoHistory]=useState(false)
   const tripoDialog=useRef<HTMLDialogElement>(null)
   useEffect(()=>{ if(tripoHistory && tripoOn) tripoDialog.current?.showModal() },[tripoHistory,tripoOn])

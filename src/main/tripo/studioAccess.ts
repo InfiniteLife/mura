@@ -1,12 +1,15 @@
 import { net, shell } from 'electron'
-import type { TripoConfig } from '../../shared/tripoCatalog'
+import { describeTripo, type TripoConfig } from '../../shared/tripoCatalog'
+import { isDeepStrictEqual } from 'node:util'
+import { studioContracts } from '../../shared/tripoStudioContracts'
 import { StudioClient } from './studioClient'
-import { StudioConnection, type StudioTool } from './studioConnection'
+import { hasStudioProfile, StudioConnection, type StudioTool } from './studioConnection'
 import { record } from './clientHttp'
 
 import { isStudioImageTask, studioStage, studioTool } from '../../shared/tripoStudioSteps'
 
 export async function checkStudio(profile: string) {
+  if (!await hasStudioProfile(profile)) return { signedIn: false, textToMesh: false, imageToMesh: false }
   const connection = await StudioConnection.open(profile)
   try {
     const { signedIn, tools } = await connection.catalog()
@@ -46,7 +49,12 @@ export async function openStudioClient(profile: string, config: TripoConfig, mod
     if (mode === 'start' && tool.endsWith('_to_model')) {
       const schema = tools[tool].inputSchema
       const version = record(schema) && record(schema.properties) && schema.properties.model_version
-      if (!record(version) || !Array.isArray(version.enum) || !version.enum.includes(config.model)) {
+      // Studio now accepts a bounded version string. Keep Mura's reviewed
+      // model list and still respect servers that advertise an explicit enum.
+      const { description: _, ...constraints } = record(version) ? version : {}
+      const supported = Array.isArray(constraints.enum) ? constraints.enum.includes(config.model)
+        : isDeepStrictEqual(constraints, studioContracts.tripo_image_to_model.properties.model_version)
+      if (!supported || !config.model || !describeTripo(config).models.includes(config.model)) {
         throw new Error('The connected Studio tool does not advertise this model version. No inputs were sent.')
       }
     }

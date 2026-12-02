@@ -6,8 +6,16 @@ import { placeTripoResults } from './elements'
 import { rememberEditingConfig } from '../generationEditing'
 
 const empty:TripoRun[]=[]
-export function useTripo(api:API|null,workspace:ReturnType<typeof useProject>,importing:MutableRefObject<boolean>,enabled:boolean) {
+export function useTripo(api:API|null,workspace:ReturnType<typeof useProject>,importing:MutableRefObject<boolean>,enabled:boolean,connectionsOpen:boolean) {
   const {project,revision}=workspace
+  const [apiReady,setApiReady]=useState(false)
+  useEffect(()=>{
+    if (!enabled || connectionsOpen) { setApiReady(false); return }
+    let active=true
+    void window.desktop.tripo.credentials().then(status=>{if(active)setApiReady(status.configured)})
+      .catch(error=>{if(active)workspace.setError(String(error))})
+    return ()=>{active=false}
+  },[enabled,connectionsOpen])
   const session=useMemo(()=>({abort:new AbortController(),fresh:new Set<string>(),listing:0}),[enabled,project?.token,revision])
   useLayoutEffect(()=>{
     session.abort=new AbortController()
@@ -69,6 +77,6 @@ export function useTripo(api:API|null,workspace:ReturnType<typeof useProject>,im
   async function save(runId:string,outputId:string) { await action(async token=>{
     if (await window.desktop.tripo.export(token,runId,outputId) && current()) workspace.setMessage('Saved the original Tripo output')
   }) }
-  return {runs,pending,start,resume,stop,add,save}
+  return {runs,pending,apiReady,start,resume,stop,add,save}
 }
 export type TripoActions=ReturnType<typeof useTripo>

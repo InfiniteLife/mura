@@ -58,7 +58,6 @@ export function TripoPanel({item,api,actions,busy,enabled,settings,connections}:
         {[...new Set(TRIPO_OPERATIONS.map(o=>o.group))].map(group=><optgroup key={group} label={group.startsWith('Studio MCP')?group:'Developer API: '+group}>{TRIPO_OPERATIONS.filter(o=>o.group===group).map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</optgroup>)}
       </select></label>
       {d.models.length>0 && <label className="tripo-field">Model<select aria-label="Model" value={node.config.model??d.models[0]} onChange={e=>change({...node.config,model:e.target.value})}>
-        {studio && <option disabled value="web-only-h35">HD 3.5 Preview (web Studio only)</option>}
         {d.models.map(m=><option key={m} value={m}>{studio?studioModelLabel(m):m}</option>)}</select></label>}
       {d.maxCount>1 && <div className="tripo-field"><span>Output images</span><div role="group" aria-label="Output image count" className="tripo-count">
         {[1,2,3,4].map(n=><button type="button" key={n} aria-pressed={count===n} onClick={()=>change({...node.config,count:n})}>{n}</button>)}</div></div>}

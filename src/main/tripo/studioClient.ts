@@ -50,6 +50,8 @@ export class StudioClient {
       const k = key.toLowerCase()
       if (typeof value !== 'string' || /[\x00-\x1f]/.test(value) || value.length > 2048 ||
           !(k === 'content-type' && value === mime || k === 'content-length' && value === String(bytes.length) ||
+            k === 'if-none-match' && value === '*' ||
+            k === 'x-amz-meta-owner-user-id' && /^[a-zA-Z0-9_-]{1,128}$/.test(value) ||
             /^(content-md5|x-amz-checksum-(crc32c?|crc64nvme|sha1|sha256)|x-amz-content-sha256)$/.test(k))) {
         throw new Error('Unsupported required header in the Studio upload grant. No file was sent.')
       }

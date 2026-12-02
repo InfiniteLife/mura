@@ -30,8 +30,12 @@ export function registerTripoIpc(window:BrowserWindow,profile:string,active:(tok
   const on=(name:string,action:(...args:any[])=>unknown)=>handle('tripo-'+name,(...args)=>tools.useTripo(()=>action(...args)))
   let preparing:AbortController|undefined, closing=false
   let preparationDone:Promise<void>|undefined
+  let checking:ReturnType<typeof checkStudio>|undefined
   const closingClients=new Set<Promise<void>>()
   async function exclusive<T>(fn:(signal:AbortSignal)=>Promise<T>,duringRun=false) {
+    // Closing and reopening Connections can overlap discovery. Finish that
+    // read before starting work rather than rejecting the user's next action.
+    if (checking) await checking.catch(()=>{})
     if (preparing || (!duringRun && runs.busy) || closing) throw new Error('Another Tripo action is in progress.')
     preparing=new AbortController()
     let finished!:()=>void
@@ -50,7 +54,7 @@ export function registerTripoIpc(window:BrowserWindow,profile:string,active:(tok
   on('credentials',()=>keys().status())
   on('save-key',(value:unknown)=>keys().save(value as string))
   on('clear-key',()=>keys().clear())
-  on('studio-status',()=>exclusive(()=>checkStudio(profile)))
+  on('studio-status',()=>checking ??= exclusive(()=>checkStudio(profile),true).finally(()=>{checking=undefined}))
   on('studio-connect',()=>exclusive(signal=>signInStudio(profile,signal)))
   on('studio-disconnect',()=>exclusive(()=>disconnectStudio(profile)))
   on('studio-lookup',(tool:StudioTool,args:Record<string,unknown>,save:boolean)=>exclusive(signal=>studioLookup(profile,window,tool,args,save,signal),true))

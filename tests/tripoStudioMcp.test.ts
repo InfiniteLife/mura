@@ -13,17 +13,19 @@ const args = { family:'hd', model_version:'v3.1-20260211', texture:false, prompt
 
 describe('Tripo Studio adapter', () => {
   it('sends exactly the declared original image bytes to the grant without credentials', async () => {
-    const call=vi.fn().mockResolvedValue(grant()), fetcher=vi.fn<typeof fetch>().mockResolvedValue(new Response())
+    const call=vi.fn().mockResolvedValue(grant({required_headers:{'Content-Type':'image/png','Content-Length':'3',
+      'If-None-Match':'*','X-Amz-Meta-Owner-User-Id':'fixture-owner'}})), fetcher=vi.fn<typeof fetch>().mockResolvedValue(new Response())
     const studio=new StudioClient(call,fetcher), bytes=Buffer.from('fixture').subarray(2,5)
     expect(await studio.upload(bytes,'image.png','image/png')).toBe('objects/ref.png')
     expect(call).toHaveBeenCalledWith('tripo_create_image_upload_grant',{content_type:'image/png',size_bytes:3},undefined)
     const [target,init]=fetcher.mock.calls[0]
     expect(String(target)).toBe(url)
     expect(init).toMatchObject({method:'PUT',credentials:'omit',redirect:'manual'})
-    expect([...new Headers(init!.headers).entries()]).toEqual([['content-type','image/png']])
+    expect([...new Headers(init!.headers).entries()]).toEqual([['content-type','image/png'],['if-none-match','*'],['x-amz-meta-owner-user-id','fixture-owner']])
     expect(Buffer.from(await (init!.body as Blob).arrayBuffer())).toEqual(bytes)
   })
   it.each([{upload_url:'http://127.0.0.1/secret'}, {expire_time:'yesterday'}, {required_headers:{Authorization:'no'}},
+    {required_headers:{'if-none-match':'other'}}, {required_headers:{'x-amz-meta-owner-user-id':'bad\r\nvalue'}},
     {required_headers:{'content-type':'image/jpeg'}}])('rejects an unsafe grant before upload', async fields => {
     const fetcher=vi.fn(), studio=new StudioClient(vi.fn().mockResolvedValue(grant(fields)),fetcher)
     await expect(studio.upload(Buffer.from('fixture'),'image.png','image/png')).rejects.toThrow()

@@ -88,7 +88,7 @@ export function studioStage(c:TripoConfig) {
     if (key==='face_limit' && t==='tripo_smart_low_poly_model' && s.quad===true) f.max=10000
     fields.push(f)
   }
-  return {fields,slots,note:t.endsWith('_to_model')?'H3.5 Preview is available in web Studio, not in the current MCP modeling tools.':
+  return {fields,slots,note:t.endsWith('_to_model')?'Mura supports HD 2.5, 3.0, 3.1 and Smart Mesh P1/P2.':
     isStudioImageTask(t)?'Produces images from an existing reference. For a new image from text, choose Text to image under Developer API.':undefined}
 }
 

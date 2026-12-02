@@ -9,6 +9,8 @@ import { useComfyStatus } from './useComfyStatus'
 import { inputAssignments, moveInput, rememberEditingConfig } from './generationEditing'
 import { CaptureUpdateAction } from '@excalidraw/excalidraw'
 import { defaultTripoConfig } from '../shared/tripoCatalog'
+import { studioOperations } from '../shared/tripoStudioSteps'
+import { insertTripoNode } from './tripo/elements'
 import { TripoImageSettings } from './tripo/TripoImageSettings'
 import { TripoHistory } from './tripo/TripoPanel'
 import type { TripoActions } from './tripo/useTripo'
@@ -86,7 +88,7 @@ function GenerationPanelBody({ api, item, job, busy, commandBusy, run, cancel, i
     } catch (error) { if (active.current) setError(String(error)) } finally { if (active.current) setLoading(false) }
   }
   const elements = api.getSceneElements(), inputs = inputAssignments(elements, item.id)
-  const hasImages = inputs.some(i => i.kind === 'image')
+  const images = inputs.filter(i => i.kind === 'image'), hasImages = images.length > 0
   const tripoRuns = tripo.runs.filter(r => r.generatorId === item.id), tripoRunning = tripoRuns.find(r => r.status === 'running')
   const usingTripo = config.provider === 'tripo', providerEnabled = usingTripo ? tripoEnabled : generationEnabled
   const changingProvider = commandBusy || job?.status === 'running' || !!tripoRunning
@@ -96,9 +98,23 @@ function GenerationPanelBody({ api, item, job, busy, commandBusy, run, cancel, i
     <label>Provider<select aria-label="Provider" value={config.provider} disabled={changingProvider} onChange={event => {
       const provider = event.target.value as GenerationConfig['provider']
       update({ ...config, provider, ...(provider === 'tripo' && !config.tripo ? { tripo: defaultTripoConfig(hasImages ? 'image-to-image' : 'text-to-image') } : {}) })
-    }}><option value="codex">Codex</option><option value="comfyui">ComfyUI</option><option value="tripo">Tripo</option></select></label>
+    }}><option value="codex">Codex</option><option value="comfyui">ComfyUI</option><option value="tripo">Tripo (developer API)</option></select></label>
     <button className="generation-connection-settings" aria-haspopup="dialog" onClick={() => connections(config.provider)}>AI connections...</button>
     {!providerEnabled && <p>This provider is off. Its settings and connections are preserved. <button onClick={settings}>Open settings</button> to enable {usingTripo ? 'Tripo' : 'Image generation'}.</p>}
+    {usingTripo && providerEnabled && <>
+      {!tripo.apiReady && <p role="status">No Tripo API key configured. Studio MCP cannot generate or edit images with a prompt. Choose Codex or an image workflow in ComfyUI to use your prompt.</p>}
+      <details className="tripo-options" open={!tripo.apiReady || undefined}>
+        <summary>Tripo Studio MCP image steps</summary>
+        <p>Add a separate step using one image, not the prompt. This node stays unchanged. Nothing runs yet.</p>
+        {images.length !== 1 ? <p>Connect exactly one image for turnaround, upscale or split.</p> :
+          studioOperations.filter(op => op.output === 'image').map(op =>
+            <button key={op.id} className="details-copy" disabled={busy || changingProvider} onClick={() => {
+              insertTripoNode(api, { version: 1, config: defaultTripoConfig(op.id), prompt: '',
+                inputs: [{ role: 'image', elementId: images[0].source!.id }] },
+              { x: item.x + item.width / 2, y: item.y + item.height + 86 })
+            }}>{op.label}</button>)}
+      </details>
+    </>}
     <label>Additional prompt<textarea ref={prompt} aria-label="Additional prompt" rows={4} value={config.prompt} disabled={busy} placeholder="Or connect text directly from your board" onChange={event => update({ ...config, prompt: event.target.value })} /></label>
     <section className="generation-inputs"><h3>Connected inputs</h3>
       {!inputs.length && <p>Select text, a note, or an image and drag its + handle onto this node.</p>}
@@ -157,7 +173,7 @@ function GenerationPanelBody({ api, item, job, busy, commandBusy, run, cancel, i
     {!usingTripo && job && <p className="generation-job-message">{job.message}</p>}
     {!usingTripo && job?.status === 'running' && <progress aria-label="Generation progress" max={1} value={job.progress} />}
     {usingTripo ? <>
-      <button className="primary details-copy" disabled={commandBusy || !providerEnabled || !tripoRunning && tripo.runs.some(r => r.status === 'running')} onClick={() => void (tripoRunning ? tripo.stop(tripoRunning) : tripo.start(item.id))}>
+      <button className="primary details-copy" disabled={commandBusy || !providerEnabled || !tripoRunning && (!tripo.apiReady || tripo.runs.some(r => r.status === 'running'))} onClick={() => void (tripoRunning ? tripo.stop(tripoRunning) : tripo.start(item.id))}>
         {tripoRunning ? 'Stop watching' : `Generate ${config.tripo!.count ?? 1} image${config.tripo!.count === 1 ? '' : 's'}`}
       </button>
       <TripoHistory runs={tripoRuns} actions={tripo} busy={commandBusy || !tripoEnabled} />

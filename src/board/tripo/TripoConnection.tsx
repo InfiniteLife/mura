@@ -3,7 +3,8 @@ import type { StudioStatus } from '../../shared/tripo'
 import { StudioLibrary } from './StudioLibrary'
 
 function StudioAccount() {
-  const [status,setStatus]=useState<StudioStatus>(), [pending,setPending]=useState(''), [error,setError]=useState('')
+  const [status,setStatus]=useState<StudioStatus>(), [pending,setPending]=useState('check'), [error,setError]=useState('')
+  useEffect(()=>{ void act('check') },[])
   async function act(action:'check'|'connect'|'disconnect') {
     setPending(action);setError('')
     try {
@@ -13,12 +14,12 @@ function StudioAccount() {
     } catch(e) { setError(String(e)); setStatus(undefined) } finally { setPending('') }
   }
   return <section className="connection-group" aria-label="Tripo Studio MCP"><h3>Tripo Studio MCP</h3>
-    <p>Use your Studio account for turnaround images, models, animation and export.</p>
-    <p role="status">{pending==='connect' ? 'Complete sign-in in your browser.' : pending ? 'Checking connection...' : !status ? 'Connection not checked.' :
+    <p>Studio MCP can generate turnaround views, upscale or split an image. It cannot edit images with a prompt. Modeling, animation and export also use Studio steps.</p>
+    <p role="status">{pending==='connect' ? 'Complete sign-in in your browser.' : pending ? 'Checking connection...' : !status ? 'Could not verify your Studio sign-in. Retry the connection check.' :
       !status.signedIn ? 'Not connected.' : status.textToMesh && status.imageToMesh ? 'Connected. Both modeling tools are available.' : 'Signed in, but one or more modeling tools are unavailable.'}</p>
     {status?.signedIn && <small>{status.availableTools} Studio tools available to this connection.</small>}
     <div className="connection-actions">
-    {!status?.signedIn && <button type="button" disabled={!!pending} onClick={()=>void act('connect')}>Connect Studio account</button>}
+    {status?.signedIn===false && <button type="button" disabled={!!pending} onClick={()=>void act('connect')}>Connect Studio account</button>}
     {status?.signedIn && !status.fullAccess && <button type="button" disabled={!!pending} onClick={()=>void act('connect')}>Authorize editing and task cancellation</button>}
     <button type="button" disabled={!!pending} onClick={()=>void act('check')}>Check Studio connection</button>
     {status?.signedIn && <button type="button" disabled={!!pending} onClick={()=>void act('disconnect')}>Disconnect Studio account</button>}
@@ -42,7 +43,7 @@ export function TripoConnection({ draftChanged }: { draftChanged: (dirty: boolea
       editKey('');setSource((await window.desktop.tripo.credentials()).source)
     } catch(e){setError(String(e))} finally {setPending(false)}
   }
-  return <><section className="connection-group" aria-label="Tripo developer API"><h3>Tripo developer API</h3>
+  return <><StudioAccount/><section className="connection-group" aria-label="Tripo developer API"><h3>Tripo developer API</h3>
     <p>Image generation, prompt edits and Developer API steps require a key. API credits are billed separately from Studio.</p>
     {source && <p role="status">{source==='environment' ? 'Using TRIPO_API_KEY from this computer.' : source==='stored' ? 'A key is saved in OS-protected storage.' : 'No API key saved.'}</p>}
     {source!=='environment' && (source || error) && <form onSubmit={event=>{event.preventDefault();if(!pending && key.trim())void change(false)}}>
@@ -55,5 +56,5 @@ export function TripoConnection({ draftChanged }: { draftChanged: (dirty: boolea
       </div>
     </form>}
     {error && <p role="alert">{error}</p>}
-  </section><StudioAccount/></>
+  </section></>
 }

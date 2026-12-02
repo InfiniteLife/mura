@@ -9,7 +9,12 @@ Connecting a reference image to **Image generation > Tripo** automatically selec
 **Edit or fuse images**, including on existing nodes. Mura keeps a compatible
 model and settings, or shows the edit model it uses instead. Disconnect all
 image wires to use **Text to image**. Connecting a wire never submits a task.
-Both modes require a developer API key, even when Studio is connected.
+Both modes require a developer API key, even when Studio is connected. Without
+one the canvas shows **Options** instead of Generate. With a single connected
+image, expand **Tripo Studio MCP image steps** in Details and choose turnaround,
+upscale or split to add a separate Studio step. It keeps the original node and
+prompt intact. Studio MCP does not accept image-edit prompts; use Codex or
+an image-edit workflow in ComfyUI for a prompted edit without the Tripo API.
 
 ## Assign the selected board object
 
@@ -26,7 +31,7 @@ is undoable and does not upload anything or start a task.
 
 ## Use Studio credits instead of API credits
 
-Use **Check Studio connection** to check a previous sign-in, or **Connect Studio account** and approve the personal account in your browser. Mura uses the installed Codex executable as the MCP client, with a separate profile and OS keyring entry. No ChatGPT prompt or generation session is run, no global connector is installed, and the renderer receives neither tokens nor signed URLs. **Disconnect Studio account** removes this connection's local authorization.
+Opening **AI connections > Tripo** checks an existing Studio profile, including after restarting Mura. If verification fails, retry **Check Studio connection**; a failed check does not sign you out. If not signed in, choose **Connect Studio account** and approve the personal account in your browser. Mura uses the installed Codex executable as the MCP client, with a separate profile and OS keyring entry. No ChatGPT prompt or generation session is run, no global connector is installed, and the renderer receives neither tokens nor signed URLs. **Disconnect Studio account** removes this connection's local authorization.
 
 On a saved board, choose **Tripo step > Operation**. The **Studio MCP** groups use Studio credits and quotas; **Developer API** uses the API key and its separate balance. Mura never switches between them automatically. Previously connected accounts can use **Check Studio connection > Authorize editing and task cancellation** to grant the additional permissions.
 
@@ -34,7 +39,7 @@ On a saved board, choose **Tripo step > Operation**. The **Studio MCP** groups u
 | --- | --- |
 | Generate a new image from a prompt, edit or fuse images, or choose 1-4 candidates | **Image generation > Provider > Tripo**. Set image mode, model, count, size, rendering quality, format and other model-specific options. Uses the developer API, not Studio credits. |
 | Generate a turnaround, split a reference into subjects, or upscale it | **Studio MCP: Images**. Connect an original board image or specify a Studio image ID or uploaded key. Each returned image is a separate board result. |
-| Create geometry from text, an image, or named views | **Studio MCP: Modeling**. Choose HD 2.5, 3.0, 3.1, or Smart Mesh P1/P2. Controls follow the model: face budget, triangles/quads, symmetry, geometry quality, parts, negative prompt, texture detail, PBR and lighting removal. [H3.5 Preview](https://www.tripo3d.ai/blog/tripo-h3-5) is available in the web Studio; the authenticated MCP modeling schemas explicitly exclude it. |
+| Create geometry from text, an image, or named views | **Studio MCP: Modeling**. Choose HD 2.5, 3.0, 3.1, or Smart Mesh P1/P2. Controls follow the model: face budget, triangles/quads, symmetry, geometry quality, parts, negative prompt, texture detail, PBR and lighting removal. Studio accepts a version string; Mura limits it to these five models. |
 | Process or deliver an asset | **Studio MCP: Processing**. Import/copy, remesh, smart low-poly, unwrap UVs, texture, generate PBR, upscale textures, segment/complete parts, rig, create motion from ordered segments, retarget, or export. The form shows the operation's own settings, including per-format export controls. |
 | Find a model ID, inspect its parts, browse motions, page through tasks, save an existing original, or cancel a cloud task | Expand **Studio assets & tasks** in step Details or **AI connections > Tripo**. Lookups are explicit. Cancellation requires separate confirmation and is not a refund. **Upload image/model** uses a native picker and asks before sending the file; only the opaque input key is returned. |
 
@@ -66,5 +71,11 @@ supporting Undo. New Tripo image nodes keep their settings while switching
 between Codex, ComfyUI and Tripo. See [image generation](generation.md).
 
 Mura asks for confirmation before sending any board references and before a potentially billable task. It never submits when opening a board, editing settings, importing results or opening Studio. On 2026-11-28 authenticated discovery returned 39 Studio MCP tools: 20 creation/processing operations, 17 lookup/list/cancellation tools, and two upload grants. No personal assets were queried. Requests, transfers, recovery, and board delivery were verified with fixtures, not paid live runs. The reviewed input contracts are pinned in `src/shared/tripoStudioContracts.ts`; new tools must be reviewed before exposing them.
+
+On 2026-12-02, authenticated discovery still returned 39 tools. One authorized
+live Studio MCP turnaround in hidden Electron uploaded a synthetic lantern and
+returned four 1024 x 1024 JPEGs. A fresh launch found the same Studio sign-in
+and all four saved views, without an API key. This did not test prompt editing
+or any other live creation operation.
 
 Run `npm run check:tripo-contracts` for an explicit read-only comparison of those inputs with the signed-in service. It does not run jobs or read account assets.
