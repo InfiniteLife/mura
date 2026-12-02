@@ -4,3 +4,5 @@
 *.tsx text eol=lf
 *.json text eol=lf
 *.yml text eol=lf
+# Unified patches contain space-prefixed empty context lines.
+*.patch text eol=lf whitespace=-blank-at-eol

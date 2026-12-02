@@ -1,0 +1,42 @@
+.tripo-lines { position:absolute; left:0; top:0; width:1px; height:1px; overflow:visible; pointer-events:none }
+.tripo-lines path { fill:none; stroke:#94866e; stroke-width:1.4; opacity:.7 }
+.tripo-pill .generation-title { flex:initial; max-width:75% }
+.tripo-pill .generation-node-status { pointer-events:none }
+.tripo-panel { color:#dbd9d4; font-size:12px }
+.tripo-panel fieldset { padding:0; margin:0; border:0; min-width:0 }
+.tripo-panel h2 { margin:7px 0 17px; font-size:18px }
+.tripo-panel h3 { font-size:13px; margin:18px 0 8px; border-top:1px solid #36383b; padding-top:13px }
+.tripo-field,.tripo-slot { display:grid; gap:5px; margin:10px 0 }
+.tripo-panel :is(select,input,textarea) { box-sizing:border-box; width:100%; min-width:0; font:inherit; color:#dededb; border:1px solid #47494c; border-radius:5px; background:#222427; padding:6px 7px }
+.tripo-panel textarea { resize:vertical }
+.tripo-panel small,.tripo-hint,.tripo-history small { color:#acacaa; font-size:11px; line-height:1.5; overflow-wrap:anywhere }
+.tripo-slot small { margin-top:-5px }
+.tripo-binding { display:flex; align-items:center; gap:5px }
+.tripo-binding select { flex:1 }
+.tripo-use-selected { display:grid; place-items:center; width:40px; height:40px; border:1px solid #595248; border-radius:5px; color:#e0c79e; background:#302e2a; }
+.tripo-use-selected:not(:disabled):hover,.tripo-use-selected:focus-visible { background:#443d33; border-color:#b39771; }
+.tripo-use-selected:disabled { cursor:default; }
+.tripo-selection-hint { font-size:11px; line-height:1.45; color:#bdb7ad; overflow-wrap:anywhere; }
+.tripo-input-shelf { border-bottom:1px solid var(--border); padding:12px 18px 6px; }
+.tripo-shelf-header,.tripo-return-step { display:flex; align-items:center; justify-content:space-between; }
+.tripo-return-step { gap:5px; text-align:left; color:#ead7ba; font-size:14px; font-weight:600; }
+.tripo-return-step:hover { text-decoration:underline; }
+.tripo-binding img { width:30px; height:30px; object-fit:contain; background:#17191b; border-radius:3px }
+.tripo-count { display:flex; border:1px solid #555049; border-radius:6px; overflow:hidden }
+.tripo-count button { flex:1; padding:6px; background:#242629; color:#c8c7c3 }
+.tripo-count button[aria-pressed=true],button.tripo-submit { background:#d4bd97; color:#231f1a }
+.tripo-submit { width:100%; border-radius:6px; padding:9px; font-weight:600 }
+.tripo-panel button:disabled,.tripo-history button:disabled { opacity:.5 }
+.tripo-charge { font-size:11px; line-height:1.5; color:#cebaa0 }
+.tripo-options,.tripo-history>details { border:1px solid #414348; border-radius:5px; padding:8px; margin:8px 0 }
+.tripo-options summary,.tripo-history summary { cursor:pointer; font-weight:500; overflow-wrap:anywhere }
+.tripo-history { font-size:12px; overflow-wrap:anywhere }
+.tripo-history p { margin:6px 0; line-height:1.45 }
+.tripo-history pre { margin:6px 0; white-space:pre-wrap; max-height:230px; overflow:auto; font-size:10px }
+.tripo-history button,.tripo-result-actions button,.tripo-help { color:#ded1b5; border:1px solid #4d4942; border-radius:5px; padding:5px 7px; margin:3px 3px 3px 0 }
+.tripo-output { display:flex; align-items:center; justify-content:space-between; gap:4px; padding:5px 0 }
+.tripo-runs-dialog { width:min(480px,90vw); max-height:80vh; overflow:auto }
+.tripo-result-actions { display:grid; gap:5px; margin-top:12px }
+.tripo-activity { font-size:11px; color:#c7b798; padding:2px 6px }
+.studio-library pre { max-height: 16rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.studio-structure { border: 1px solid #47494e; border-radius: 4px; padding: 6px; min-width: 0; }

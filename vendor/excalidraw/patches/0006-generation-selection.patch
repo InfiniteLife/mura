@@ -1,0 +1,158 @@
+diff --git a/packages/excalidraw/actions/actionClipboard.tsx b/packages/excalidraw/actions/actionClipboard.tsx
+index e9e241b713e002d9b2110d812b4b596e1b801ca1..ab70e855257cd4d109b7c55e27a4f36e496b61cd 100644
+--- a/packages/excalidraw/actions/actionClipboard.tsx
++++ b/packages/excalidraw/actions/actionClipboard.tsx
+@@ -15,6 +15,7 @@ import { t } from "../i18n";
+ import { isFirefox } from "../constants";
+ import { DuplicateIcon, cutIcon, pngIcon, svgIcon } from "../components/icons";
+ import { CaptureUpdateAction } from "../store";
++import { includeMuraConnections } from "../scene/selection";
+ 
+ export const actionCopy = register({
+   name: "copy",
+@@ -22,11 +23,14 @@ export const actionCopy = register({
+   icon: DuplicateIcon,
+   trackEvent: { category: "element" },
+   perform: async (elements, appState, event: ClipboardEvent | null, app) => {
+-    const elementsToCopy = app.scene.getSelectedElements({
+-      selectedElementIds: appState.selectedElementIds,
+-      includeBoundTextElement: true,
+-      includeElementsInFrames: true,
+-    });
++    const elementsToCopy = includeMuraConnections(
++      elements,
++      app.scene.getSelectedElements({
++        selectedElementIds: appState.selectedElementIds,
++        includeBoundTextElement: true,
++        includeElementsInFrames: true,
++      }),
++    );
+ 
+     try {
+       await copyToClipboard(elementsToCopy, app.files, event);
+diff --git a/packages/excalidraw/actions/actionDuplicateSelection.tsx b/packages/excalidraw/actions/actionDuplicateSelection.tsx
+index b28e831c82e812ea9f6dd8f82f5789f422b8f204..d40b3202fa3173eb2e2fbdbd6c8f5b08319a04af 100644
+--- a/packages/excalidraw/actions/actionDuplicateSelection.tsx
++++ b/packages/excalidraw/actions/actionDuplicateSelection.tsx
+@@ -41,6 +41,7 @@ import {
+ import {
+   excludeElementsInFramesFromSelection,
+   getSelectedElements,
++  includeMuraConnections,
+ } from "../scene/selection";
+ import { CaptureUpdateAction } from "../store";
+ 
+@@ -166,10 +167,13 @@ const duplicateElements = (
+   elements = normalizeElementOrder(elements);
+ 
+   const idsOfElementsToDuplicate = arrayToMap(
+-    getSelectedElements(elements, appState, {
+-      includeBoundTextElement: true,
+-      includeElementsInFrames: true,
+-    }),
++    includeMuraConnections(
++      elements,
++      getSelectedElements(elements, appState, {
++        includeBoundTextElement: true,
++        includeElementsInFrames: true,
++      }),
++    ),
+   );
+ 
+   // Ids of elements that have already been processed so we don't push them
+diff --git a/packages/excalidraw/components/App.tsx b/packages/excalidraw/components/App.tsx
+index c58563e21f06f0bb2d9e58d04e61e0a83bcd6ec8..8897c68345013e51f5bb56bb18500b99c1dc7e45 100644
+--- a/packages/excalidraw/components/App.tsx
++++ b/packages/excalidraw/components/App.tsx
+@@ -365,6 +365,7 @@ import {
+ import {
+   excludeElementsInFramesFromSelection,
+   makeNextSelectedElementIds,
++  includeMuraConnections,
+ } from "../scene/selection";
+ import { actionPaste } from "../actions/actionClipboard";
+ import {
+@@ -8442,13 +8443,14 @@ class App extends React.Component<AppProps, AppState> {
+             const oldIdToDuplicatedId = new Map();
+             const hitElement = pointerDownState.hit.element;
+             const selectedElementIds = new Set(
+-              this.scene
+-                .getSelectedElements({
++              includeMuraConnections(
++                this.scene.getElementsIncludingDeleted(),
++                this.scene.getSelectedElements({
+                   selectedElementIds: this.state.selectedElementIds,
+                   includeBoundTextElement: true,
+                   includeElementsInFrames: true,
+-                })
+-                .map((element) => element.id),
++                }),
++              ).map((element) => element.id),
+             );
+ 
+             const elements = this.scene.getElementsIncludingDeleted();
+diff --git a/packages/excalidraw/element/newElement.ts b/packages/excalidraw/element/newElement.ts
+index 7d1f1491073a70baf023f14cf07b7ba5e6a9bd11..d522015225aa8b0d540ad5bcd388ee6607e6c1ab 100644
+--- a/packages/excalidraw/element/newElement.ts
++++ b/packages/excalidraw/element/newElement.ts
+@@ -662,7 +662,10 @@ export const duplicateElement = <TElement extends ExcalidrawElement>(
+     editingGroupId,
+     (groupId) => {
+       if (!groupIdMapForOperation.has(groupId)) {
+-        groupIdMapForOperation.set(groupId, regenerateId());
++        groupIdMapForOperation.set(
++          groupId,
++          `${groupId.startsWith("mura-results:") ? "mura-results:" : ""}${regenerateId()}`,
++        );
+       }
+       return groupIdMapForOperation.get(groupId)!;
+     },
+@@ -734,7 +737,10 @@ export const duplicateElements = (
+     if (clonedElement.groupIds) {
+       clonedElement.groupIds = clonedElement.groupIds.map((groupId) => {
+         if (!groupNewIdsMap.has(groupId)) {
+-          groupNewIdsMap.set(groupId, regenerateId());
++          groupNewIdsMap.set(
++            groupId,
++            `${groupId.startsWith("mura-results:") ? "mura-results:" : ""}${regenerateId()}`,
++          );
+         }
+         return groupNewIdsMap.get(groupId)!;
+       });
+diff --git a/packages/excalidraw/scene/selection.ts b/packages/excalidraw/scene/selection.ts
+index 3ca91cd50a6b224ce5f94eee08e3caa55940cec9..a7ec1dd6f00c1f909a740fbcb903028d660c885e 100644
+--- a/packages/excalidraw/scene/selection.ts
++++ b/packages/excalidraw/scene/selection.ts
+@@ -219,6 +219,32 @@ export const getSelectedElements = (
+   return selectedElements;
+ };
+ 
++// Only clipboard/duplication callers opt in. Ordinary selection, locking and
++// stacking must not include wires or change their workflow input ordering.
++export const includeMuraConnections = (
++  elements: ElementsMapOrArray,
++  selected: readonly ExcalidrawElement[],
++) => {
++  const ids = new Set(selected.map((element) => element.id));
++  for (const element of elements.values()) {
++    if (
++      !element.isDeleted &&
++      element.type === "arrow" &&
++      element.customData?.muraLink === "generation" &&
++      element.startBinding &&
++      element.endBinding &&
++      ids.has(element.startBinding.elementId) &&
++      ids.has(element.endBinding.elementId) &&
++      !ids.has(element.id)
++    ) {
++      ids.add(element.id);
++    }
++  }
++  // Frame children can already include some wires. Preserve scene order because
++  // Mura uses that order for workflow input slots.
++  return Array.from(elements.values()).filter((element) => ids.has(element.id));
++};
++
+ export const getTargetElements = (
+   elements: ElementsMapOrArray,
+   appState: Pick<

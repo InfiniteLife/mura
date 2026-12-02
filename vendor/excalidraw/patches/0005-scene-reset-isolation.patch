@@ -1,0 +1,136 @@
+diff --git a/packages/excalidraw/actions/actionClipboard.tsx b/packages/excalidraw/actions/actionClipboard.tsx
+index fffe7b377a2f9986ce312570a49044c1ea414097..e9e241b713e002d9b2110d812b4b596e1b801ca1 100644
+--- a/packages/excalidraw/actions/actionClipboard.tsx
++++ b/packages/excalidraw/actions/actionClipboard.tsx
+@@ -53,6 +53,7 @@ export const actionPaste = register({
+   label: "labels.paste",
+   trackEvent: { category: "element" },
+   perform: async (elements, appState, data, app) => {
++    const resetVersion = app.scene.resetVersion;
+     let types;
+     try {
+       types = await readSystemClipboard();
+@@ -85,6 +86,9 @@ export const actionPaste = register({
+     }
+ 
+     try {
++      if (app.scene.resetVersion !== resetVersion) {
++        return false;
++      }
+       app.pasteFromClipboard(createPasteEvent({ types }));
+     } catch (error: any) {
+       console.error(error);
+diff --git a/packages/excalidraw/actions/manager.tsx b/packages/excalidraw/actions/manager.tsx
+index f378438004389f1a910a611c25b9777ee262a2f9..6fd5634c9e064cd6e50bc7e3f2009486e71c4106 100644
+--- a/packages/excalidraw/actions/manager.tsx
++++ b/packages/excalidraw/actions/manager.tsx
+@@ -60,8 +60,11 @@ export class ActionManager {
+   ) {
+     this.updater = (actionResult) => {
+       if (isPromiseLike(actionResult)) {
++        const resetVersion = app.scene.resetVersion;
+         actionResult.then((actionResult) => {
+-          return updater(actionResult);
++          if (app.scene.resetVersion === resetVersion) {
++            return updater(actionResult);
++          }
+         });
+       } else {
+         return updater(actionResult);
+diff --git a/packages/excalidraw/components/App.tsx b/packages/excalidraw/components/App.tsx
+index a4a106eff1d07c7d2026d1c43bc2d8dfdc13fd4b..c58563e21f06f0bb2d9e58d04e61e0a83bcd6ec8 100644
+--- a/packages/excalidraw/components/App.tsx
++++ b/packages/excalidraw/components/App.tsx
+@@ -2252,6 +2252,8 @@ class App extends React.Component<AppProps, AppState> {
+    */
+   private resetScene = withBatchedUpdates(
+     (opts?: { resetLoadingState: boolean }) => {
++      this.scene.resetVersion++;
++      this.cancelInProgressAnimation?.();
+       this.scene.replaceAllElements([]);
+       this.setState((state) => ({
+         ...getDefaultAppState(),
+@@ -2998,6 +3000,7 @@ class App extends React.Component<AppProps, AppState> {
+ 
+   public pasteFromClipboard = withBatchedUpdates(
+     async (event: ClipboardEvent) => {
++      const resetVersion = this.scene.resetVersion;
+       const isPlainPaste = !!IS_PLAIN_PASTE;
+ 
+       // #686
+@@ -3033,6 +3036,9 @@ class App extends React.Component<AppProps, AppState> {
+       // (something something security)
+       let file = event?.clipboardData?.files[0];
+       const data = await parseClipboard(event, isPlainPaste);
++      if (this.scene.resetVersion !== resetVersion) {
++        return;
++      }
+       if (!file && !isPlainPaste) {
+         if (data.mixedContent) {
+           return this.addElementsFromMixedContentPaste(data.mixedContent, {
+@@ -3061,6 +3067,10 @@ class App extends React.Component<AppProps, AppState> {
+         }
+       }
+ 
++      if (this.scene.resetVersion !== resetVersion) {
++        return;
++      }
++
+       // prefer spreadsheet data over image file (MS Office/Libre Office)
+       if (isSupportedImageFile(file) && !data.spreadsheet) {
+         if (!this.isToolSupported("image")) {
+@@ -3114,6 +3124,9 @@ class App extends React.Component<AppProps, AppState> {
+           try {
+             const { elements: skeletonElements, files = {} } =
+               await api.parseMermaidToExcalidraw(data.text);
++            if (this.scene.resetVersion !== resetVersion) {
++              return;
++            }
+ 
+             const elements = convertToExcalidrawElements(skeletonElements, {
+               regenerateIds: true,
+@@ -3133,6 +3146,9 @@ class App extends React.Component<AppProps, AppState> {
+           }
+         }
+ 
++        if (this.scene.resetVersion !== resetVersion) {
++          return;
++        }
+         const nonEmptyLines = normalizeEOL(data.text)
+           .split(/\n+/)
+           .map((s) => s.trim())
+@@ -10232,8 +10248,12 @@ class App extends React.Component<AppProps, AppState> {
+   };
+ 
+   private handleAppOnDrop = async (event: React.DragEvent<HTMLDivElement>) => {
++    const resetVersion = this.scene.resetVersion;
+     // must be retrieved first, in the same frame
+     const { file, fileHandle } = await getFileFromEvent(event);
++    if (this.scene.resetVersion !== resetVersion) {
++      return;
++    }
+     const { x: sceneX, y: sceneY } = viewportCoordsToSceneCoords(
+       event,
+       this.state,
+diff --git a/packages/excalidraw/scene/Scene.ts b/packages/excalidraw/scene/Scene.ts
+index 99bb9e1e4ad554e25c8d6808500a9565a424a4a3..68c8712cafbd19472f1fb00a5ca5cc925d753156 100644
+--- a/packages/excalidraw/scene/Scene.ts
++++ b/packages/excalidraw/scene/Scene.ts
+@@ -105,6 +105,9 @@ const isIdKey = (elementKey: ElementKey): elementKey is ElementIdKey => {
+ };
+ 
+ class Scene {
++  // A host scene replacement invalidates work started on the previous board.
++  resetVersion = 0;
++
+   // ---------------------------------------------------------------------------
+   // static methods/props
+   // ---------------------------------------------------------------------------
+@@ -339,6 +342,7 @@ class Scene {
+   }
+ 
+   destroy() {
++    this.resetVersion++;
+     this.elements = [];
+     this.nonDeletedElements = [];
+     this.nonDeletedFramesLikes = [];

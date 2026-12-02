@@ -1,0 +1,17 @@
+diff --git a/packages/excalidraw/fonts/ExcalidrawFontFace.ts b/packages/excalidraw/fonts/ExcalidrawFontFace.ts
+index 9d8b9f78a7aec5fa3f9862f69649871f7e8f4b89..44327c53de00060363c2208a6f38cadeb654f837 100644
+--- a/packages/excalidraw/fonts/ExcalidrawFontFace.ts
++++ b/packages/excalidraw/fonts/ExcalidrawFontFace.ts
+@@ -163,8 +163,10 @@ export class ExcalidrawFontFace {
+       });
+     }
+ 
+-    // fallback url for bundled fonts
+-    urls.push(new URL(assetUrl, ExcalidrawFontFace.ASSETS_FALLBACK_URL));
++    // An explicit asset path is authoritative, including offline desktop builds.
++    if (!urls.length) {
++      urls.push(new URL(assetUrl, ExcalidrawFontFace.ASSETS_FALLBACK_URL));
++    }
+ 
+     return urls;
+   }

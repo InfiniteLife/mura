@@ -1,0 +1,74 @@
+{
+  "name": "mura",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mura development workspace",
+  "type": "module",
+  "main": "out/main/index.js",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "setup:shortcuts": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install-shortcuts.ps1",
+    "start": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/launch-desktop.ps1",
+    "check:desktop": "node scripts/verify-desktop.cjs",
+    "check:tabs": "node scripts/verify-tabs.cjs",
+    "check:stacks": "node scripts/verify-image-stacks.cjs",
+    "check:mesh": "node scripts/verify-mesh-viewer.cjs",
+    "check:pdf": "node scripts/verify-pdf.cjs",
+    "check:tripo": "node scripts/verify-tripo-workflow.cjs",
+    "check:tripo-contracts": "node scripts/check-tripo-contracts.cjs",
+    "check:tripo-studio": "node scripts/verify-tripo-studio.cjs",
+    "check:settings": "node scripts/verify-settings.cjs",
+    "check:tools": "node scripts/verify-tools.cjs",
+    "check:generation": "node scripts/verify-generation.cjs",
+    "setup:electron": "install-electron",
+    "setup:excalidraw": "node scripts/excalidraw.mjs prepare",
+    "excalidraw:check-upstream": "node scripts/excalidraw.mjs check-upstream",
+    "dev": "electron-vite dev",
+    "dev:legacy": "electron-vite dev --mode legacy",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "npm run typecheck && electron-vite build",
+    "build:legacy": "npm run typecheck && electron-vite build --mode legacy",
+    "check:board": "node scripts/verify-board.cjs",
+    "check:project": "node scripts/verify-project.cjs",
+    "check:workbench": "node scripts/verify-workbench.cjs",
+    "check:notes": "node scripts/verify-note-layout.cjs"
+  },
+  "dependencies": {
+    "@excalidraw/excalidraw": "0.18.1",
+    "@tldraw/assets": "5.6.0",
+    "pdfjs-dist": "6.5.438",
+    "react": "19.2.1",
+    "react-dom": "19.2.1",
+    "three": "0.187.0",
+    "tldraw": "5.6.0"
+  },
+  "overrides": {
+    "@excalidraw/excalidraw": {
+      "nanoid": "3.3.20",
+      "@excalidraw/mermaid-to-excalidraw": {
+        "nanoid": "5.1.16",
+        "lodash-es": "4.18.1",
+        "katex": "0.18.2"
+      }
+    }
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.187.0",
+    "@vitejs/plugin-react": "6.0.1",
+    "dotenv": "16.0.1",
+    "electron": "45.3.2",
+    "electron-vite": "6.0.0",
+    "esbuild": "0.28.2",
+    "esbuild-sass-plugin": "3.7.0",
+    "playwright": "1.65.1",
+    "typescript": "5.8.3",
+    "vite": "8.3.8",
+    "vitest": "5.1.0"
+  }
+}

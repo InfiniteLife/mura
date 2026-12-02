@@ -1,0 +1,12 @@
+{
+  "clip": { "class_type": "CLIPLoader", "inputs": { "clip_name": "qwen_3_4b_fp8_mixed.safetensors", "type": "lumina2", "device": "default" }, "_meta": { "title": "Text encoder" } },
+  "vae": { "class_type": "VAELoader", "inputs": { "vae_name": "ae.safetensors" } },
+  "model": { "class_type": "UNETLoader", "inputs": { "unet_name": "z_image_turbo_int8_convrot.safetensors", "weight_dtype": "default" } },
+  "sampling": { "class_type": "ModelSamplingAuraFlow", "inputs": { "model": ["model", 0], "shift": 3, "sampling": "flow" } },
+  "prompt": { "class_type": "CLIPTextEncode", "inputs": { "text": "A weathered stone archway with a warm amber lantern in a misty pine forest, painterly game environment concept art", "clip": ["clip", 0] }, "_meta": { "title": "Prompt from Mura" } },
+  "negative": { "class_type": "ConditioningZeroOut", "inputs": { "conditioning": ["prompt", 0] } },
+  "canvas": { "class_type": "EmptySD3LatentImage", "inputs": { "width": 768, "height": 768, "batch_size": 1 }, "_meta": { "title": "Image size" } },
+  "sampler": { "class_type": "KSampler", "inputs": { "seed": 42, "steps": 8, "cfg": 1, "sampler_name": "res_multistep", "scheduler": "simple", "denoise": 1, "model": ["sampling", 0], "positive": ["prompt", 0], "negative": ["negative", 0], "latent_image": ["canvas", 0] } },
+  "decode": { "class_type": "VAEDecode", "inputs": { "samples": ["sampler", 0], "vae": ["vae", 0] } },
+  "save": { "class_type": "SaveImage", "inputs": { "filename_prefix": "Mura/z-image", "images": ["decode", 0] } }
+}

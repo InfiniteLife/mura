@@ -1,0 +1,13 @@
+diff --git a/packages/excalidraw/components/App.tsx b/packages/excalidraw/components/App.tsx
+index 8897c68345013e51f5bb56bb18500b99c1dc7e45..312ee1309e5501e9755254d54353acad75eb1ba3 100644
+--- a/packages/excalidraw/components/App.tsx
++++ b/packages/excalidraw/components/App.tsx
+@@ -3073,7 +3073,7 @@ class App extends React.Component<AppProps, AppState> {
+       }
+ 
+       // prefer spreadsheet data over image file (MS Office/Libre Office)
+-      if (isSupportedImageFile(file) && !data.spreadsheet) {
++      if (isSupportedImageFile(file) && !data.spreadsheet && !data.elements) {
+         if (!this.isToolSupported("image")) {
+           this.setState({ errorMessage: t("errors.imageToolNotSupported") });
+           return;

@@ -14,3 +14,5 @@ playwright-report/
 .dev.vars.*
 *.log
 .planning/
+output/
+.cache/

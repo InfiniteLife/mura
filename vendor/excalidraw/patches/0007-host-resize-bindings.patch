@@ -1,0 +1,94 @@
+diff --git a/packages/excalidraw/element/binding.ts b/packages/excalidraw/element/binding.ts
+index e716b860f51d00dc49423f20068777988c177c2f..683f0988267db9cf3a557212093af2a97127bbfe 100644
+--- a/packages/excalidraw/element/binding.ts
++++ b/packages/excalidraw/element/binding.ts
+@@ -842,7 +842,7 @@ export const updateBoundElements = (
+       ...(changedElement.id === element.endBinding?.elementId
+         ? { endBinding: bindings.endBinding }
+         : {}),
+-    });
++    }, elementsMap as NonDeletedSceneElementsMap);
+ 
+     const boundText = getBoundTextElement(element, elementsMap);
+     if (boundText && !boundText.isDeleted) {
+diff --git a/packages/excalidraw/element/linearElementEditor.ts b/packages/excalidraw/element/linearElementEditor.ts
+index b616268a6761d9ff9236ab3b02e0d2f65a17768a..fd34841063a3fcd0556ea0025ad02690c7bd0ea8 100644
+--- a/packages/excalidraw/element/linearElementEditor.ts
++++ b/packages/excalidraw/element/linearElementEditor.ts
+@@ -286,7 +286,7 @@ export class LinearElementEditor {
+ 
+         const [width, height] = LinearElementEditor._getShiftLockedDelta(
+           element,
+-          elementsMap,
++        elementsMap,
+           referencePoint,
+           pointFrom(scenePointerX, scenePointerY),
+           event[KEYS.CTRL_OR_CMD] ? null : app.getEffectiveGridSize(),
+@@ -1260,6 +1260,7 @@ export class LinearElementEditor {
+       startBinding?: PointBinding | null;
+       endBinding?: PointBinding | null;
+     },
++    elementsMap?: NonDeletedSceneElementsMap,
+   ) {
+     const { points } = element;
+ 
+@@ -1303,6 +1304,7 @@ export class LinearElementEditor {
+             dragging || targetPoint.isDragging === true,
+           false,
+         ),
++          elementsMap,
+       },
+     );
+   }
+@@ -1416,6 +1418,7 @@ export class LinearElementEditor {
+     options?: {
+       isDragging?: boolean;
+       zoom?: AppState["zoom"];
++      elementsMap?: NonDeletedSceneElementsMap;
+     },
+   ) {
+     if (isElbowArrow(element)) {
+@@ -1443,6 +1446,7 @@ export class LinearElementEditor {
+ 
+       mutateElement(element, updates, true, {
+         isDragging: options?.isDragging,
++        elementsMap: options?.elementsMap,
+       });
+     } else {
+       const nextCoords = getElementPointsCoords(element, nextPoints);
+diff --git a/packages/excalidraw/element/mutateElement.ts b/packages/excalidraw/element/mutateElement.ts
+index cfff5c82678b26f2689014181db929e9074ef19d..582de03e88298304508a828b7f0e61b3ae01ebcb 100644
+--- a/packages/excalidraw/element/mutateElement.ts
++++ b/packages/excalidraw/element/mutateElement.ts
+@@ -27,6 +27,7 @@ export const mutateElement = <TElement extends Mutable<ExcalidrawElement>>(
+     // If true, the elbow arrow tries to bind to the nearest element. If false
+     // it tries to keep the same bound element, if any.
+     isDragging?: boolean;
++    elementsMap?: NonDeletedSceneElementsMap;
+   },
+ ): TElement => {
+   let didChange = false;
+@@ -45,7 +46,9 @@ export const mutateElement = <TElement extends Mutable<ExcalidrawElement>>(
+       typeof endBinding !== "undefined") // manual binding to element
+   ) {
+     const elementsMap = toBrandedType<NonDeletedSceneElementsMap>(
+-      Scene.getScene(element)?.getNonDeletedElementsMap() ?? new Map(),
++      options?.elementsMap ??
++        Scene.getScene(element)?.getNonDeletedElementsMap() ??
++        new Map(),
+     );
+ 
+     updates = {
+diff --git a/packages/excalidraw/index.tsx b/packages/excalidraw/index.tsx
+index b4b8574bd3d6bb292512f6f8554c609e7e0ecf30..d36a1360a36dc633e0747563931ad1bb3b5afb4a 100644
+--- a/packages/excalidraw/index.tsx
++++ b/packages/excalidraw/index.tsx
+@@ -262,6 +262,8 @@ export {
+ 
+ export { CaptureUpdateAction } from "./store";
+ 
++export { updateBoundElements } from "./element/binding";
++
+ export { parseLibraryTokensFromUrl, useHandleLibrary } from "./data/library";
+ 
+ export {

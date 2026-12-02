@@ -1,0 +1,12 @@
+.mesh-poster-stage { position: fixed; left: -2000px; top: 0; width: 512px; height: 512px; pointer-events: none; }
+.mesh-inspector { position: absolute; z-index: 12; display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden; border: 1px solid #8e98b0; border-radius: 8px; background: #25272d; color: #ececf1; box-shadow: 0 4px 24px #0006; }
+.mesh-inspector header,.mesh-inspector footer { display:flex; align-items:center; gap:5px; padding:5px 8px; }
+.mesh-inspector header strong { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
+.mesh-surface { position:relative; flex:1; min-height:0; display:grid; place-items:center; }
+.mesh-surface canvas { position:absolute; inset:0; display:block; width:100%; height:100%; }
+.mesh-surface span { position:absolute; font-size:12px; }
+.mesh-inspector small { padding:0 8px 6px; color:#b9beca; font-size:10px; }
+.mesh-dialog,.mesh-details { max-width:410px; }
+.mesh-dialog[open],.mesh-details { display:flex; flex-direction:column; gap:10px; }
+.mesh-details label,.mesh-dialog label { display:flex; gap:10px; align-items:center; justify-content:space-between; }
+.mesh-details h2,.mesh-dialog strong { overflow-wrap:anywhere; }

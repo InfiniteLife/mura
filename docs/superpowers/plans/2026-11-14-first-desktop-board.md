@@ -1,5 +1,9 @@
 # Mura First Desktop Board Implementation Plan
 
+Historical as of 2026-11-15: do not resume these tldraw-specific tasks. The user
+selected Excalidraw; see the current [roadmap](../../roadmap.md). Preserve existing
+work and board data rather than deleting or migrating them as part of this decision.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build Mura's first development-only Electron image-and-notes board without changing the existing browser demo.

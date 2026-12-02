@@ -1,0 +1,118 @@
+diff --git a/packages/excalidraw/css/styles.scss b/packages/excalidraw/css/styles.scss
+index 6f1d9cd48c662ad8b01885ab6ec79c3f4aa402ad..2ff9c356138a0f1a876ae934187c6e50a785df11 100644
+--- a/packages/excalidraw/css/styles.scss
++++ b/packages/excalidraw/css/styles.scss
+@@ -126,6 +126,11 @@ body.excalidraw-cursor-resize * {
+     canvas {
+       filter: var(--theme-filter);
+     }
++
++    // Static scene applies theme colors per draw, preserving raster colors.
++    canvas.static {
++      filter: none;
++    }
+   }
+ 
+   .FixedSideContainer {
+diff --git a/packages/excalidraw/renderer/helpers.ts b/packages/excalidraw/renderer/helpers.ts
+index 90f40099f04b3a5daf39d70b9187f744b915f117..c3d4f142fd197dd57e257d907ca83f2168a41191 100644
+--- a/packages/excalidraw/renderer/helpers.ts
++++ b/packages/excalidraw/renderer/helpers.ts
+@@ -35,6 +35,7 @@ export const bootstrapCanvas = ({
+   theme,
+   isExporting,
+   viewBackgroundColor,
++  filterAtDrawTime = false,
+ }: {
+   canvas: HTMLCanvasElement;
+   scale: number;
+@@ -43,14 +44,15 @@ export const bootstrapCanvas = ({
+   theme?: AppState["theme"];
+   isExporting?: StaticCanvasRenderConfig["isExporting"];
+   viewBackgroundColor?: StaticCanvasAppState["viewBackgroundColor"];
++  filterAtDrawTime?: boolean;
+ }): CanvasRenderingContext2D => {
+   const context = canvas.getContext("2d")!;
+ 
+   context.setTransform(1, 0, 0, 1, 0, 0);
+   context.scale(scale, scale);
+ 
+-  if (isExporting && theme === THEME.DARK) {
+-    context.filter = THEME_FILTER;
++  if (isExporting || filterAtDrawTime) {
++    context.filter = theme === THEME.DARK ? THEME_FILTER : "none";
+   }
+ 
+   // Paint background
+diff --git a/packages/excalidraw/renderer/renderElement.ts b/packages/excalidraw/renderer/renderElement.ts
+index d93469c2d3b8fce8a4647d07406908c4bcad6358..83605ed48118fe6f25f58d56204e9cb0776ebdce 100644
+--- a/packages/excalidraw/renderer/renderElement.ts
++++ b/packages/excalidraw/renderer/renderElement.ts
+@@ -695,6 +695,33 @@ export const renderSelectionElement = (
+   context.restore();
+ };
+ 
++// Draw original raster data into the viewport rather than a size-capped cache.
++const drawImageDirect = (
++  element: ExcalidrawImageElement,
++  elementsMap: RenderableElementsMap,
++  rc: RoughCanvas,
++  context: CanvasRenderingContext2D,
++  renderConfig: StaticCanvasRenderConfig,
++  appState: StaticCanvasAppState,
++) => {
++  const [x1, y1, x2, y2] = getElementAbsoluteCoords(element, elementsMap);
++  context.save();
++  context.translate(
++    (x1 + x2) / 2 + appState.scrollX,
++    (y1 + y2) / 2 + appState.scrollY,
++  );
++  context.rotate(element.angle);
++  if (!isPendingImageElement(element, renderConfig)) {
++    context.scale(element.scale[0], element.scale[1]);
++  }
++  context.translate(-element.width / 2, -element.height / 2);
++  if (shouldResetImageFilter(element, renderConfig, appState)) {
++    context.filter = "none";
++  }
++  drawElementOnCanvas(element, rc, context, renderConfig, appState);
++  context.restore();
++};
++
+ export const renderElement = (
+   element: NonDeletedExcalidrawElement,
+   elementsMap: RenderableElementsMap,
+@@ -717,6 +744,21 @@ export const renderElement = (
+     reduceAlphaForSelection ? DEFAULT_REDUCED_GLOBAL_ALPHA : 1,
+   );
+ 
++  if (isImageElement(element) && !renderConfig.isExporting) {
++    if (element.id === appState.croppingElementId && element.crop !== null) {
++      context.save();
++      context.globalAlpha = 0.1;
++      drawImageDirect(
++        getUncroppedImageElement(element, elementsMap),
++        elementsMap, rc, context, renderConfig, appState,
++      );
++      context.restore();
++    }
++    drawImageDirect(element, elementsMap, rc, context, renderConfig, appState);
++    context.globalAlpha = 1;
++    return;
++  }
++
+   switch (element.type) {
+     case "magicframe":
+     case "frame": {
+diff --git a/packages/excalidraw/renderer/staticScene.ts b/packages/excalidraw/renderer/staticScene.ts
+index 90ed8af430ca94b9eb0b0f04c7016075327fcb01..8be0981cbf29fe8aab27061ebac9df9d89c865e5 100644
+--- a/packages/excalidraw/renderer/staticScene.ts
++++ b/packages/excalidraw/renderer/staticScene.ts
+@@ -227,6 +227,7 @@ const _renderStaticScene = ({
+   );
+ 
+   const context = bootstrapCanvas({
++    filterAtDrawTime: true,
+     canvas,
+     scale,
+     normalizedWidth,

@@ -1,0 +1,14 @@
+diff --git a/packages/excalidraw/components/ContextMenu.tsx b/packages/excalidraw/components/ContextMenu.tsx
+index 517e5faede2d740a928173a13e18a190ea2bb59b..dcab2e1ab449654d3894d3f2b9d7f1d1afc5c8a9 100644
+--- a/packages/excalidraw/components/ContextMenu.tsx
++++ b/packages/excalidraw/components/ContextMenu.tsx
+@@ -55,8 +55,7 @@ export const ContextMenu = React.memo(
+         top={top}
+         left={left}
+         fitInViewport={true}
+-        offsetLeft={appState.offsetLeft}
+-        offsetTop={appState.offsetTop}
++        // App already converted the click to editor-local coordinates.
+         viewportWidth={appState.width}
+         viewportHeight={appState.height}
+       >
