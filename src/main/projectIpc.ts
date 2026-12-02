@@ -1,4 +1,5 @@
-import { clipboard, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { app, clipboard, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { pollFeed } from './boardFeed'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -126,6 +127,10 @@ export async function registerProjectIpc(window: BrowserWindow, userData: string
   const meshes=registerMeshIpc(window, userData, active, handle)
   const tripo=registerTripoIpc(window,userData,active,handle,tools,meshes.adoptGenerated)
   handle('set-tool-settings', (value: unknown) => tools.save(value,generation.assertIdle,tripo.assertIdle))
+  handle('board-feed', (token: string, stamp: string) => {
+    const owner = active(token)
+    return pollFeed(app.commandLine.getSwitchValue('board-feed'), owner.project.id, owner.boardId, stamp)
+  })
   handle('switch-board', async (token: string, id: string, knownAssets: Record<string, string> = {}) => {
     const current = active(token); await current.settle()
     if (!record(knownAssets) || Object.values(knownAssets).some(value => typeof value !== 'string')) throw new Error('Invalid image cache identifiers')

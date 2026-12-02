@@ -113,6 +113,7 @@ const desktop: DesktopApi = {
   restoreProject: () => ipcRenderer.invoke('mura:restore-project'),
   createProject: (snapshot, token) => ipcRenderer.invoke('mura:create-project', snapshot, token),
   openProject: () => ipcRenderer.invoke('mura:open-project'),
+  pollBoardFeed: (token, stamp) => ipcRenderer.invoke('mura:board-feed', token, stamp),
   switchBoard: (token, id, knownAssets) => ipcRenderer.invoke('mura:switch-board', token, id, knownAssets),
   editProject: (token, change) => ipcRenderer.invoke('mura:edit-project', token, change),
   saveProject: (token, snapshot) => ipcRenderer.invoke('mura:save-project', token, snapshot),

@@ -5,6 +5,7 @@ import { importImages } from './importImages'
 import { attachWheelZoom } from './wheelZoom'
 import type { Snapshot } from './snapshot'
 import { useProject } from './useProject'
+import { useBoardFeed } from './useBoardFeed'
 import { Icon } from './Icon'
 import { ProjectSidebar } from './ProjectSidebar'
 import { ItemDetails } from './ItemDetails'
@@ -172,6 +173,9 @@ export function Board() {
     } catch (error) { setError(String(error)) }
   }
   const activeBoard = initial ? workspace.project?.project.boards.find(b => b.id === workspace.project?.boardId) : undefined
+  useBoardFeed(api, activeBoard ? workspace.project?.token : undefined,
+    () => workspace.canAppend() && applied.current.mount === workspace.mount &&
+      applied.current.revision === workspace.revision, workspace.setError)
   useEffect(() => { if (!initial) { setApi(null); setSelected([]); selectionKey.current = ''; setCount(0) } }, [initial])
   const initialState = useMemo(() => {
     const { scrollX, scrollY, zoom, theme, viewBackgroundColor } = restoreAppState(initial?.appState, null)

@@ -30,6 +30,9 @@ Only the first development slice is planned in detail. Revisit priorities as the
   copies its file URI as text. Both are also in Item details. Images use the
   saved project original; mesh cards use the linked or project-owned mesh file.
 - Reliable saving, closing, reopening, and media persistence.
+- [Live board feed](board-feed.md): an opt-in local workflow can append
+  editable labels and original PNGs to the matching open board, one undoable
+  batch at a time. No board format change or automatic generation.
 - Desktop and Windows Start-menu launch, following the current local checkout as
   it is updated. An open window is not restarted; close/relaunch applies changes.
   Taskbar pinning must retain Mura's identity and launch the same current-version launcher.

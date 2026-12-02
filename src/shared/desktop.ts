@@ -54,6 +54,7 @@ export interface DesktopApi {
   restoreProject(): Promise<ProjectDocument | null>
   createProject(snapshot: BoardSnapshot, sourceToken?: string | null): Promise<ProjectDocument | null>
   openProject(): Promise<ProjectDocument | null>
+  pollBoardFeed(token: string, stamp: string): Promise<import('./boardFeed').FeedResult>
   switchBoard(token: string, id: string, knownAssets?: Record<string, string>): Promise<ProjectDocument>
   editProject(token: string, change: ProjectChange): Promise<ProjectDocument>
   saveProject(token: string, snapshot: BoardSnapshot): Promise<void>
