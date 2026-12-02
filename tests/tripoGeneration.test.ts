@@ -42,9 +42,23 @@ describe('Tripo in the shared image generator', () => {
       inputs: [{ role: 'image', elementId: 'image' }, { role: 'prompt', elementId: 'text' }] })
   })
 
-  it('does not silently drop missing inputs or reference images in text-only mode', () => {
+  it('derives edit mode from live references without overwriting the text setup', () => {
+    const text = { ...defaultTripoConfig(), count: 2, settings: { watermark: true, output_format: 'jpeg' } }
+    const generator = { ...node(), customData: { muraGenerator: { ...config(), tripo: text } } }
+    const elements = [generator, { id: 'image', type: 'image' }, { id: 'second', type: 'image' }]
+    const links = [wire('ref', 'second'), wire('ref2', 'image')]
+    expect(resolveTripoNode([...elements, ...links], 'generator')).toEqual({
+      version: 1, prompt: 'Additional prompt',
+      config: { ...defaultTripoConfig('image-to-image'), count: 2, settings: { output_format: 'jpeg' } },
+      inputs: [{ role: 'image', elementId: 'second' }, { role: 'image', elementId: 'image' }],
+    })
+    expect(resolveTripoNode([...elements, ...links.map(e => ({ ...e, isDeleted: true }))], 'generator')?.config).toEqual(text)
+    expect(text.settings.watermark).toBe(true)
+  })
+
+  it('does not silently turn an edit with a missing image into text generation', () => {
     expect(() => resolveTripoNode([node(), wire('broken', 'missing')], 'generator')).toThrow(/missing/)
-    expect(() => resolveTripoNode([node('text-to-image'), { id: 'image', type: 'image' }, wire('ref', 'image')], 'generator')).toThrow(/Edit or fuse/)
+    expect(resolveTripoNode([node()], 'generator')?.config.operation).toBe('image-to-image')
   })
 
   it('keeps legacy Tripo node payloads readable without mutating the board', () => {

@@ -86,6 +86,7 @@ function GenerationPanelBody({ api, item, job, busy, commandBusy, run, cancel, i
     } catch (error) { if (active.current) setError(String(error)) } finally { if (active.current) setLoading(false) }
   }
   const elements = api.getSceneElements(), inputs = inputAssignments(elements, item.id)
+  const hasImages = inputs.some(i => i.kind === 'image')
   const tripoRuns = tripo.runs.filter(r => r.generatorId === item.id), tripoRunning = tripoRuns.find(r => r.status === 'running')
   const usingTripo = config.provider === 'tripo', providerEnabled = usingTripo ? tripoEnabled : generationEnabled
   const changingProvider = commandBusy || job?.status === 'running' || !!tripoRunning
@@ -94,7 +95,7 @@ function GenerationPanelBody({ api, item, job, busy, commandBusy, run, cancel, i
     <span className="eyebrow">GENERATION NODE</span><h2>Make something new</h2>
     <label>Provider<select aria-label="Provider" value={config.provider} disabled={changingProvider} onChange={event => {
       const provider = event.target.value as GenerationConfig['provider']
-      update({ ...config, provider, ...(provider === 'tripo' && !config.tripo ? { tripo: defaultTripoConfig(inputs.some(i => i.kind === 'image') ? 'image-to-image' : 'text-to-image') } : {}) })
+      update({ ...config, provider, ...(provider === 'tripo' && !config.tripo ? { tripo: defaultTripoConfig(hasImages ? 'image-to-image' : 'text-to-image') } : {}) })
     }}><option value="codex">Codex</option><option value="comfyui">ComfyUI</option><option value="tripo">Tripo</option></select></label>
     <button className="generation-connection-settings" onClick={() => usingTripo || !generationEnabled ? settings() : setConnectionSettings(true)}>AI connections...</button>
     {connectionSettings && <GenerationSettingsDialog close={() => setConnectionSettings(false)} />}
@@ -115,7 +116,7 @@ function GenerationPanelBody({ api, item, job, busy, commandBusy, run, cancel, i
       })}
       {inputs.length > 0 && <p>Additional prompt comes first, then connected prompts in order. Image numbers match the workflow slots. Up/Down changes order without disconnecting.</p>}
     </section>
-    {usingTripo && <TripoImageSettings config={config.tripo!} disabled={commandBusy || !!tripoRunning} change={tripo => update({ ...config, tripo })} />}
+    {usingTripo && <TripoImageSettings config={config.tripo!} hasImages={hasImages} disabled={commandBusy || !!tripoRunning} change={tripo => update({ ...config, tripo })} />}
     {config.provider === 'comfyui' && generationEnabled && <section><h3>Workflow library</h3>
       <WorkflowLibraryPicker workflow={workflow} disabled={busy || loading} revision={libraryRevision} choose={chooseWorkflow} />
       <details className="workflow-parameters"><summary>Advanced workflow</summary>

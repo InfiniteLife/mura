@@ -99,8 +99,9 @@ describe('saved Tripo inputs', () => {
     expect(setup.prompt).toBe('Cavern lighting\nWarm rim light')
     expect(uploads).toBe(0)
   })
-  it('prepares a unified generator from saved native wires and original pixels', async () => {
-    const f = await fixture(true), bytes = png(74), config = defaultTripoConfig('image-to-image')
+  it.each(['text-to-image', 'image-to-image'])('prepares an edit from saved %s settings, native wires and original pixels', async operation => {
+    const f = await fixture(true), bytes = png(74)
+    const config = { ...defaultTripoConfig(operation), model: 'banana2', settings: { aspect_ratio: '3:4' } }
     const stackTarget = { coverId: 'original', collectionId: 'stack-original' }
     const generator: SceneElement = { ...geom, id: nodeId, type: 'rectangle', customData: {
       muraGenerator: { version: 1, provider: 'tripo', prompt: 'Local prompt', tripo: { ...config, count: 3 } },
@@ -114,7 +115,8 @@ describe('saved Tripo inputs', () => {
     expect(prepared.setup.prompt).toBe('Local prompt\n\nConnected prompt')
     expect(prepared.setup.config.count).toBe(3)
     expect(prepared.setup.stackTarget).toEqual(stackTarget)
-    expect((await prepared.upload(upload)).body).toMatchObject({ input: 'file_original', prompt: 'Local prompt\n\nConnected prompt' })
+    expect(await prepared.upload(upload)).toMatchObject({ path: '/generation/image-to-image',
+      body: { model: 'banana2', aspect_ratio: '3:4', input: 'file_original', prompt: 'Local prompt\n\nConnected prompt' } })
     expect(upload).toHaveBeenCalledExactlyOnceWith(bytes, 'reference.png', 'image/png')
   })
   it('resolves just the selected native original from a heavy board without loading unrelated images', async () => {

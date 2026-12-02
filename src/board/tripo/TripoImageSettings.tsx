@@ -1,17 +1,19 @@
-import { defaultTripoConfig, describeTripo, reconcileTripoSettings, type TripoConfig } from '../../shared/tripoCatalog'
+import { describeTripo, reconcileTripoSettings, type TripoConfig } from '../../shared/tripoCatalog'
+import { tripoImageConfig, withTripoImageMode } from '../../shared/tripoGeneration'
 import { Control } from './StudioFields'
 
-export function TripoImageSettings({ config, disabled, change }: {
-  config: TripoConfig; disabled: boolean; change: (config: TripoConfig) => void
+export function TripoImageSettings({ config: saved, hasImages, disabled, change }: {
+  config: TripoConfig; hasImages: boolean; disabled: boolean; change: (config: TripoConfig) => void
 }) {
+  const config = tripoImageConfig(saved, hasImages)
   const descriptor = describeTripo(config), count = config.count ?? 1
   const update = (next: TripoConfig) => change(reconcileTripoSettings(next))
   return <fieldset className="tripo-panel" disabled={disabled}>
-    <label className="tripo-field">Image mode<select aria-label="Tripo image mode" value={config.operation} onChange={event => {
-      const next = defaultTripoConfig(event.target.value)
-      const models = describeTripo(next).models
-      update({ ...config, operation: next.operation, model: config.model && models.includes(config.model) ? config.model : next.model })
-    }}><option value="text-to-image">Text to image</option><option value="image-to-image">Edit or fuse images</option></select></label>
+    <label className="tripo-field">Image mode<select aria-label="Tripo image mode" value={config.operation} disabled={hasImages}
+      onChange={event => change(withTripoImageMode(config, event.target.value as 'text-to-image' | 'image-to-image'))}>
+      <option value="text-to-image">Text to image</option><option value="image-to-image">Edit or fuse images</option></select></label>
+    {hasImages && <p className="tripo-hint">Connected images select edit mode automatically. Disconnect all images to use Text to image.
+      {saved.model !== config.model && ` Using ${config.model} because ${saved.model} cannot edit images.`}</p>}
     <label className="tripo-field">Model<select aria-label="Model" value={config.model ?? descriptor.models[0]} onChange={event => update({ ...config, model: event.target.value })}>
       {descriptor.models.map(model => <option key={model} value={model}>{model}</option>)}
     </select></label>
@@ -26,6 +28,6 @@ export function TripoImageSettings({ config, disabled, change }: {
       }} />)}
     </details>
     {descriptor.note && <p className="tripo-hint">{descriptor.note}</p>}
-    <p className="tripo-charge">{count} API task{count === 1 ? '' : 's'}. Billed separately from Studio. {count > 1 ? 'Successful candidates are kept.' : ''}</p>
+    <p className="tripo-charge">{count} API task{count === 1 ? '' : 's'}. Requires a Tripo API key in AI connections, even with Studio connected. Billed separately from Studio. {count > 1 ? 'Successful candidates are kept.' : ''}</p>
   </fieldset>
 }

@@ -5,6 +5,12 @@
 3. For example, select Tripo's **Text to image** mode, enter an additional prompt, and choose **1, 2, 3 or 4** output images. **Generate 2 images** asks for confirmation of two separate API tasks. A batch runs sequentially. You can select one candidate for **Image to mesh**, or prepare a turnaround and assign named views in **Views to mesh**. The [control matrix](tripo-controls.md) covers image fusion, per-view edits, H/P models, textures, segmentation, animation and conversion.
 4. Each completed output has its own provenance. Images keep their original bytes. A supported GLB gets a mesh card and local **Inspect 3D**. Other formats can be saved from the run. **Tripo runs** at the bottom of the board also works after deleting the producing node. You can add missing results without replacing ones already on the board.
 
+Connecting a reference image to **Image generation > Tripo** automatically selects
+**Edit or fuse images**, including on existing nodes. Mura keeps a compatible
+model and settings, or shows the edit model it uses instead. Disconnect all
+image wires to use **Text to image**. Connecting a wire never submits a task.
+Both modes require a developer API key, even when Studio is connected.
+
 ## Assign the selected board object
 
 Open a **Tripo step** in Details, then click an object on the board. The step's

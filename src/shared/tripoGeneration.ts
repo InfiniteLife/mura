@@ -1,8 +1,22 @@
 import { object, validateGenerationConfig } from './generation'
 import type { SceneElement } from './project'
 import { tripoNode, type TripoNode } from './tripo'
+import { defaultTripoConfig, describeTripo, reconcileTripoSettings, type TripoConfig } from './tripoCatalog'
 
 export const isTripoImageOperation = (operation: string) => operation === 'text-to-image' || operation === 'image-to-image'
+
+export function withTripoImageMode(config: TripoConfig, operation: 'image-to-image' | 'text-to-image'): TripoConfig {
+  if (config.operation === operation) return config
+  const defaults = defaultTripoConfig(operation)
+  const model = config.model && describeTripo(defaults).models.includes(config.model) ? config.model : defaults.model
+  return reconcileTripoSettings({ ...config, operation, model })
+}
+
+// A reference wire implies editing, even on an older text-only setup. Don't
+// rewrite the stored settings or silently turn an edit with a missing image into text generation.
+export function tripoImageConfig(config: TripoConfig, hasImages: boolean): TripoConfig {
+  return hasImages ? withTripoImageMode(config, 'image-to-image') : config
+}
 
 // Resolve native generation wires from the saved scene, not renderer-supplied uploads.
 export function resolveTripoNode(elements: readonly SceneElement[], id: string): TripoNode | undefined {
@@ -22,8 +36,6 @@ export function resolveTripoNode(elements: readonly SceneElement[], id: string):
     seen.add(source.id)
     inputs.push({ role: source.type === 'image' ? 'image' : 'prompt', elementId: source.id })
   }
-  if (config.tripo!.operation === 'text-to-image' && inputs.some(i => i.role === 'image')) {
-    throw new Error('Choose Edit or fuse images in Tripo image mode to use connected reference images.')
-  }
-  return { version: 1, config: config.tripo!, prompt: config.prompt, inputs }
+  const tripo = tripoImageConfig(config.tripo!, inputs.some(i => i.role === 'image'))
+  return { version: 1, config: tripo, prompt: config.prompt, inputs }
 }
