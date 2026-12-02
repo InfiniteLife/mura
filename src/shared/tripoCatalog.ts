@@ -137,7 +137,7 @@ function validateInputs(slots: TripoSlot[], raw: TripoInputs, studio: boolean): 
   if (!raw || typeof raw.prompt !== 'string' || raw.prompt.length > 100000 || !Array.isArray(raw.images) || raw.images.length > 16) {
     throw new Error('Invalid Tripo inputs (up to 16 reference images).')
   }
-  const prompt = raw.prompt.trim()
+  const prompt = studio && raw.prompt.trim() ? raw.prompt : raw.prompt.trim()
   const bound = new Map(slots.map(slot => [slot.role, { slot, count: 0 }]))
   const bind = (role: string, kind: TripoSlot['kind'], value: unknown) => {
     const binding = bound.get(role)

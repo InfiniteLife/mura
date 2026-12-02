@@ -30,8 +30,11 @@ copied scene from another computer asks for trust before its first inspection.
 Mura never saves over the Blender file. Make linked libraries local and pack
 dependent files before importing; conversion refuses external dependencies. It
 does not reproduce arbitrary Cycles shaders, animation or scripted drivers.
-GLBs requiring external files, unsupported extensions or extra compression
-decoders are rejected. Ordinary embedded textures do not require network access.
+Self-contained GLBs with `EXT_meshopt_compression` (including Studio triangle
+meshes) use Three.js's bundled WebAssembly decoder, with a 512 MiB limit on
+decoded views. Mura keeps the compressed original. External files, unsupported
+extensions and other required decoders are refused; viewing does not fetch code
+or textures from the network.
 
 ## Storage
 

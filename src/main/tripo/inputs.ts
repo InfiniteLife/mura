@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { buildTripoRequest, describeTripo, validateTripoConfig, type TripoInputs } from '../../shared/tripoCatalog'
-import { compatibleMeshFormat, tripoMarker, type TripoOutput, type TripoSetup } from '../../shared/tripo'
+import { compatibleMeshFormat, isStudioModel, isStudioMotion, tripoMarker, type TripoOutput, type TripoSetup } from '../../shared/tripo'
 import { resolveTripoNode } from '../../shared/tripoGeneration'
 import { meshCard } from '../../shared/mesh'
 import { imageMime } from '../generation/images'
@@ -27,7 +27,8 @@ export async function prepareTripo(session:ProjectSession,profile:string,nodeId:
   if (node.inputs.length>32 || node.prompt.length>16384) throw new Error('Too many inputs or prompt too long for a Tripo step.')
   const config=validateTripoConfig(node.config), descriptor=describeTripo(config)
   const studio=isStudioStep(config.operation), uploadPlan=studio?studioUploadPlan:tripoUploadPlan
-  const prompts=[node.prompt.trim()].filter(Boolean), inputs:Prepared[]=[], seen=new Set<string>()
+  const prompts=node.prompt.trim() ? [studio ? node.prompt : node.prompt.trim()] : []
+  const inputs:Prepared[]=[], seen=new Set<string>()
   const setup:TripoSetup={generatorId:nodeId,config,prompt:'',inputs:[]}
   const target=record(generator.customData) && generator.customData.muraEditStack
   const cover=isGenerationStackTarget(target) && node.inputs.some(i=>i.role==='image' && i.elementId===target.coverId) ? byId.get(target.coverId) : undefined
@@ -41,10 +42,10 @@ export async function prepareTripo(session:ProjectSession,profile:string,nodeId:
     seen.add(role+':'+elementId)
     const name=String(record(el.customData) && el.customData.name || slot.label).slice(0,100)
     if (slot.kind==='prompt') {
-      const text=el.type==='text' && !el.containerId ? el.text : record(el.customData) && el.customData.muraNote
+      const text=el.type==='text' && !el.containerId ? el.originalText ?? el.text : record(el.customData) && el.customData.muraNote
         ? boundNoteText(live,el) : undefined
       if (typeof text!=='string' || !text.trim()) throw new Error('Choose a board note or a text item for '+slot.label+'.')
-      prompts.push(text.trim()); setup.inputs.push({role,elementId,name}); continue
+      prompts.push(studio ? text : text.trim()); setup.inputs.push({role,elementId,name}); continue
     }
     const marker=tripoMarker(el)
     let owned:TripoOutput|undefined, previous:TripoOutput|undefined
@@ -54,11 +55,10 @@ export async function prepareTripo(session:ProjectSession,profile:string,nodeId:
       if (owned && owned.taskId!==marker.taskId) owned=undefined
       if (owned && slot.source!=='file' && (!slot.taskTypes?.length || slot.taskTypes.includes(owned.taskType))) previous=owned
       if (previous && credentialId && !await runs.canReuseTask(origin,marker.runId,credentialId)) previous=undefined
-      if(previous && isStudioStep(config.operation) && (!previous.studioAssetId || !previous.taskType.startsWith('studio_') ||
-          ['studio_export_model','studio_text_to_motion'].includes(previous.taskType))) previous=undefined
+      if (previous && studio && (!previous.studioAssetId || !isStudioModel(previous))) previous=undefined
       if (previous && (slot.kind==='image' ? previous.kind!=='image' : !['mesh','file'].includes(previous.kind))) previous=undefined
       if (previous && slot.kind==='image' && slot.role!=='views' && !['image','reference'].includes(previous.role)) previous=undefined
-      if (owned && slot.kind==='mesh' && !compatibleMeshFormat(owned.extension,config.operation)) throw new Error('This output format is not a compatible mesh for '+slot.label+'.')
+      if (owned && slot.kind==='mesh' && (isStudioMotion(owned) || !compatibleMeshFormat(owned.extension,config.operation))) throw new Error('This output format is not a compatible mesh for '+slot.label+'.')
       if (previous && config.operation==='edit-multiview') {
         const parent=await runs.get(origin,marker.runId)
         for (const view of ['front','left','back','right']) if (config.settings[view+'_prompt'] &&
@@ -67,7 +67,7 @@ export async function prepareTripo(session:ProjectSession,profile:string,nodeId:
       }
     }
     let asset:Asset|undefined, hash:string|undefined
-    if (slot.kind==='image' && el.type==='image' && !meshCard(el) && typeof el.fileId==='string') {
+    if (slot.kind==='image' && el.type==='image' && !meshCard(el) && !(record(el.customData) && el.customData.muraPdf) && typeof el.fileId==='string') {
       const bytes=await session.savedImage(el.fileId, previous ? undefined : studio?20*1024*1024:20_000_000)
       if (!bytes) throw new Error('The saved original is unavailable for '+name+'.')
       const mime=imageMime(bytes)

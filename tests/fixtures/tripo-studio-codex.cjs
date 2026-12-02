@@ -28,7 +28,7 @@ function result({method,params:p}) {
     case 'tripo_generate_multiview_images': return toolResult({task:{task_id:imageTask},idempotency_key:p.arguments.idempotency_key})
     case 'tripo_get_image_task': return toolResult({task:{task_id:imageTask,status:'success',image_ids:imageIds}})
     case 'tripo_get_image_asset': return toolResult({image:{image_id:p.arguments.image_id,source_task_id:imageTask,
-      result_key:p.arguments.image_id===imageIds[0]?'front':'left',download_url:'https://cdn.tripo3d.ai/view.png'}})
+      result_key:p.arguments.image_id===imageIds[0]?'right':'front',download_url:'https://cdn.tripo3d.ai/view.png'}})
     case 'tripo_list_model_assets':return toolResult({models:[{model_id,model_url:'https://cdn.tripo3d.ai/result.glb?sig=private'}]})
     default: throw Error('Unexpected tool: '+p.tool)
   }

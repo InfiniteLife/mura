@@ -86,6 +86,30 @@ async function fixture(desktop = false) {
 }
 
 describe('saved Tripo inputs', () => {
+  it('passes the Studio model ID from a saved board result, not the creation task ID or an upload', async () => {
+    const f = await fixture(), { bytes, poster, card } = await f.makeMesh(), assetId = randomUUID()
+    const marker = await f.produce('studio-image-to-model', { studioAssets: [
+      { kind: 'model', label: 'model', assetId, url: 'https://cdn.tripo3d.ai/mesh.glb' },
+    ] }, bytes)
+    await f.save([image('poster', { muraMesh: card, muraTripoOutput: marker }),
+      step(defaultTripoConfig('studio-uv-unwrap'), [bind('mesh', 'poster')])], [poster])
+    const prepared = await f.prepare(), upload = vi.fn()
+    expect(prepared.uploads).toBe(0)
+    expect(await prepared.upload(upload)).toEqual({path: 'tripo_uv_unwrap', body: {source_model_id: assetId}})
+    expect(upload).not.toHaveBeenCalled()
+  })
+
+  it.each(['studio-retarget-model','studio-text-to-motion'])('keeps standalone %s GLBs as files, not reusable geometry', async operation => {
+    const f = await fixture()
+    const marker = await f.produce(operation, { studioAssets: [
+      {kind:'motion',label:'motion',assetId:randomUUID(),url:'https://cdn.tripo3d.ai/walk.glb'},
+    ] }, glb())
+    expect(marker.kind).toBe('file')
+    await f.save([{...geom, id:'clip', type:'text', text:'Save original', customData:{muraTripoOutput:marker}},
+      step(defaultTripoConfig('studio-uv-unwrap'),[bind('mesh','clip')])],[])
+    await expect(f.prepare()).rejects.toThrow(/compatible mesh/)
+  })
+
   it('reads the heading and unwrapped body of a saved margin callout as one input', async () => {
     const f = await fixture(), groupIds = ['callout']
     await f.save([

@@ -2,7 +2,28 @@ const assert = require('node:assert/strict')
 const {copyFile, mkdir, readFile, writeFile} = require('node:fs/promises')
 const {join} = require('node:path')
 
-module.exports = async function checkStudio({app,page,profile,reference,original,glb}) {
+// Self-contained tetrahedron with a required meshopt index buffer, like Studio triangle GLBs.
+function compressedMesh() {
+  const positions=Buffer.from(Float32Array.from([0,1,0, -1,-1,1, 1,-1,1, 0,-1,-1]).buffer)
+  const indices=Buffer.from('4fAAAhEAdodWZ3iphmWJaJgBaQAA','base64')
+  const bin=Buffer.concat([positions,indices,Buffer.alloc((4-indices.length%4)%4)])
+  const ext='EXT_meshopt_compression'
+  const text=JSON.stringify({asset:{version:'2.0'},extensionsUsed:[ext],extensionsRequired:[ext],
+    scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],meshes:[{primitives:[{attributes:{POSITION:0},indices:1}]}],
+    accessors:[{bufferView:0,componentType:5126,type:'VEC3',count:4,min:[-1,-1,-1],max:[1,1,1]},
+      {bufferView:1,componentType:5123,type:'SCALAR',count:12}],
+    buffers:[{byteLength:bin.length},{byteLength:24,extensions:{[ext]:{fallback:true}}}],
+    bufferViews:[{buffer:0,byteLength:positions.length},{buffer:1,byteLength:24,extensions:{
+      [ext]:{buffer:0,byteOffset:positions.length,byteLength:indices.length,byteStride:2,count:12,mode:'TRIANGLES'}}}]})
+  const json=Buffer.from(text.padEnd(Math.ceil(text.length/4)*4))
+  const header=Buffer.alloc(20),chunk=Buffer.alloc(8)
+  header.write('glTF');header.writeUInt32LE(2,4);header.writeUInt32LE(28+json.length+bin.length,8)
+  header.writeUInt32LE(json.length,12);header.write('JSON',16)
+  chunk.writeUInt32LE(bin.length);chunk.write('BIN',4)
+  return Buffer.concat([header,json,chunk,bin])
+}
+
+module.exports = async function checkStudio({app,page,profile,reference,original}) {
   const home=join(profile,'tripo-studio-codex'), calls=join(home,'fixture-calls.jsonl')
   await mkdir(home,{recursive:true})
   await copyFile(join(__dirname,'../tests/fixtures/tripo-studio-codex.cjs'),join(home,'app-server'))
@@ -26,7 +47,7 @@ module.exports = async function checkStudio({app,page,profile,reference,original
       if(options.method==='GET' && target.pathname==='/view.png')return new Response(Buffer.from(original,'base64'))
       throw Error('Unexpected fixture transfer')
     }
-  },{encoded:glb.toString('base64'),original})
+  },{encoded:compressedMesh().toString('base64'),original})
   const button=name=>page.getByRole('button',{name,exact:true})
   await button('Open AI connections').click()
   await page.getByRole('tab',{name:'Tripo',exact:true}).click()
@@ -62,6 +83,10 @@ module.exports = async function checkStudio({app,page,profile,reference,original
   await page.getByText('Connected. Both modeling tools are available.').waitFor()
   await button('Done').click()
   const operation=page.getByRole('combobox',{name:'Operation',exact:true})
+  assert.equal(await operation.inputValue(),'studio-image-to-model','No developer key: new modeling steps use Studio')
+  await operation.selectOption('image-to-model')
+  assert(await button('Run Image to mesh').isDisabled(),'Existing developer operations cannot run without a key')
+  await operation.selectOption('studio-image-to-model')
   const shelf=page.getByRole('region',{name:'Tripo input shortcuts'}), arrow=label=>button('Use selected object for '+label+' input 1')
   const input=label=>page.getByRole('combobox',{name:label+' board input 1',exact:true})
   const select=(...ids)=>page.evaluate(ids=>window.trial.api.updateScene({appState:{selectedElementIds:Object.fromEntries(ids.map(id=>[id,true])),selectedGroupIds:{}}}),ids)
@@ -152,6 +177,25 @@ module.exports = async function checkStudio({app,page,profile,reference,original
   await button('Look up in Studio').click()
   const summary=await page.getByLabel('Studio results').innerText()
   assert.match(summary,/613e3083/);assert(!summary.includes('sig=')&&!summary.includes('model_url'))
+  const {views,model}=await page.evaluate(()=>{
+    const items=window.trial.api.getSceneElements()
+    return {views:items.filter(e=>e.customData?.muraTripoOutput?.taskType==='studio_generate_multiview_images'),
+      model:items.find(e=>e.customData?.muraTripoOutput?.taskType==='studio_image_to_model')}
+  })
+  await select(...views.map(e=>e.id));await button('Tripo step').click()
+  assert.equal(await operation.inputValue(),'studio-multiview-to-model')
+  for(const e of views) {
+    const role=e.customData.muraTripoOutput.role
+    assert.equal(await input(role[0].toUpperCase()+role.slice(1)+' view').inputValue(),e.id)
+  }
+  await select(model.id);await button('Tripo step').click()
+  assert.equal(await operation.inputValue(),'studio-texture-model')
+  assert.equal(await input('Studio model result').inputValue(),model.id)
+  assert(await page.locator('.tripo-submit').isDisabled(),'Incomplete texture setup cannot be submitted')
+  await operation.selectOption('studio-uv-unwrap')
+  assert.equal(await input('Studio model result').inputValue(),model.id)
+  assert(await page.locator('.tripo-submit').isEnabled())
+  console.log('PASS: compressed Studio mesh card, labeled view assignments and downstream Studio operations with no API key.')
   console.log('PASS: Studio geometry settings reach the request, turnaround returns two ordinary board images, and asset lookup exposes IDs without signed links.')
   console.log('PASS: hidden MCP Studio connection check, cancelled submission with zero transfers, original image upload, lost response recovered without another submission, and local mesh card.')
 }

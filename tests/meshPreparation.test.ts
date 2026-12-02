@@ -5,7 +5,8 @@ import { expect, test, vi } from 'vitest'
 import * as blender from '../src/main/mesh/blender'
 import { validateGLB, MeshPreparer } from '../src/main/mesh/prepare'
 function glb(extra = {}) {
-  const body = Buffer.from(JSON.stringify({ asset: { version: '2.0' }, ...extra }).padEnd(128, ' '))
+  const json = JSON.stringify({ asset: { version: '2.0' }, ...extra })
+  const body = Buffer.from(json.padEnd(Math.max(128, Math.ceil(json.length/4)*4), ' '))
   const bin = Buffer.alloc(20 + body.length)
   bin.write('glTF'); bin.writeUInt32LE(2,4); bin.writeUInt32LE(bin.length,8)
   bin.writeUInt32LE(body.length,12); bin.write('JSON',16); body.copy(bin,20); return bin
@@ -15,6 +16,13 @@ test('accepts self-contained glTF 2 and refuses external resources before render
   expect(() => validateGLB(glb({ images: [{ uri: 'textures/face.png' }] }))).toThrow(/external/i)
   expect(() => validateGLB(glb({ extensionsRequired: ['SOME_unknown'] }))).toThrow(/extension/i)
   expect(() => validateGLB(glb().subarray(0, 40))).toThrow(/GLB/i)
+})
+test('admits Studio meshopt views but bounds their decoded size', () => {
+  const packed = (count:number, byteLength=count*12) => glb({extensionsRequired:['EXT_meshopt_compression'],
+    bufferViews:[{byteLength, extensions:{EXT_meshopt_compression:{count,byteStride:12}}}]})
+  expect(()=>validateGLB(packed(3))).not.toThrow()
+  expect(()=>validateGLB(packed(3,12))).toThrow(/GLB/)
+  expect(()=>validateGLB(packed(100000000))).toThrow(/large/)
 })
 test('metadata checks distinguish changed, unchanged and missing linked sources across restarts', async () => {
   const root = await mkdtemp(join(tmpdir(),'mura-prepare-'))

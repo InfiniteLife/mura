@@ -21,7 +21,7 @@ const names:Partial<Record<CreationTool,string>>={tripo_text_to_model:'Studio te
   tripo_upscale_image:'Upscale image',tripo_smart_low_poly_model:'Smart low-poly mesh',tripo_texture_upscale:'Upscale mesh textures'}
 export const studioOperations:Array<Pick<TripoDescriptor,'id'|'label'|'group'|'path'|'models'|'output'|'maxCount'>>=Array.from(byId,([id,t])=>({
   id,label:names[t]??studioLabel(t),group:isStudioImageTask(t)?'Studio MCP: Images':t.endsWith('_to_model')?'Studio MCP: Modeling':'Studio MCP: Processing',
-  path:t,models:t.endsWith('_to_model')?models:[],output:isStudioImageTask(t)?'image':t==='tripo_text_to_motion'||t==='tripo_export_model'?'file':'mesh',maxCount:1,
+  path:t,models:t.endsWith('_to_model')?models:[],output:isStudioImageTask(t)?'image':['tripo_text_to_motion','tripo_retarget_model','tripo_export_model'].includes(t)?'file':'mesh',maxCount:1,
 }))
 export const studioModelLabel = (m:string) => ({'v3.1-20260211':'HD 3.1','v3.0-20250812':'HD 3.0','v2.5-20250123':'HD 2.5',
   'Nexus-v2.0-20260801':'Smart Mesh P2','Nexus-v1.0-20260214':'Smart Mesh P1'}[m]??m)
@@ -74,8 +74,10 @@ export function studioStage(c:TripoConfig) {
   for (const [key,prop] of Object.entries(p)) if (!skip.has(key)) {
     const f=studioField(key,prop,schema.required?.includes(key)??false)
     if (key==='face_limit' && t.endsWith('_to_model')) {
-      const quad=s.quad??c.model===models[3]
-      f.min=500;f.max=c.model===models[4]?20000:c.model===models[3]?(quad?25000:50000):quad?50000:s.geometry_quality==='detailed'?2000000:1000000
+      const smart=c.model?.startsWith('Nexus'), quad=s.quad??c.model===models[3]
+      f.min=smart || quad ? 500 : 20000
+      f.max=smart ? (c.model===models[3] && !quad ? 25000 : 20000) : quad ? 50000 : s.geometry_quality==='detailed'?2000000:1000000
+      f.help=`Range: ${f.min} to ${f.max} faces. Leave blank for Studio's default.`
     }
     if (key==='texture_quality') f.help='Standard: 2K. Detailed: 4K. Extreme: 8K. Higher tiers may require a paid plan and more credits.'
     if (key==='delight') f.label='Remove baked lighting'
@@ -88,8 +90,17 @@ export function studioStage(c:TripoConfig) {
     if (key==='face_limit' && t==='tripo_smart_low_poly_model' && s.quad===true) f.max=10000
     fields.push(f)
   }
-  return {fields,slots,note:t.endsWith('_to_model')?'Mura supports HD 2.5, 3.0, 3.1 and Smart Mesh P1/P2.':
-    isStudioImageTask(t)?'Produces images from an existing reference. For a new image from text, choose Text to image under Developer API.':undefined}
+  const notes:Partial<Record<CreationTool,string>>={
+    tripo_remesh_model:'Requires an untextured, unsegmented, unrigged whole model. For textured or segmented models use Smart low-poly mesh.',
+    tripo_rig_model:'Use a whole model that is not already rigged. The skeleton target does not change the file format.',
+    tripo_retarget_model:'Requires a rigged model. Returns a standalone animation clip, not an animated mesh.',
+    tripo_text_to_motion:'Produces a standalone motion. Use its Studio motion ID in Retarget model.',
+    tripo_export_model:'Exports geometry and rig, not retargeted clips. Use Save original instead if you already have the native format.',
+    tripo_complete_model:'Use a segmented model. Omit part names to complete all available parts.',
+    tripo_import_model:'Board import uses the original GLB. For FBX, OBJ or STL use Upload model under Studio assets & tasks.',
+  }
+  return {fields,slots,note:t.endsWith('_to_model')?'Triangles return a GLB for the mesh viewer. Quads (P2 default) can return an FBX; use Save original or export to GLB.':
+    isStudioImageTask(t)?'Produces images from an existing reference, not a prompt.':notes[t]}
 }
 
 export function studioRequest(c:TripoConfig, inputs:TripoInputs) {
@@ -109,6 +120,8 @@ export function studioRequest(c:TripoConfig, inputs:TripoInputs) {
   if(t==='tripo_multiview_to_model') Object.assign(body,views)
   else if(Object.keys(views).length) body.images=views
   if ('image_id' in props && ![body.image_id,body.image_key,body.resource_key,body.prompt_text,body.images].some(Boolean)) throw new Error('Choose a Studio reference input.')
+  if(body.image_id) validateStudioValue({type:'string',format:'uuid'},body.image_id,'Studio image ID')
+  if(body.motion_source==='user_generated') validateStudioValue({type:'string',format:'uuid'},body.motion_id,'Studio motion ID')
   if (t==='tripo_multiview_to_model' || body.images) {
     const v=(body.images??body) as Record<string,unknown>
     if (!v.front || ![v.left,v.right,v.back].some(Boolean)) throw new Error('Choose a front view and at least one other named view.')

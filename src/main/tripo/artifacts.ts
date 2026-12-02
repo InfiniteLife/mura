@@ -7,7 +7,7 @@ const taskTypes: Record<string,string> = { texture:'texture_model',segment:'mesh
   'smart-uv':'mesh_uv','import-model':'import_model','rig-check':'animate_prerigcheck',rig:'animate_rig',retarget:'animate_retarget',export:'convert_model' }
 export const taskTypeFor = (operation:string) => taskTypes[operation] ?? operation.replaceAll('-','_')
 const allowed = new Set(['glb','gltf','fbx','obj','stl','usdz','usd','ply','splat','spz','zip','png','webp','jpg','jpeg','3mf','dae','bvh'])
-function extension(url:string, fallback:string) {
+export function extension(url:string, fallback:string) {
   let ext = ''
   try { ext = extname(new URL(url).pathname).slice(1).toLowerCase() } catch { /* The transport validates the download URL. */ }
   return allowed.has(ext) ? ext : allowed.has(fallback) ? fallback : 'bin'
@@ -19,10 +19,8 @@ export function tripoArtifacts(operation:string, output:Record<string,unknown>, 
       if(!record(asset)||typeof asset.url!=='string'||typeof asset.assetId!=='string') throw new Error('Unreadable Studio result.')
       const ext=extension(asset.url,typeof asset.format==='string'?asset.format:asset.kind==='image'?'png':asset.kind==='motion'?'fbx':fallback)
       result.push({studioAssetId:asset.assetId,role:String(asset.label),extension:ext,url:asset.url,
-        kind:asset.kind==='image'?'image':ext==='glb'?'mesh':'file'})
+        kind:asset.kind==='image'?'image':asset.kind!=='motion' && ext==='glb'?'mesh':'file'})
     }
-    if(operation==='studio-retarget-model' && typeof output.studioClip==='string')result.push({role:'Animation clip',kind:'report',extension:'txt',
-      report:'Animation clip: '+output.studioClip+'\nStudio model ID: '+output.studioClipModelId+(result.length?'':'\nNo model download was available; use Studio assets & tasks to check the model.')})
     if(!result.length)throw new Error('No Studio result files.')
     return result
   }

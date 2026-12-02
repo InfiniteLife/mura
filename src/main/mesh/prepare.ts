@@ -8,7 +8,7 @@ import { meshHash } from '../../shared/mesh'
 
 const extensions = new Set(['KHR_materials_unlit','KHR_materials_clearcoat','KHR_materials_ior','KHR_materials_sheen','KHR_materials_specular',
   'KHR_materials_emissive_strength','KHR_materials_transmission','KHR_materials_volume','KHR_materials_iridescence','KHR_materials_anisotropy',
-  'KHR_mesh_quantization','KHR_texture_transform','KHR_lights_punctual','EXT_texture_webp','EXT_mesh_gpu_instancing'])
+  'KHR_mesh_quantization','KHR_texture_transform','KHR_lights_punctual','EXT_texture_webp','EXT_mesh_gpu_instancing','EXT_meshopt_compression'])
 export function validateGLB(bytes: Buffer) {
   const bad = () => new Error('Invalid or incomplete GLB file')
   if (bytes.length < 20 || bytes.toString('ascii',0,4) !== 'glTF' || bytes.readUInt32LE(4) !== 2 ||
@@ -23,6 +23,16 @@ export function validateGLB(bytes: Buffer) {
   const json = JSON.parse(bytes.toString('utf8',20,20 + bytes.readUInt32LE(12)))
   if (json?.asset?.version !== '2.0') throw bad()
   for (const ext of json.extensionsRequired ?? []) if (!extensions.has(ext)) throw new Error('Unsupported required mesh extension: ' + ext)
+  let decoded = 0
+  for (const view of json.bufferViews ?? []) {
+    const packed = view.extensions?.EXT_meshopt_compression ?? view.extensions?.KHR_meshopt_compression
+    if (!packed) continue
+    const { count, byteStride } = packed
+    if (!Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(byteStride) || byteStride < 1 ||
+        byteStride > 256 || count * byteStride !== view.byteLength) throw bad()
+    decoded += view.byteLength
+    if (decoded > 512 * 1024 * 1024) throw new Error('Compressed mesh is too large to preview.')
+  }
   for (const asset of [...(json.images ?? []), ...(json.buffers ?? [])]) {
     if (asset.uri !== undefined && (typeof asset.uri !== 'string' || !/^data:(?:image\/(?:png|jpeg|webp)|application\/(?:octet-stream|gltf-buffer));base64,/i.test(asset.uri))) throw new Error('External mesh resources are not supported. Export a self-contained GLB.')
   }

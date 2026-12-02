@@ -28,6 +28,14 @@ export type TripoRun = TripoSetup & {
   attempts: TripoAttempt[]; outputs: TripoOutput[]
 }
 export interface TripoMarker { runId: string; generatorId: string; outputId: string; taskId: string; taskType: string; role: string; kind: TripoOutput['kind']; model?:string; extension?:string }
+export function isStudioMotion(output: Pick<TripoOutput, 'taskType' | 'role'>) {
+  return output.taskType === 'studio_text_to_motion' ||
+    output.taskType === 'studio_retarget_model' && output.role !== 'model'
+}
+export function isStudioModel(output: Pick<TripoOutput, 'taskType' | 'role' | 'kind'> | undefined) {
+  return !!output && (output.kind === 'mesh' || output.kind === 'file') && output.taskType?.startsWith('studio_') &&
+    output.taskType !== 'studio_export_model' && !isStudioMotion(output)
+}
 export function compatibleMeshFormat(extension:string,operation:string) {
   const allowed=operation==='smartsegment-model' ? ['glb'] : ['rig','rig-check'].includes(operation) ? ['glb','fbx','obj','stl'] : ['glb','gltf','fbx','obj','stl']
   return allowed.includes(extension)

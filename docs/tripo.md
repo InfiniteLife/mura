@@ -33,7 +33,18 @@ is undoable and does not upload anything or start a task.
 
 Opening **AI connections > Tripo** checks an existing Studio profile, including after restarting Mura. If verification fails, retry **Check Studio connection**; a failed check does not sign you out. If not signed in, choose **Connect Studio account** and approve the personal account in your browser. Mura uses the installed Codex executable as the MCP client, with a separate profile and OS keyring entry. No ChatGPT prompt or generation session is run, no global connector is installed, and the renderer receives neither tokens nor signed URLs. **Disconnect Studio account** removes this connection's local authorization.
 
-On a saved board, choose **Tripo step > Operation**. The **Studio MCP** groups use Studio credits and quotas; **Developer API** uses the API key and its separate balance. Mura never switches between them automatically. Previously connected accounts can use **Check Studio connection > Authorize editing and task cancellation** to grant the additional permissions.
+On a saved board, choose **Tripo step > Operation**. Without a developer key,
+new steps default to Studio MCP. Select one image for **Studio image to mesh**,
+multiple images for **Studio views to mesh**, an existing Studio model for
+processing, or a local GLB for import. Turnaround results retain their view
+labels; review the labels when using ordinary images. Missing inputs and
+incompatible settings are shown before you run the step.
+
+The **Studio MCP** groups use Studio credits and quotas; **Developer API** uses
+the API key and its separate balance. Existing steps never switch billing
+accounts automatically. Previously connected accounts can use **Check Studio
+connection > Authorize editing and task cancellation** to grant the additional
+permissions.
 
 | What you want | Where to go |
 | --- | --- |
@@ -46,6 +57,13 @@ On a saved board, choose **Tripo step > Operation**. The **Studio MCP** groups u
 For processing, connect a Studio model result from this board, or switch **Source model** to **Studio model ID** and use an ID from your account. The local run history shows output asset IDs separately from task IDs. Older Mura results without a recorded model ID can still be used by looking up the original Studio task. Multi-view sources need front plus at least one other labeled view. Higher texture tiers can require membership and cost additional credits.
 
 Results use the same run history as the API steps. A supported GLB gets a local mesh card; use **Save original** for unsupported previews or formats. If the response to submission is lost, **Look up original Studio task** checks the original idempotency key without resubmitting. **Resume existing task / download** fetches an existing confirmed result, including a fresh download URL when needed. Use the same Studio account.
+
+Triangle models can be compressed GLBs; quad models (the P2 default) can be
+FBX files. Standalone motion and retargeted clips are files, not mesh cards.
+**Save original** on a retarget result saves the animation, not the source mesh.
+To retrieve an older clip, use **Studio assets & tasks > Get model task** with
+its retarget task ID, then **Save animation clip**. **Get model asset** lists
+attached animations and their task IDs. Exporting the model does not bake them in.
 
 Tripo says MCP models do not appear in the Studio web library, and free trial attempts and creative retries do not apply through MCP. Mura does not infer an editor URL, remaining balance, or final cost. See [Studio MCP setup](https://studio.tripo3d.ai/mcp) and [Tripo's Studio MCP account and asset notes](https://www.tripo3d.ai/blog/tripo-studio-mcp).
 
@@ -75,7 +93,19 @@ Mura asks for confirmation before sending any board references and before a pote
 On 2026-12-02, authenticated discovery still returned 39 tools. One authorized
 live Studio MCP turnaround in hidden Electron uploaded a synthetic lantern and
 returned four 1024 x 1024 JPEGs. A fresh launch found the same Studio sign-in
-and all four saved views, without an API key. This did not test prompt editing
-or any other live creation operation.
+and all four saved views, without an API key.
 
-Run `npm run check:tripo-contracts` for an explicit read-only comparison of those inputs with the signed-in service. It does not run jobs or read account assets.
+A second, separately authorized Studio task used the generated front view:
+HD 3.1, textures off, triangle limit 20,000. Mura opened the resulting
+meshopt-compressed GLB (18,914 triangles), reopened it after restart, and saved
+a byte-identical original from the Studio library. Lookup by the original keys
+recovered both task IDs. All 12 processing operations that take a model ID
+were prepared locally from the saved card without uploading the mesh. This
+checks the bindings, not whether the lantern meets every operation's prerequisites.
+Motion preset pagination and model grant validation were also checked live; no
+model upload or other creation, processing, export or cancellation task was run.
+
+Run `npm run check:tripo-contracts` to compare the 39 input schemas and the
+response fields Mura uses with the signed-in service. It does not run jobs or
+read account assets. `npm run check:tripo` exercises hidden desktop interactions
+with simulated providers, including lost responses and compressed mesh delivery.

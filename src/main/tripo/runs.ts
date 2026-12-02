@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import type { TripoAttempt, TripoOutput, TripoRun, TripoSetup } from '../../shared/tripo'
+import { isStudioMotion, type TripoAttempt, type TripoOutput, type TripoRun, type TripoSetup } from '../../shared/tripo'
 import { TRIPO_OPERATIONS } from '../../shared/tripoCatalog'
 import { isStudioStep } from '../../shared/tripoStudioSteps'
 import { meshId, meshHash } from '../../shared/mesh'
@@ -177,11 +177,12 @@ export class TripoRuns {
           const mime = part.kind === 'image' ? imageMime(bytes) : undefined
           const magic=bytes.toString('latin1',0,4)
           const ext = mime ? extensions[mime] : magic==='glTF' ? 'glb' : magic==='PK\x03\x04' ? 'zip' : part.extension
-          const kind = ['file','mesh'].includes(part.kind) ? (ext==='glb' ? 'mesh' : 'file') : part.kind
+          const taskType = part.taskType ?? task.type ?? taskTypeFor(run.config.operation)
+          const kind = ['file','mesh'].includes(part.kind) ? (ext==='glb' && !isStudioMotion({taskType,role:part.role}) ? 'mesh' : 'file') : part.kind
           const label=TRIPO_OPERATIONS.find(op=>op.id===run.config.operation)?.label ?? run.config.operation
           const name=part.role==='image' ? label+' - Candidate '+(index+1) : part.role==='model' ? label : label+' - '+part.role
           const output:TripoOutput = { id:randomUUID(),kind,role:part.role,name,
-            attempt:index,extension:ext,mime,hash:tripoHash(bytes),taskId:part.taskId ?? a.taskId!,taskType:part.taskType ?? task.type ?? taskTypeFor(run.config.operation),report:part.report,
+            attempt:index,extension:ext,mime,hash:tripoHash(bytes),taskId:part.taskId ?? a.taskId!,taskType,report:part.report,
             ...(part.studioAssetId && {studioAssetId:part.studioAssetId}) }
           await atomicWrite(this.outputPath(run.id,output),bytes)
           run.outputs.push(output); await this.save(saved)

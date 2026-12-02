@@ -1,7 +1,11 @@
 import { expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
-const mocks=vi.hoisted(()=>({open:vi.fn(),confirm:vi.fn(),pick:vi.fn()}))
-vi.mock('electron',()=>({dialog:{showMessageBox:mocks.confirm,showOpenDialog:mocks.pick},net:{}}))
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { randomUUID } from 'node:crypto'
+const mocks=vi.hoisted(()=>({open:vi.fn(),confirm:vi.fn(),pick:vi.fn(),save:vi.fn(),fetch:vi.fn()}))
+vi.mock('electron',()=>({dialog:{showMessageBox:mocks.confirm,showOpenDialog:mocks.pick,showSaveDialog:mocks.save},net:{fetch:mocks.fetch}}))
 vi.mock('../src/main/tripo/studioConnection',()=>({StudioConnection:{open:mocks.open}}))
 import { studioLookup, studioMetadata, studioUploadFile } from '../src/main/tripo/studioLibrary'
 
@@ -21,6 +25,23 @@ it('defaults remote cancellation to keeping the task; declining never contacts S
   expect(mocks.open).not.toHaveBeenCalled()
 })
 it('returns useful metadata, not signed URLs, authorization headers or private grant responses',()=>{
+  expect(studioMetadata({animations:[{task_id:'task',animation_clip:'walk.glb',download_url:'https://cdn.tripo3d.ai/clip.glb?sig=private'}],
+    animations_truncated:false})).toEqual({animations:[{task_id:'task',animation_clip:'walk.glb'}],animations_truncated:false})
   expect(studioMetadata({models:[{model_id:'sample',model_url:'https://cdn.tripo3d.ai/model.glb?sig=private',title:'https://cdn.tripo3d.ai/private',
     upload_grant:{object_key:'private'},Authorization:'private'}],next_page_token:'next'})).toEqual({models:[{model_id:'sample',title:'[remote address omitted]'}],next_page_token:'next'})
+})
+it('saves an existing retarget clip by task ID without submitting or returning signed URLs',async()=>{
+  const task_id=randomUUID(),model_id=randomUUID(),dir=await mkdtemp(join(tmpdir(),'mura-studio-clip-'))
+  const path=join(dir,'walk.glb'), url='https://cdn.tripo3d.ai/clip.glb?sig=private'
+  const call=vi.fn().mockResolvedValue({structuredContent:{task:{task_id,status:'success',
+    retarget_result:{model_id,animation_clip:'walk.glb',download_url:url}}}})
+  mocks.open.mockResolvedValueOnce({call,catalog:async()=>({tools:{tripo_get_model_task:{}}}),close:async()=>{}})
+  mocks.save.mockResolvedValueOnce({canceled:false,filePath:path})
+  mocks.fetch.mockResolvedValueOnce(new Response('fixture clip'))
+  try {
+    const result=await studioLookup('',window,'tripo_get_model_task',{task_id},true,signal)
+    expect(call).toHaveBeenCalledExactlyOnceWith('tripo_get_model_task',{task_id},signal)
+    expect(JSON.stringify(result)).not.toContain('sig=')
+    expect(await readFile(path,'utf8')).toBe('fixture clip')
+  } finally { await rm(dir,{recursive:true,force:true}) }
 })

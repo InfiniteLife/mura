@@ -90,36 +90,52 @@ export class StudioClient {
     return result.task.task_id
   }
 
+  async animation(task: unknown, id: string, signal?: AbortSignal) {
+    if (!record(task) || task.task_id !== id || task.status !== 'success' || !record(task.retarget_result)) {
+      throw new Error('Studio has no completed animation clip for this task. Check the retarget task ID.')
+    }
+    const result = task.retarget_result, name = result.animation_clip, modelId = result.model_id
+    if (!uuid(modelId) || typeof name !== 'string' || !name || name.length > 256 || /[\\/:\x00-\x1f]/.test(name)) {
+      throw new Error('Studio returned an unreadable animation clip identity.')
+    }
+    let url = result.download_url
+    if (!url) {
+      const source = await this.read('tripo_get_model_asset', { model_id: modelId }, signal)
+      if (record(source.model) && source.model.model_id === modelId && Array.isArray(source.animations)) {
+        url = source.animations.find(a => a?.task_id === id && a.animation_clip === name)?.download_url
+      }
+    }
+    if (!url) throw new Error('The animation clip is not available to download yet. Resume the existing task, not a new retarget.')
+    return { kind:'motion', assetId:modelId, label:'Animation clip',
+      format:extname(name).slice(1).toLowerCase(), url:storageUrl(url).href }
+  }
+
   async task(id: string, signal?: AbortSignal): Promise<TripoRemoteTask> {
     if (!uuid(id)) throw new Error('Invalid Studio task identity.')
     const image=isStudioImageTask(this.operation)
     const { task } = await this.read(image?'tripo_get_image_task':'tripo_get_model_task', { task_id: id }, signal)
     if (!record(task) || task.task_id !== id) throw new Error('Studio returned a different or unreadable task.')
     if (task.status === 'success') {
+      if (this.operation === 'tripo_retarget_model') {
+        // The source model and its exports do not contain the retargeted animation.
+        return {status:'success',output:{studioAssets:[await this.animation(task,id,signal)]}}
+      }
       const kind=image?'image':this.operation==='tripo_text_to_motion'?'motion':this.operation==='tripo_export_model'?'export':'model'
-      const retarget=this.operation==='tripo_retarget_model' && record(task.retarget_result)?task.retarget_result:null
-      const clip=retarget && typeof retarget.animation_clip==='string'?retarget.animation_clip.slice(0,256):undefined
-      const ids=image?task.image_ids:kind==='motion'?[task.motion_id]:kind==='export'?[task.export_id]:retarget?[retarget.model_id]:task.model_ids
+      const ids=image?task.image_ids:kind==='motion'?[task.motion_id]:kind==='export'?[task.export_id]:task.model_ids
       if(!Array.isArray(ids)||!ids.length||ids.length>128||!ids.every(uuid)||new Set(ids).size!==ids.length) throw new Error('Studio returned no usable asset identities for this task.')
       const assets=[]
       for(const assetId of ids) {
         const key=kind+'_id',lookup:StudioTool=kind==='export'?'tripo_get_model_export':kind==='motion'?'tripo_get_motion_asset':kind==='image'?'tripo_get_image_asset':'tripo_get_model_asset'
-        // Retarget can deliver a named clip even when no signed model download is available.
-        const payload=await this.read(lookup,{[key]:assetId},signal).catch(error=>{
-          if(!clip || signal?.aborted) throw error
-          return null
-        })
-        if(!payload) continue
+        const payload=await this.read(lookup,{[key]:assetId},signal)
         const asset=payload[kind]
-        if(!record(asset)||asset[key]!==assetId||(!retarget && asset[kind==='export'?'task_id':'source_task_id']!==id))
+        if(!record(asset)||asset[key]!==assetId||asset[kind==='export'?'task_id':'source_task_id']!==id)
           throw new Error('Studio did not return the requested '+kind+' download.')
         const url=asset[kind==='model'?'model_url':'download_url']
-        if(!url && clip) continue
         if(!url) throw new Error('No download available for Studio '+kind+' '+assetId+'. The task is kept.')
         const label=image && typeof asset.result_key==='string' && /^[\w -]{1,64}$/.test(asset.result_key)?asset.result_key:kind
         assets.push({assetId,kind,label,url:storageUrl(url).href,format:typeof asset.format==='string'?asset.format:undefined})
       }
-      return {status:'success',output:{studioAssets:assets,...(clip&&{studioClip:clip,studioClipModelId:ids[0]})}}
+      return {status:'success',output:{studioAssets:assets}}
     }
     const states: Record<string,string> = { fail:'failed', failed:'failed', expire:'expired', expired:'expired', cancel:'cancelled', cancelled:'cancelled', canceled:'cancelled', banned:'banned',
       admitting:'admitting', accept:'queued', queued:'queued', pending:'queued', submit:'running', running:'running', processing:'running', finalizing:'finalizing' }

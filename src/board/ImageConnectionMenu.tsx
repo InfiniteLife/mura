@@ -7,7 +7,7 @@ import { defaultTripoConfig, describeTripo, TRIPO_OPERATIONS } from '../shared/t
 import { isStudioStep } from '../shared/tripoStudioSteps'
 import { tripoMarker } from '../shared/tripo'
 import { insertGenerator } from './generationElements'
-import { fits, insertTripoNode } from './tripo/elements'
+import { bindViews, fits, insertTripoNode } from './tripo/elements'
 import { TreeMenu, type TreeMenuAction } from './TreeMenu'
 
 export type ImageConnectionDrop = {
@@ -76,9 +76,11 @@ export function ImageConnectionMenu({ api, drop, anchor, generationEnabled, trip
       // silently dropping part of a result strip.
       const slots = describeTripo(config).slots.filter(s => s.kind === 'image').flatMap(s => Array.from({ length: s.max }, () => s))
       if (slots.length < sources.length || !sources.every((source, i) => fits(slots[i], source, op.id))) continue
-      const inputs = sources.map((source, i) => ({ role: slots[i].role, elementId: source.id }))
-      offer(isStudioStep(op.id) ? 'Tripo Studio' : 'Tripo API', op.label,
-        () => insertTripoNode(api, { version: 1, config, inputs, prompt: '' }, point))
+      offer(isStudioStep(op.id) ? 'Tripo Studio' : 'Tripo API', op.label, () => {
+        const inputs = slots.some(slot => slot.role === 'front') ? bindViews(sources)
+          : sources.map((source, i) => ({ role: slots[i].role, elementId: source.id }))
+        return insertTripoNode(api, { version: 1, config, inputs, prompt: '' }, point)
+      })
     }
   }
   const available = actions.length > 0

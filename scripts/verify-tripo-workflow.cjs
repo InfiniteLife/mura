@@ -337,7 +337,7 @@ async function verify() {
   await button('Disconnect Palette study.png').click()
   assert.equal(await mode.inputValue(),'text-to-image')
   assert.deepEqual((await state()).wire,[])
-  await require('./check-tripo-mcp-fixture.cjs')({app,page,profile,reference,original:rasters.palette,glb:mesh.glb})
+  await require('./check-tripo-mcp-fixture.cjs')({app,page,profile,reference,original:rasters.palette})
   assert.deepEqual(errors,[])
   const closed=page.waitForEvent('close')
   await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].close());await closed;await app.close()

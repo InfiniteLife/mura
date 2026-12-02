@@ -3,6 +3,7 @@ import { studioField, studioLabel, studioSchema, studioWireValue, type StudioToo
 import { studioQueryTools } from '../../shared/tripoStudioSteps'
 import type { TripoSetting } from '../../shared/tripoCatalog'
 import { Control } from './StudioFields'
+import { object } from '../../shared/generation'
 
 export function StudioLibrary() {
   const [tool,setTool]=useState<StudioTool>('tripo_list_model_assets'),[values,setValues]=useState<Record<string,TripoSetting>>({})
@@ -27,6 +28,10 @@ export function StudioLibrary() {
       <button type="button" onClick={()=>void run('lookup')}>{tool==='tripo_cancel_model_task'?'Review cloud cancellation…':'Look up in Studio'}</button>
       {typeof next==='string'&&next && <button type="button" onClick={()=>{const n={...values,page_token:next};setValues(n);void run('lookup',n)}}>Next page</button>}
       {['tripo_get_model_asset','tripo_get_image_asset','tripo_get_model_export','tripo_get_motion_asset'].includes(tool) && <button type="button" onClick={()=>void run('save')}>Save original file…</button>}
+      {tool==='tripo_get_model_task' && object(result) && object(result.task?.retarget_result) &&
+        <button type="button" onClick={()=>void run('save')}>Save animation clip…</button>}
+      {tool==='tripo_get_model_asset' && object(result) && !!result.animations?.length &&
+        <p>To save a standalone animation, look up its task ID with Get model task, then choose Save animation clip.</p>}
       <div><button type="button" onClick={()=>void run('image')}>Upload image…</button> <button type="button" onClick={()=>void run('model')}>Upload model…</button></div>
     </fieldset>
     {busy&&<small role="status">Working…</small>}{error&&<p role="alert">{error}</p>}

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { ExcalidrawElement as Element } from '@excalidraw/excalidraw/element/types'
 import type { ExcalidrawImperativeAPI as API } from '@excalidraw/excalidraw/types'
-import { defaultTripoConfig, describeTripo, reconcileTripoSettings, TRIPO_OPERATIONS, type TripoConfig } from '../../shared/tripoCatalog'
+import { buildTripoRequest, defaultTripoConfig, describeTripo, reconcileTripoSettings, TRIPO_OPERATIONS, type TripoConfig, type TripoInputs as RequestInputs, type TripoSlot } from '../../shared/tripoCatalog'
+import { boundNoteText } from '../../shared/noteText'
 import { tripoNode, type TripoNode, type TripoRun } from '../../shared/tripo'
 import { isStudioStep, studioModelLabel } from '../../shared/tripoStudioSteps'
 import { Control } from './StudioFields'
@@ -11,6 +12,26 @@ import { TripoInputs } from './TripoInputs'
 import type { TripoActions } from './useTripo'
 import { isTripoImageOperation } from '../../shared/tripoGeneration'
 import { convertTripoImageGenerator } from './imageGenerator'
+
+// Show missing inputs and incompatible settings before Run. The main process
+// still verifies originals, model ownership and real identifiers before upload.
+function studioSetupProblem(node:TripoNode, slots:readonly TripoSlot[], elements:readonly Element[]) {
+  const inputs:RequestInputs={prompt:node.prompt,images:[]}
+  try {
+    for (const binding of node.inputs) {
+      const slot=slots.find(s=>s.role===binding.role), source=elements.find(e=>e.id===binding.elementId)
+      if (!slot || !source || !fits(slot,source,node.config.operation)) return 'Reconnect or remove the '+(slot?.label ?? binding.role)+' input.'
+      if (slot.kind==='image') inputs.images.push({role:slot.role,value:'board-reference'})
+      if (slot.kind==='mesh') inputs.mesh='00000000-0000-4000-8000-000000000001'
+      if (slot.kind==='prompt') {
+        const text=source.type==='text' ? source.originalText : boundNoteText(elements,source)
+        if (!text?.trim()) return 'The connected prompt is empty.'
+        inputs.prompt=[inputs.prompt,text].filter(s=>s.trim()).join('\n\n')
+      }
+    }
+    buildTripoRequest(node.config,inputs)
+  } catch (error) { return error instanceof Error ? error.message : String(error) }
+}
 
 export function TripoHistory({runs,actions,busy}:{runs:TripoRun[];actions:TripoActions;busy:boolean}) {
   if (!runs.length) return <p className="tripo-hint">No runs yet. Changing settings never starts a task.</p>
@@ -46,9 +67,11 @@ export function TripoPanel({item,api,actions,busy,enabled,settings,connections}:
   }
   const running=actions.runs.some(r=>r.status==='running'), editable=enabled && !busy
   const studio=isStudioStep(d.id)
-  return <section className="details-body tripo-panel"><span className="eyebrow">TRIPO STEP</span><h2>{d.label}</h2>
+  const problem=studio && enabled ? studioSetupProblem(node,d.slots,elements) : undefined
+  return <section className="details-body tripo-panel"><span className="eyebrow">TRIPO STEP · {studio?'Studio MCP':'Developer API'}</span><h2>{d.label}</h2>
     {!enabled ? <><p>This step and its inputs are preserved. Turn on Tripo in Tools to edit or run it.</p><button onClick={settings}>Open settings</button></> : <>
     <button className="generation-connection-settings" aria-haspopup="dialog" onClick={connections}>AI connections...</button>
+    {!studio && !actions.apiReady && <p role="status">This step requires a developer API key. To use your Studio account, choose an operation under Studio MCP below.</p>}
     {isTripoImageOperation(d.id) && <button className="tripo-help" disabled={!editable || running} onClick={()=>{
       try { convertTripoImageGenerator(api,item.id) } catch (error) { setConversionError(String(error)) }
     }}>Use shared Image Generation node</button>}
@@ -70,7 +93,12 @@ export function TripoPanel({item,api,actions,busy,enabled,settings,connections}:
       {d.note && <p className="tripo-hint">{d.note}</p>}
     </fieldset>
     <p className="tripo-charge">{studio ? '1 Studio MCP task · uses Studio credits, not API credits.' : <>{count} API task{count===1?'':'s'} · billed separately from Studio. {count>1?'Successful candidates are kept.':''}</>}</p>
-    <button className="tripo-submit" disabled={!editable || running} onClick={()=>void actions.start(item.id)}>
+    {problem && <p role="status" className="tripo-hint">{problem}</p>}
+    <button className="tripo-submit" disabled={!editable || running || !!problem || !studio && !actions.apiReady} onClick={event=>{
+      const invalid=event.currentTarget.parentElement?.querySelector<HTMLInputElement>(':scope > fieldset input:invalid')
+      if (invalid) { invalid.reportValidity(); return }
+      void actions.start(item.id)
+    }}>
       {studio?(d.id.endsWith('-to-model')?'Generate mesh with Studio…':'Run '+d.label+'…'):d.maxCount>1?'Generate '+count+' image'+(count===1?'':'s'):runs.length && d.id.endsWith('-to-model')?'New API generation…':'Run '+d.label}
     </button>
     {!studio && d.id.endsWith('-to-model') && <><button className="tripo-help" aria-expanded={retry} onClick={()=>setRetry(!retry)}>How do mesh retries work?</button>

@@ -10,13 +10,14 @@ import { StudioConnection } from './studioConnection'
 import { StudioClient, unpackStudio } from './studioClient'
 import { record, storageUrl } from './clientHttp'
 import { downloadTripoFile } from './client'
+import { extension } from './artifacts'
 
 const transfer:typeof fetch=(url,init)=>net.fetch(url instanceof URL?url.href:url,init)
 const downloads:Partial<Record<StudioTool,[string,string,string]>>={
   tripo_get_model_asset:['model','model_id','model_url'],tripo_get_image_asset:['image','image_id','download_url'],
   tripo_get_model_export:['export','export_id','download_url'],tripo_get_motion_asset:['motion','motion_id','download_url'],
 }
-const metadata=new Set('model models image images motion motions export exports task tasks task_id model_id source_model_id image_id motion_id export_id model_ids image_ids source_task_id status task_type source_task_type model_version model_family format result_key title action_type topology create_time finish_time update_time progress estimated_remaining_seconds deadline_time expires_at image_expires_at model_expires_at preview_expires_at next_page_token width height byte_size part_names parts_known found admission_unconfirmed retarget_result animation_clip risk_level file_name operation idempotency_key'.split(' '))
+const metadata=new Set('model models image images motion motions export exports task tasks task_id model_id source_model_id image_id motion_id export_id model_ids image_ids source_task_id status task_type source_task_type model_version model_family format result_key title action_type topology create_time finish_time update_time progress estimated_remaining_seconds deadline_time expires_at image_expires_at model_expires_at preview_expires_at next_page_token width height byte_size part_names parts_known found admission_unconfirmed retarget_result animations animations_truncated animation_clip risk_level file_name operation idempotency_key'.split(' '))
 export function studioMetadata(value:unknown):unknown {
   if(Array.isArray(value))return value.slice(0,512).map(studioMetadata)
   if(record(value))return Object.fromEntries(Object.entries(value).filter(([k])=>metadata.has(k)).map(([k,v])=>[k,studioMetadata(v)]))
@@ -24,7 +25,7 @@ export function studioMetadata(value:unknown):unknown {
   return typeof value==='number'||typeof value==='boolean'?value:null
 }
 export async function studioLookup(profile:string,window:BrowserWindow,tool:StudioTool,args:Record<string,unknown>,save:boolean,signal:AbortSignal) {
-  if(!studioQueryTools.includes(tool)||typeof save!=='boolean'||(save&&!Object.hasOwn(downloads,tool)))throw new Error('Unsupported Studio account action.')
+  if(!studioQueryTools.includes(tool)||typeof save!=='boolean'||(save&&tool!=='tripo_get_model_task'&&!Object.hasOwn(downloads,tool)))throw new Error('Unsupported Studio account action.')
   validateStudioValue(studioSchema(tool),args,studioLabel(tool))
   if(tool==='tripo_cancel_model_task') {
     const {response}=await dialog.showMessageBox(window,{type:'warning',title:'Cancel cloud task?',message:'Cancel this Tripo Studio task?',detail:String(args.task_id)+'\nThis is a remote cancellation, not Stop watching. A refund is not guaranteed.',
@@ -37,10 +38,13 @@ export async function studioLookup(profile:string,window:BrowserWindow,tool:Stud
     if(!tools[tool])throw new Error('Studio does not offer this action. Check the connection and grant full Studio access.')
     const data=unpackStudio(await conn.call(tool,args,signal))
     if(save) {
-      const [kind,key,urlKey]=downloads[tool]!,asset=data[kind]
-      if(!record(asset)||asset[key]!==args[key]||!asset[urlKey])throw new Error('No download is available for the requested asset.')
-      const url=storageUrl(asset[urlKey]),extension=extname(url.pathname).slice(1).toLowerCase()
-      const choice=await dialog.showSaveDialog(window,{title:'Save Studio original',defaultPath:kind+'-'+args[key]+'.'+(/^[a-z0-9]{1,6}$/.test(extension)?extension:'bin')})
+      const [kind,key,urlKey]=downloads[tool]??['animation','task_id','download_url']
+      const clip=kind==='animation' ? await new StudioClient(conn.call.bind(conn),transfer).animation(data.task,String(args.task_id),signal) : undefined
+      const asset=data[kind]
+      const address=clip?.url ?? (record(asset) && asset[key]===args[key] ? asset[urlKey] : undefined)
+      if(!address)throw new Error('No download is available for the requested asset.')
+      const url=storageUrl(address),format=clip?.format ?? (record(asset) ? String(asset.format??'') : '')
+      const choice=await dialog.showSaveDialog(window,{title:'Save Studio original',defaultPath:kind+'-'+args[key]+'.'+extension(url.href,format)})
       if(choice.canceled||!choice.filePath)return {message:'Save cancelled.'}
       const bytes=await downloadTripoFile(transfer,url.href,kind==='image'?32*1024*1024:256*1024*1024,signal)
       signal.throwIfAborted();await atomicWrite(choice.filePath,Buffer.from(bytes))

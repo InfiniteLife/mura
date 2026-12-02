@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import type { MeshCamera, MeshCard } from '../../shared/mesh'
@@ -27,7 +28,7 @@ export async function openMeshViewer(host: HTMLElement, bytes: Uint8Array, view:
     return url
   })
   const buffer = bytes.buffer instanceof ArrayBuffer && bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : Uint8Array.from(bytes).buffer
-  const gltf = await new GLTFLoader(manager).parseAsync(buffer, '')
+  const gltf = await new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).parseAsync(buffer, '')
   const scene = new T.Scene(), original = new Map<T.Mesh, T.Material | T.Material[]>()
   let renderer: T.WebGLRenderer | undefined, controls: OrbitControls | undefined, observer: ResizeObserver | undefined, environment: T.WebGLRenderTarget | undefined
   const clay = new T.MeshStandardMaterial({ color: 0xb8afa6, roughness: 0.84, side: T.DoubleSide })

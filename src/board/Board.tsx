@@ -431,7 +431,7 @@ export function Board() {
           close={() => setImportMenu(null)} actions={[{ label: 'Images...', run: () => chooseImport() }, { label: 'PDF document...', run: () => chooseImport(true) }]} />}
         <button title="Add or manage linked Blender and GLB mesh files" disabled={!initial || !api || commandBusy} onClick={()=>meshes.current?.open()}>Mesh</button>
         {tripoOn && <button disabled={!initial || !api || commandBusy} title="Add a Tripo turnaround, 3D or processing step. For image creation, use Image generation." onClick={()=>{
-          addTripoNode(api!);toggleDetails(true)
+          try { addTripoNode(api!,tripo.apiReady);toggleDetails(true) } catch (error) { setError(String(error)) }
         }}>Tripo step</button>}
         <button title="Add a margin callout" disabled={!initial || !api || boardBusy} onClick={() => void run(async () => { addNote(api!); focusBoard() })}><Icon name="note" size={16} />Add note</button>
         <button title="Create an empty image stack in the center of the view" disabled={!initial || !api || boardBusy || layers.penAssigned} onClick={() => void run(async () => {

@@ -2,7 +2,8 @@ import { CaptureUpdateAction, convertToExcalidrawElements, newElementWith, viewp
 import type { ExcalidrawElement as Element } from '@excalidraw/excalidraw/element/types'
 import type { BinaryFileData, ExcalidrawImperativeAPI as API } from '@excalidraw/excalidraw/types'
 import { defaultTripoConfig, describeTripo, type TripoSlot } from '../../shared/tripoCatalog'
-import { compatibleMeshFormat, tripoMarker, type TripoMarker, type TripoNode, type TripoRun } from '../../shared/tripo'
+import { compatibleMeshFormat, isStudioModel, isStudioMotion, tripoMarker, type TripoMarker, type TripoNode, type TripoRun } from '../../shared/tripo'
+import { VIEWS } from '../../shared/tripoCatalogSchema'
 import { meshCard, type MeshPrepared } from '../../shared/mesh'
 import { insertCard } from '../mesh/meshElements'
 import { makeMeshPoster } from '../mesh/poster'
@@ -14,19 +15,47 @@ import { appendGeneratedVersions } from '../imageStackActions'
 export const tripoName = (e:Element) => String(e.customData?.name || (e.type==='text' ? e.text.slice(0,50) : e.customData?.muraNote ? 'Note' : e.type))
 export function fits(slot:TripoSlot,e:Element,operation='') {
   const m=tripoMarker(e), hasTask=!!m && (!slot.taskTypes?.length || slot.taskTypes.includes(m.taskType))
-  if(slot.source==='task' && operation.startsWith('studio-') && (!m?.taskType?.startsWith('studio_') ||
-      ['studio_export_model','studio_text_to_motion'].includes(m.taskType)))return false
+  if (slot.source==='task' && operation.startsWith('studio-') && !isStudioModel(m)) return false
   if (slot.source==='task' && !hasTask) return false
   if (slot.kind==='prompt') return (e.type==='text' && !e.containerId && !m) || !!e.customData?.muraNote
-  if (slot.kind==='image') return e.type==='image' && !meshCard(e)
+  if (slot.kind==='image') return e.type==='image' && !meshCard(e) && !e.customData?.muraPdf
+  if (m && isStudioMotion(m)) return false
   return !!meshCard(e) || (!!m && ['mesh','file'].includes(m.kind) && (!m.extension || compatibleMeshFormat(m.extension,operation)))
 }
-export function addTripoNode(api:API) {
+// Turnaround outputs can arrive (or be selected) in any order.
+export function bindViews(images: readonly Element[]) {
+  const available = new Set<string>(VIEWS)
+  const inputs = images.map(e => {
+    const role = VIEWS.find(v => tripoMarker(e)?.role === v)
+    if (role && !available.delete(role)) throw new Error('Choose only one '+role+' view.')
+    return { elementId:e.id, role:role || '' }
+  })
+  const unnamed = [...available]
+  return inputs.map(input => {
+    const role = input.role || unnamed.shift()
+    if (!role) throw new Error('Choose at most four views.')
+    return { ...input, role }
+  })
+}
+export function addTripoNode(api:API, apiReady:boolean) {
   const state=api.getAppState(), selected=api.getSceneElements().filter(e=>state.selectedElementIds[e.id])
-  const images=selected.filter(e=>e.type==='image' && !meshCard(e))
-  const config=defaultTripoConfig(selected.some(e=>meshCard(e)) ? 'texture' : images.length ? 'image-to-model' : 'text-to-model')
+  const images=selected.filter(e=>e.type==='image' && !meshCard(e) && !e.customData?.muraPdf)
+  const model=selected.some(e=>isStudioModel(tripoMarker(e))), mesh=selected.some(e=>meshCard(e))
+  const studio=!apiReady || model || images.some(e=>tripoMarker(e)?.taskType?.startsWith('studio_'))
+  let operation=images.length ? 'image-to-model' : 'text-to-model'
+  if (studio) {
+    operation='studio-'+operation
+    if (model) operation='studio-texture-model'
+    else if (mesh) operation='studio-import-model'
+    else if (images.length>1) operation='studio-multiview-to-model'
+  } else if (mesh) operation='texture'
+  const config=defaultTripoConfig(operation)
+  if (model && images.length) config.settings.image_source=images.length>1?'Board views':'Board image'
   const slots=describeTripo(config).slots
-  const node:TripoNode={version:1,config,prompt:'',inputs:slots.flatMap(slot=>selected.filter(e=>fits(slot,e)).slice(0,slot.max).map(e=>({role:slot.role,elementId:e.id})))}
+  const views=slots.some(slot=>slot.role==='front')
+  const inputs=slots.filter(slot=>!views || slot.kind!=='image').flatMap(slot=>selected.filter(e=>fits(slot,e,operation)).slice(0,slot.max).map(e=>({role:slot.role,elementId:e.id})))
+  if(views) inputs.push(...bindViews(images))
+  const node:TripoNode={version:1,config,prompt:'',inputs}
   const p=selected.length ? {x:Math.min(...selected.map(e=>e.x)),y:Math.max(...selected.map(e=>e.y+e.height))+86} :
     viewportCoordsToSceneCoords({clientX:state.offsetLeft+state.width/2-150,clientY:state.offsetTop+state.height/2-35},state)
   return insertTripoNode(api,node,{x:p.x+160,y:p.y})

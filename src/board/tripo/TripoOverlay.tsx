@@ -47,7 +47,7 @@ export function TripoOverlay({api,enabled,runs,details}:{api:API;enabled:boolean
       const node=tripoNode(el)!, op=TRIPO_OPERATIONS.find(o=>o.id===node.config.operation), run=runs.find(r=>r.generatorId===el.id)
       return <div key={el.id} className="generation-node tripo-pill" style={{left:el.x,top:el.y,width:el.width,height:el.height,transform:'rotate('+el.angle+'rad)'}}>
         <button className="generation-title" onClick={()=>{api.updateScene({appState:{selectedElementIds:{[el.id]:true}},captureUpdate:CaptureUpdateAction.NEVER});details()}}>
-          <span>{op?.label || 'Tripo step'}</span></button><span className="generation-provider">Tripo</span>
+          <span>{op?.label || 'Tripo step'}</span></button><span className="generation-provider">{op?.group.startsWith('Studio MCP') ? 'Studio MCP' : 'Tripo API'}</span>
         <span className="generation-node-status">{enabled ? (run ? run.status+' · '+run.outputs.length+' output'+(run.outputs.length===1?'':'s') : node.inputs.length+' input'+(node.inputs.length===1?'':'s')+' · configure') : 'Tool off'}</span>
       </div>
     })}
