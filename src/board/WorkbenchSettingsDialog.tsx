@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { cacheSettingRanges, defaultCacheSettings, type CacheSettings } from '../shared/cacheSettings'
 import { imageGenerationEnabled, tripoEnabled, type ToolSettings } from '../shared/toolSettings'
+import type { useBoardMcp } from './mcp/useBoardMcp'
+import type { Sharing } from '../shared/boardMcp'
+
+const sections = ['Tools', 'Cache', 'Agents'] as const
 
 const fields: { key: keyof CacheSettings; label: string; help: string }[] = [
   { key: 'boardCount', label: 'Cached boards', help: 'Includes the active board. Set to 1 to reload when switching boards.' },
@@ -9,13 +13,15 @@ const fields: { key: keyof CacheSettings; label: string; help: string }[] = [
   { key: 'fileCount', label: 'Cached image files', help: 'Maximum entries in the file cache. Least-recently-used files are removed first. Set to 0 to disable it.' },
 ]
 
-export function WorkbenchSettingsDialog({ settings, warning, error, close, submit, toolSettings, toolWarning, saveTools, connections }: {
+export function WorkbenchSettingsDialog({ settings, warning, error, close, submit, toolSettings, toolWarning, saveTools, connections, mcp, initialSection }: {
+  initialSection: 'Tools' | 'Agents'
+  mcp: ReturnType<typeof useBoardMcp>
   settings: CacheSettings; warning: string; error: string; close: () => void; submit: (value: CacheSettings) => Promise<boolean>
   toolSettings: ToolSettings | null; toolWarning: string; saveTools: (value: ToolSettings) => Promise<boolean>
   connections: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [section, setSection] = useState<'Tools' | 'Cache'>('Tools')
+  const [section, setSection] = useState<typeof sections[number]>(initialSection)
   const [value, setValue] = useState(settings), [pending, setPending] = useState(false), [failed, setFailed] = useState(false)
   const [toolFailed, setToolFailed] = useState(false)
   useEffect(() => { dialog.current?.showModal() }, [])
@@ -27,15 +33,32 @@ export function WorkbenchSettingsDialog({ settings, warning, error, close, submi
   return <dialog ref={dialog} className="entry-dialog cache-settings-dialog" aria-label="Settings" onCancel={event => { if (pending) event.preventDefault(); else close() }}>
     <span className="eyebrow">THIS COMPUTER</span><h2>Settings</h2>
     <div className="settings-sections" role="tablist" aria-label="Settings sections">
-      {(['Tools', 'Cache'] as const).map(name => <button type="button" key={name} role="tab" id={'settings-tab-' + name}
+      {sections.map((name, i) => <button type="button" key={name} role="tab" id={'settings-tab-' + name}
         aria-selected={section === name} aria-controls={'settings-panel-' + name} tabIndex={section === name ? 0 : -1} disabled={pending}
         onClick={() => setSection(name)} onKeyDown={event => {
           if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
           event.preventDefault()
-          const next = event.key === 'Home' ? 'Tools' : event.key === 'End' ? 'Cache' : section === 'Tools' ? 'Cache' : 'Tools'
+          const next = event.key === 'Home' ? sections[0] : event.key === 'End' ? sections[sections.length - 1]
+            : sections[(i + (event.key === 'ArrowRight' ? 1 : -1) + sections.length) % sections.length]
           setSection(next); dialog.current?.querySelector<HTMLButtonElement>('#settings-tab-' + next)?.focus()
         }}>{name}</button>)}
     </div>
+    <section role="tabpanel" id="settings-panel-Agents" aria-labelledby="settings-tab-Agents" hidden={section !== 'Agents'}>
+      <p>Share this project with trusted local agents through MCP. Access ends when you change projects or quit Mura.</p>
+      {mcp.failure && <p className="entry-error" role="alert">{mcp.failure}</p>}
+      {mcp.script ? <>
+        <label>Agent access<select disabled={pending} value={mcp.mode} onChange={event => {
+          setPending(true)
+          void mcp.configure(event.target.value as Sharing).finally(() => setPending(false))
+        }}>
+          <option value="off">Off</option><option value="read">Read only</option><option value="append">Read and append</option>
+        </select></label>
+        <p>Agents can read text and previews from all saved boards. Read and append also allows new sections and arrows on the active board. Each addition can be undone.</p>
+        <label>One-time Codex setup<input readOnly value={'codex mcp add mura -- node "' + mcp.script + '"'} onFocus={event => event.currentTarget.select()} /></label>
+        <small>Run this command in a terminal, then start a new agent session. Only enable access for projects you are comfortable sharing with your AI provider.</small>
+      </> : !mcp.failure && <p>Open a saved project to enable MCP.</p>}
+      <div className="dialog-actions"><button type="button" className="primary" disabled={pending} onClick={close}>Done</button></div>
+    </section>
     <section role="tabpanel" id="settings-panel-Tools" aria-labelledby="settings-tab-Tools" hidden={section !== 'Tools'}>
       <p>Choose which tools appear on your boards. This changes your workspace, not the project you share.</p>
       {toolWarning && <p role="alert" className="entry-error">{toolWarning}</p>}

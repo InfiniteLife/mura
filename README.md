@@ -16,6 +16,10 @@ Our small patch queue is kept separately from the pinned upstream source, so
 upstream updates can be reviewed and integrated rather than losing our changes.
 This is not a production release or a performance guarantee.
 
+For agents documenting a project, see [Mura board MCP](docs/board-mcp.md).
+Share saved boards for reading or let agents append editable sections to the
+open board. This is off by default and separate from Tripo Studio.
+
 ## Development
 
 Use Node 24 and Git, then run in this repository:

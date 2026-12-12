@@ -12,6 +12,16 @@ window.addEventListener('drop', event => {
   }
 }, true)
 const desktop: DesktopApi = {
+  mcp: {
+    settings: (token, mode) => ipcRenderer.invoke('mura:mcp-settings', token, mode),
+    valid: id => ipcRenderer.invoke('mura:mcp-valid', id),
+    reply: (id, reply) => ipcRenderer.invoke('mura:mcp-reply', id, reply),
+    onRequest: callback => {
+      const listener = (_event: Electron.IpcRendererEvent, request: Parameters<typeof callback>[0]) => callback(request)
+      ipcRenderer.on('mura:mcp-request', listener)
+      return () => ipcRenderer.removeListener('mura:mcp-request', listener)
+    },
+  },
   pdf: {
     store: (token, bytes) => ipcRenderer.invoke('mura:store-pdf', token, bytes),
     read: (token, hash) => ipcRenderer.invoke('mura:read-pdf', token, hash),

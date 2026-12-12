@@ -1,5 +1,6 @@
 import { app, clipboard, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
 import { pollFeed } from './boardFeed'
+import { registerBoardMcp } from './boardMcp/bridge'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -48,8 +49,10 @@ export async function registerProjectIpc(window: BrowserWindow, userData: string
     const settings = await writeCacheSettings(userData, value)
     assetCache.configure(settings); cachePreferences = { settings }; return settings
   })
+  const shareProject = registerBoardMcp(window, userData, () => session, handle)
   const activate = async (next: ProjectSession, knownAssets?: Record<string, string>) => {
     await atomicWrite(recent, JSON.stringify({ root: next.root, boardId: next.boardId }, null, 2) + '\n')
+    shareProject(next)
     if (session?.token !== next.token) meshes.deactivate()
     const known = originals.current === next.originals ? knownAssets : undefined
     session = next; originals.current = next.originals; return next.document(known)

@@ -1,0 +1,110 @@
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { CaptureUpdateAction, convertToExcalidrawElements, exportToCanvas } from '@excalidraw/excalidraw'
+import type { BinaryFileData, BinaryFiles, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
+import type { BoardPreview, BoardReply, BoardRequest, Sharing } from '../../shared/boardMcp'
+import type { ImageFile } from '../../shared/project'
+import type { useProject } from '../useProject'
+import { connect, sectionElements } from './section'
+
+async function decode(files: ImageFile[]) {
+  return Promise.all(files.map(async file => {
+    const img = new Image()
+    img.src = file.dataURL
+    await img.decode()
+    return { width: img.naturalWidth, height: img.naturalHeight }
+  }))
+}
+
+async function preview(scene: BoardPreview): Promise<BoardReply> {
+  await decode(scene.files)
+  const files = Object.fromEntries(scene.files.map(f => [f.id, f])) as BinaryFiles
+  const ids = new Set(scene.elements.map(e => e.id))
+  const elements = scene.elements.map(e => e.frameId && !ids.has(String(e.frameId)) ? { ...e, frameId: null } : e)
+  const [frame] = scene.region ? convertToExcalidrawElements([{ type: 'frame', children: [], ...scene.region }]) : []
+  const canvas = await exportToCanvas({
+    elements: elements as unknown as Parameters<typeof exportToCanvas>[0]['elements'], files,
+    appState: { viewBackgroundColor: scene.background, exportBackground: true, exportWithDarkMode: true },
+    exportingFrame: frame?.type === 'frame' ? { ...frame, ...scene.region } : null,
+    maxWidthOrHeight: 1280, exportPadding: 24,
+  })
+  if (!canvas.width || !canvas.height) throw Error('Empty preview. Choose a different region.')
+  return { png: canvas.toDataURL('image/png').split(',')[1] }
+}
+
+export function useBoardMcp(api: ExcalidrawImperativeAPI | null, workspace: ReturnType<typeof useProject>,
+  importing: RefObject<boolean>, ready: () => boolean) {
+  const token = workspace.project?.token
+  const [settings, setSettings] = useState<{ mode: Sharing; script: string }>()
+  const [failure, setFailure] = useState('')
+  const latest = useRef({ workspace, api, ready })
+  latest.current = { workspace, api, ready }
+
+  async function configure(mode?: Sharing) {
+    if (!token) return
+    try {
+      const result = await window.desktop.mcp.settings(token, mode)
+      if (latest.current.workspace.project?.token === token) { setSettings(result); setFailure('') }
+    } catch (error) {
+      if (latest.current.workspace.project?.token !== token) return
+      setFailure(String(error))
+      if (mode) setSettings(undefined)
+    }
+  }
+  useEffect(() => {
+    setFailure(''); setSettings(undefined)
+    void configure()
+  }, [token])
+
+  useEffect(() => {
+    async function receive({ action, id, token, expires }: BoardRequest): Promise<BoardReply> {
+      if (latest.current.workspace.project?.token !== token) throw Error('Project changed.')
+      if (action.kind === 'preview') return preview(action)
+      const sizes = action.kind === 'section' ? await decode(action.files) : []
+      if (!await window.desktop.mcp.valid(id) || Date.now() >= expires) throw Error('Expired request.')
+      const { api, workspace, ready } = latest.current
+      if (!api || workspace.project?.token !== token || !workspace.canAppend() || !ready())
+        throw Error('Open the target board and wait for the editor to be idle.')
+      const state = api.getAppState()
+      if (state.cursorButton === 'down' || state.editingTextElement || state.multiElement || state.newElement ||
+          state.isRotating || state.isResizing || state.viewModeEnabled || document.querySelector('dialog[open]'))
+        throw Error('Finish the current edit or dialog first.')
+      const all = api.getSceneElementsIncludingDeleted()
+      const batch = action.batch, prefix = batch.slice(0, -16)
+      const marked = all.filter(e => {
+        const tag = e.customData?.muraFeedBatch
+        return typeof tag === 'string' && tag.slice(0, -16) === prefix
+      })
+      if (marked.some(e => e.customData?.muraFeedBatch !== batch)) throw Error('requestId already used with different arguments.')
+      if (marked.some(e => e.isDeleted)) throw Error('This addition was undone or edited. Inspect the board instead of replaying it.')
+      const repeated = marked.length > 0
+      importing.current = true
+      try {
+        if (!repeated) {
+          if (action.kind === 'section' && action.files.length !== (action.section.images?.length ?? 0))
+            throw Error('Previously saved section no longer present. Refresh read_board.')
+          const elements = action.kind === 'section'
+            ? [...all, ...sectionElements(api.getSceneElements(), action, sizes)]
+            : connect(all, action.arrow.from, action.arrow.to, batch)
+          if (action.kind === 'section' && action.files.length) api.addFiles(action.files as BinaryFileData[])
+          api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY })
+        }
+        const elements = api.getSceneElements()
+        const ids = elements.filter(e => e.customData?.muraFeedBatch === batch).map(e => e.id)
+        if (!ids.length) throw Error('Could not confirm the addition in the editor.')
+        const { scrollX, scrollY, zoom, theme, viewBackgroundColor } = api.getAppState()
+        await workspace.flush(workspace.revision, { elements, files: api.getFiles(), appState: { scrollX, scrollY, zoom, theme, viewBackgroundColor } })
+        return { ids, repeated }
+      } catch (e) {
+        if (api.getSceneElements().some(e => e.customData?.muraFeedBatch === batch))
+          throw Error('Items are in the editor but the save was not confirmed. Retry with the same requestId. ' + String(e))
+        throw e
+      } finally { importing.current = false }
+    }
+    return window.desktop.mcp.onRequest(request => {
+      void receive(request).catch(error => ({ error: String(error) }))
+        .then(reply => window.desktop.mcp.reply(request.id, reply))
+        .catch(error => latest.current.workspace.setError(String(error)))
+    })
+  }, [importing])
+  return { mode: settings?.mode ?? 'off', script: settings?.script, configure, failure }
+}

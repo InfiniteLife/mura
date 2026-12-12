@@ -6,6 +6,7 @@ import { attachWheelZoom } from './wheelZoom'
 import type { Snapshot } from './snapshot'
 import { useProject } from './useProject'
 import { useBoardFeed } from './useBoardFeed'
+import { useBoardMcp } from './mcp/useBoardMcp'
 import { Icon } from './Icon'
 import { ProjectSidebar } from './ProjectSidebar'
 import { ItemDetails } from './ItemDetails'
@@ -95,7 +96,7 @@ export function Board() {
   const workspace = useProject(() => importing.current || drawing.current || writingTools.current, () => syncScene.current())
   const layers = useAnnotationLayers(api, workspace)
   const [panel, setPanel] = useState<'Details' | 'Layers'>(() => localStorage.getItem('mura-panel') === 'Layers' ? 'Layers' : 'Details')
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState<false | 'Tools' | 'Agents'>(false)
   const [connections, setConnections] = useState<GenerationProvider | null>(null)
   const lastConnection = useRef<GenerationProvider>('comfyui')
   const [toolSettings, setToolSettings] = useState<ToolSettings | null>(null), [toolWarning, setToolWarning] = useState('')
@@ -173,6 +174,8 @@ export function Board() {
     } catch (error) { setError(String(error)) }
   }
   const activeBoard = initial ? workspace.project?.project.boards.find(b => b.id === workspace.project?.boardId) : undefined
+  const mcp = useBoardMcp(api, workspace, importing, () => !commandBusy && !pdfActive && !comfyActive &&
+    !layers.penAssigned && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision)
   useBoardFeed(api, activeBoard ? workspace.project?.token : undefined,
     () => workspace.canAppend() && applied.current.mount === workspace.mount &&
       applied.current.revision === workspace.revision, workspace.setError)
@@ -254,7 +257,7 @@ export function Board() {
   async function run(action: () => Promise<void>) { setError(''); try { await action() } catch (e) { setError(String(e)) } }
   function openSettings() {
     if (!toolSettings && toolWarning) retryToolRead(value => value + 1)
-    setSettingsOpen(true)
+    setSettingsOpen('Tools')
   }
   function openConnections() {
     const last = lastConnection.current
@@ -455,7 +458,7 @@ export function Board() {
         <button className="icon-button fit-board" aria-label="Fit board" title="Fit board" disabled={!initial || !api || workspace.busy} onClick={fitBoard}><Icon name="fit" size={16} /></button>
       </div>}
     </header>
-    {settingsOpen && <WorkbenchSettingsDialog settings={workspace.cacheSettings} warning={workspace.cacheWarning} error={error} close={() => setSettingsOpen(false)} submit={workspace.saveCacheSettings}
+    {settingsOpen && <WorkbenchSettingsDialog initialSection={settingsOpen} mcp={mcp} settings={workspace.cacheSettings} warning={workspace.cacheWarning} error={error} close={() => setSettingsOpen(false)} submit={workspace.saveCacheSettings}
       toolSettings={toolSettings} toolWarning={toolWarning} saveTools={saveTools} connections={() => setConnections(tripoOn ? 'tripo' : 'comfyui')} />}
     {connections && <GenerationSettingsDialog initialProvider={connections} generationEnabled={generationEnabled} tripoEnabled={tripoOn}
       settings={openSettings} close={provider => { lastConnection.current = provider; setConnections(null) }} />}
@@ -618,6 +621,8 @@ export function Board() {
     </div>
     <footer className="bottom-bar"><div className="save-status"><span className={`status-dot ${error ? 'failed' : ''}`} /><span role="status">{message}</span></div>
       <Notifications error={error} errorVersion={workspace.errorVersion} warning={[workspace.cacheWarning, toolWarning].filter(Boolean).join('\n')} />
+      {mcp.mode !== 'off' && <button className="snap-toggle" onClick={() => setSettingsOpen('Agents')}
+        title="Manage local agent access in Settings > Agents">MCP: {mcp.mode === 'read' ? 'Read only' : 'Read and append'}</button>}
       {tripoOn && workspace.project && <button className="tripo-activity" onClick={()=>setTripoHistory(true)}>Tripo runs{tripo.runs.some(r=>r.status==='running')?' · running':''}</button>}
       {generationEnabled && <><GenerationActivity job={navigation.job} outputCount={navigation.outputCount} boardName={workspace.project?.project.boards.find(board => board.id === navigation.job?.boardId)?.name} busy={commandBusy || !generationActive} canReturn={navigation.canReturn} visit={navigation.visit} back={navigation.back} />
       <button className="unload-models" disabled={unloadingModels || !generationActive || commandBusy || generation.jobs.some(job => job.status === 'running')}

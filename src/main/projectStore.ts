@@ -107,6 +107,17 @@ export class ProjectSession {
       snapshot: { ...this.snapshot, files }, assetVersions, warning: this.warning })
   }
   get boardId() { return this.board.id }
+  // Read a saved board without changing tabs or loading its media.
+  async savedBoard(id: string): Promise<BoardFile> {
+    await this.settle()
+    const { project, text } = await metadata(this.root)
+    if (text !== this.manifestText) throw new Error('Project changed outside Mura; reopen it before continuing')
+    selectedBoard(project, id)
+    const saved = await optionalText(join(this.root, 'boards', id + '.json'))
+    if (saved === null) throw new Error('Board file is missing')
+    if (id === this.boardId && saved !== this.boardText) throw new Error('Board changed outside Mura; reopen it before continuing')
+    return parseBoard(saved, id)
+  }
   async savedImagePath(id: string) {
     if (!Object.hasOwn(this.board.assets, id)) throw new Error('Save this image to the project before copying its location.')
     await directory(join(this.root, 'assets'))

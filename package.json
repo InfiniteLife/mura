@@ -32,18 +32,21 @@
     "build": "npm run typecheck && electron-vite build",
     "build:legacy": "npm run typecheck && electron-vite build --mode legacy",
     "check:board": "node scripts/verify-board.cjs",
+    "check:mcp": "node scripts/verify-board-mcp.mjs",
     "check:project": "node scripts/verify-project.cjs",
     "check:workbench": "node scripts/verify-workbench.cjs",
     "check:notes": "node scripts/verify-note-layout.cjs"
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@tldraw/assets": "5.6.0",
     "pdfjs-dist": "6.5.438",
     "react": "19.2.1",
     "react-dom": "19.2.1",
     "three": "0.187.0",
-    "tldraw": "5.6.0"
+    "tldraw": "5.6.0",
+    "zod": "4.6.7"
   },
   "overrides": {
     "@excalidraw/excalidraw": {

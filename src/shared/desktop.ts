@@ -2,10 +2,17 @@ import type { BoardSnapshot, ImageFile, ProjectChange, ProjectDocument } from '.
 import type { CacheSettings } from './cacheSettings'
 import type { ToolSettings } from './toolSettings'
 import type { ImageSelection } from './imageClipboard'
+import type { BoardReply, BoardRequest, Sharing } from './boardMcp'
 import type { ComfySetupState } from './comfySetup'
 import type { ComfyInstallation, ComfyStatus, ComfyWorkflow, GenerationJob, GenerationRequest, GenerationSettings, SavedWorkflow, WorkflowImport, WorkflowSummary } from './generation'
 
 export interface DesktopApi {
+  mcp: {
+    settings(token: string, mode?: Sharing): Promise<{ mode: Sharing; script: string }>
+    onRequest(callback: (request: BoardRequest) => void): () => void
+    valid(id: string): Promise<boolean>
+    reply(id: string, reply: BoardReply): Promise<void>
+  }
   tripo: import('./tripo').TripoApi
   mesh: import('./mesh').MeshApi
   pdf: {
