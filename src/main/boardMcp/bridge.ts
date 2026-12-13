@@ -153,7 +153,8 @@ export function registerBoardMcp(window: BrowserWindow, userData: string, curren
     if (!owner || owner.token !== token) throw Error(changed)
     if (mode !== undefined) {
       if (!['off', 'read', 'append'].includes(mode)) throw Error('Invalid MCP access')
-      await enable(owner, mode)
+      // Each board switch gets a new token, but the same project keeps its connection.
+      if (mode !== (scope?.mode ?? 'off')) await enable(owner, mode)
     }
     return { mode: scope?.mode ?? 'off', script: join(app.getAppPath(), 'scripts', 'mura-mcp.mjs') }
   })

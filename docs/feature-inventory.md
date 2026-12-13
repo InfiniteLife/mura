@@ -33,11 +33,11 @@ Only the first development slice is planned in detail. Revisit priorities as the
 - [Live board feed](board-feed.md): an opt-in local workflow can append
   editable labels and original PNGs to the matching open board, one undoable
   batch at a time. No board format change or automatic generation.
-- [Board MCP](board-mcp.md): Settings > Agents shares one project for this
-  session with local agents. Read saved board outlines, search and preview
-  regions without switching tabs. Optionally allow editable sections, original
-  images, captions and attached arrows on the open board, one undo per call.
-  Off by default, independent of Show all tools and Tripo Studio.
+- [Board MCP](board-mcp.md): Local agents can read saved board outlines,
+  search and preview regions without switching tabs, and append editable
+  sections, original images, captions and attached arrows on the open board,
+  one undo per call. Read and append is the default. Settings > Agents remembers
+  each project's access on this computer, independently of Show all tools and Tripo Studio.
 - Desktop and Windows Start-menu launch, following the current local checkout as
   it is updated. An open window is not restarted; close/relaunch applies changes.
   Taskbar pinning must retain Mura's identity and launch the same current-version launcher.

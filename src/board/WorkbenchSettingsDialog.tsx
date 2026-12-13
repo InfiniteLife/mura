@@ -44,7 +44,7 @@ export function WorkbenchSettingsDialog({ settings, warning, error, close, submi
         }}>{name}</button>)}
     </div>
     <section role="tabpanel" id="settings-panel-Agents" aria-labelledby="settings-tab-Agents" hidden={section !== 'Agents'}>
-      <p>Share this project with trusted local agents through MCP. Access ends when you change projects or quit Mura.</p>
+      <p>Saved projects default to Read and append. Mura remembers your choice for this project on this computer. Only the open project is shared.</p>
       {mcp.failure && <p className="entry-error" role="alert">{mcp.failure}</p>}
       {mcp.script ? <>
         <label>Agent access<select disabled={pending} value={mcp.mode} onChange={event => {
@@ -55,7 +55,7 @@ export function WorkbenchSettingsDialog({ settings, warning, error, close, submi
         </select></label>
         <p>Agents can read text and previews from all saved boards. Read and append also allows new sections and arrows on the active board. Each addition can be undone.</p>
         <label>One-time Codex setup<input readOnly value={'codex mcp add mura -- node "' + mcp.script + '"'} onFocus={event => event.currentTarget.select()} /></label>
-        <small>Run this command in a terminal, then start a new agent session. Only enable access for projects you are comfortable sharing with your AI provider.</small>
+        <small>Run this command in a terminal, then start a new agent session. Your AI provider may receive board content. Choose Off for private projects.</small>
       </> : !mcp.failure && <p>Open a saved project to enable MCP.</p>}
       <div className="dialog-actions"><button type="button" className="primary" disabled={pending} onClick={close}>Done</button></div>
     </section>

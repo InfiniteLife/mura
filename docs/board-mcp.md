@@ -10,10 +10,12 @@ Ask an agent working in another repository to use your boards as a visual log:
 
 1. On Windows, use the normal [development setup](../README.md#development)
    with Node 24. Relaunch Mura after updating. Open a saved project.
-2. In **Settings > Agents**, select **Read only** or **Read and append** and
-   close the dialog. Click the MCP status button in the bottom bar to change
-   access or turn it off. Sharing ends on project change or quit, not a tab switch.
-3. Once per checkout, register the server with your client. For Codex, the
+2. Saved projects start with **Read and append**. To restrict access, choose
+   **Read only** or **Off** in **Settings > Agents**. Mura remembers your
+   choice per project on this computer across tab switches and restarts.
+   When sharing is active, the MCP status button opens those settings.
+3. Use the [one-line agent prompt](../README.md#install-mura-mcp-with-your-agent)
+   or register the server with your client once per checkout. For Codex, the
    dialog shows the command for this checkout. Example:
 
    ```powershell
@@ -26,8 +28,9 @@ Ask an agent working in another repository to use your boards as a visual log:
    `--user-data-dir` requires the same absolute directory as `MURA_MCP_PROFILE`
    in the server environment.
 
-Registration alone doesn't share any boards. The server can start before
-Mura. There is no need for the older `--board-feed` switch, an API key,
+The server can start before Mura. Switching projects disconnects the old
+project and applies the new project's access choice. Quitting Mura stops
+access. There is no need for the older `--board-feed` switch, an API key,
 Tripo, or the image generation tool.
 
 ## Using the tools
@@ -102,10 +105,10 @@ The stdio server uses a Windows named pipe, not HTTP. Mura publishes the
 per-session connection information in its local profile. Trust other processes
 with access to that profile. All saved boards in the shared project are
 readable, and an agent's provider may receive content returned by tools.
-Do not share a sensitive project or expose your profile or inbox. The server
+Choose **Off** for sensitive projects. Do not expose your profile or inbox. The server
 does not provide arbitrary path access, scene replacement, deletion, native
-mesh import, provider submission, or billing operations. Enabling all Mura
-tools does not opt in to board sharing.
+mesh import, provider submission, or billing operations. **Show all Mura
+tools** does not affect agent access.
 
 Run `npm test`, `npm run build`, then `npm run check:mcp` on Windows. The
 last check uses the SDK client over stdio and hidden Electron windows with

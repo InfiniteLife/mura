@@ -16,9 +16,26 @@ Our small patch queue is kept separately from the pinned upstream source, so
 upstream updates can be reviewed and integrated rather than losing our changes.
 This is not a production release or a performance guarantee.
 
-For agents documenting a project, see [Mura board MCP](docs/board-mcp.md).
-Share saved boards for reading or let agents append editable sections to the
-open board. This is off by default and separate from Tripo Studio.
+## Install Mura MCP With Your Agent
+
+After [setting up Mura](#development) on Windows, open a saved project.
+Paste this line into your agent's chat, even from another repository:
+
+```text
+Install Mura's board MCP (https://github.com/InfiniteLife/mura) for this agent. Find my local Mura checkout or ask me for its path. Register a stdio server named mura using Node.js 24 with the absolute path to scripts/mura-mcp.mjs as its only argument. Verify with list_boards without editing any boards, or tell me if I need to start a new session first.
+```
+
+For Codex, you can instead run this once in PowerShell from the Mura checkout:
+
+```powershell
+codex mcp add mura -- node "$PWD\scripts\mura-mcp.mjs"
+```
+
+**Read and append is the default.** Local agents can read saved boards in the
+open project and add undoable sections and arrows to the active board. Choose
+**Settings > Agents > Read only** or **Off** to restrict access. Mura remembers
+that choice for this project on this computer. See the [board MCP guide](docs/board-mcp.md)
+for example requests and privacy details.
 
 ## Development
 

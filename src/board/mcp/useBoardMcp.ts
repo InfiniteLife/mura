@@ -34,26 +34,43 @@ async function preview(scene: BoardPreview): Promise<BoardReply> {
 export function useBoardMcp(api: ExcalidrawImperativeAPI | null, workspace: ReturnType<typeof useProject>,
   importing: RefObject<boolean>, ready: () => boolean) {
   const token = workspace.project?.token
+  const accessKey = workspace.project && 'mura-agent-access:' + workspace.project.project.id
   const [settings, setSettings] = useState<{ mode: Sharing; script: string }>()
   const [failure, setFailure] = useState('')
   const latest = useRef({ workspace, api, ready })
   latest.current = { workspace, api, ready }
 
   async function configure(mode?: Sharing) {
-    if (!token) return
+    if (!token || !accessKey) return
+    let access = mode, warning = ''
+    if (!access) {
+      try {
+        const saved = localStorage.getItem(accessKey)
+        if (saved !== null && saved !== 'off' && saved !== 'read' && saved !== 'append') throw Error('Invalid agent access')
+        access = saved ?? 'append'
+      } catch {
+        access = 'off'
+        warning = 'Could not read the local agent access preference. MCP is off. Choose access again.'
+      }
+    }
     try {
-      const result = await window.desktop.mcp.settings(token, mode)
-      if (latest.current.workspace.project?.token === token) { setSettings(result); setFailure('') }
+      const result = await window.desktop.mcp.settings(token, access)
+      if (mode) {
+        try { localStorage.setItem(accessKey, mode) }
+        catch { warning = 'Agent access changed, but Mura could not remember it. Check access when reopening the project.' }
+      }
+      if (latest.current.workspace.project?.token === token) { setSettings(result); setFailure(warning) }
     } catch (error) {
+      const current = await window.desktop.mcp.settings(token).catch(() => undefined)
       if (latest.current.workspace.project?.token !== token) return
       setFailure(String(error))
-      if (mode) setSettings(undefined)
+      setSettings(current)
     }
   }
   useEffect(() => {
     setFailure(''); setSettings(undefined)
     void configure()
-  }, [token])
+  }, [token, accessKey])
 
   useEffect(() => {
     async function receive({ action, id, token, expires }: BoardRequest): Promise<BoardReply> {
