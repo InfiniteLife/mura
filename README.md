@@ -1,41 +1,44 @@
 # Mura
 
-Mura is a desktop workspace for collecting references and tracking game-development progress.
-Build it incrementally, starting with a comfortable image-and-notes board.
+Mura is a desktop reference board for working with images, notes and PDFs.
+Plan a room, compare edits of a photograph or track the art for a game.
+Your project lives in a folder on your computer. **No account or AI tools
+are required to use the board.**
 
-Repository: [InfiniteLife/mura](https://github.com/InfiniteLife/mura).
+**Status:** Windows development build. [Run from source](#development) with
+Node.js 24 and Git. There is no public installer yet. Mura is free to use
+for personal and commercial projects; see [Licensing](#licensing).
 
-Free to use for hobby projects and commercial game development. See [Licensing](#licensing)
-for what you can do with Mura itself.
+## Try a Board
 
-## Status
+1. **Gather references.** Drop PNG, JPEG or WebP files onto the canvas.
+   Scroll to zoom, hold Space and drag to pan. Resize an image on the board
+   without reducing its original resolution.
+2. **Compare versions.** Select images and choose **Make stack**. Hold Alt and
+   scroll over the selected cover to compare versions in place. Double-click
+   to see them together. [Image stacks](docs/workbench.md#image-stacks)
+3. **Record a decision.** Choose **Add note**, then double-click to write.
+   Use **Layers > Annotations** to mark up a reference and hide the ink to see
+   the clean image again. Drop a PDF and double-click its card to
+   [search the document](docs/pdf-viewer.md) without leaving Mura.
+4. **Keep your work.** Choose **Save project** and select an empty folder.
+   Mura copies the original images and starts autosaving. Create boards and
+   folders in the sidebar. Closing a board tab does not delete it.
+   [Saving and recovery](docs/project-saving.md)
 
-M1 is in development. The main Electron app now uses source-built Excalidraw,
-with original-resolution image import, wheel zoom, and optional adaptive snapping.
-Our small patch queue is kept separately from the pinned upstream source, so
-upstream updates can be reviewed and integrated rather than losing our changes.
-This is not a production release or a performance guarantee.
+## Optional Tools
 
-## Install Mura MCP With Your Agent
+**Settings > Tools** controls image generation and Tripo on this computer.
+Both are off on a fresh profile. Enabling them does not install a provider
+or run a job. See [Codex and ComfyUI](docs/generation.md) and
+[Tripo connections and billing](docs/tripo.md).
 
-After [setting up Mura](#development) on Windows, open a saved project.
-Paste this line into your agent's chat, even from another repository:
-
-```text
-Install Mura's board MCP (https://github.com/InfiniteLife/mura) for this agent. Find my local Mura checkout or ask me for its path. Register a stdio server named mura using Node.js 24 with the absolute path to scripts/mura-mcp.mjs as its only argument. Verify with list_boards without editing any boards, or tell me if I need to start a new session first.
-```
-
-For Codex, you can instead run this once in PowerShell from the Mura checkout:
-
-```powershell
-codex mcp add mura -- node "$PWD\scripts\mura-mcp.mjs"
-```
-
-**Read and append is the default.** Local agents can read saved boards in the
-open project and add undoable sections and arrows to the active board. Choose
-**Settings > Agents > Read only** or **Off** to restrict access. Mura remembers
-that choice for this project on this computer. See the [board MCP guide](docs/board-mcp.md)
-for example requests and privacy details.
+**Settings > Agents** is separate. Saved projects default to **Read and append**
+for local agents. This permission does not start an agent. A connected agent
+can read saved boards in the open project and add undoable sections and arrows
+to the active board. Its provider may receive board content. Click **Agents**
+in the bottom bar to switch to **Read only** or **Off** for this project on
+this computer. [Agent setup](#install-mura-mcp-with-your-agent)
 
 ## Development
 
@@ -50,7 +53,8 @@ npm run dev
 
 Electron 45's package installs its binary through the explicit setup command.
 The development renderer uses `http://127.0.0.1:3001`, separate from the old demo.
-Source preparation downloads the exact upstream commit and builds it locally.
+The Electron app uses a source-built Excalidraw editor. Source preparation
+downloads the exact upstream commit, applies Mura's patches and builds it locally.
 Run it again after dependency or patch updates; stale/missing builds fail clearly.
 See [maintaining Excalidraw](vendor/excalidraw/README.md) for updating upstream.
 
@@ -77,16 +81,12 @@ command. Taskbar pins launch the same updating launcher, not bare Electron. Afte
 updating from an older build, unpin the old Electron entry, close/reopen Mura through
 its desktop or Start-menu shortcut, and pin the running Mura window again.
 
-**Use "Save project" and choose an empty folder** to start a project from
-the current board. Image originals are copied into `assets/`; board data is readable
-JSON. Use **Mesh** to add a linked Blender working file or a self-contained GLB.
-Double-click its poster to inspect it; see [mesh cards](docs/mesh-viewer.md) for
-Blender save-to-refresh and per-asset storage. Autosave starts after choosing a
-folder, and Ctrl+S saves immediately.
-Use the project dropdown beside the Mura mark to open a project; normal startup restores the last one.
-Open boards share the top row with the project menu and save status. The fixed
-row beneath it keeps board actions in reach, with **Image generation** and
-**Open ComfyUI** in their usual locations when image generation is enabled.
+## Working With Projects
+
+Use **Open existing project** on the first board or the project menu beside
+the Mura mark. Normal startup restores the last project. Original images are
+copied into `assets/`; board data is readable JSON. Ctrl+S saves immediately.
+
 Use the left sidebar to create folders and boards. Right-click an entry or use its
 three-dot button to rename or move it; F2 also renames the focused entry. Drag a
 board or folder onto a folder to move it inside, or onto **BOARDS** / the empty
@@ -95,41 +95,46 @@ inside it. Tabs switch boards after saving pending edits. One editor stays mount
 with a bounded recent-image cache for faster switches back to visited boards.
 Tab close buttons and right-click menus support Close, Close others, Close all,
 and Rename. Closing saves pending edits and keeps boards in the sidebar. Closed
-tabs stay closed after restart. Project autosave is always on; closing a changed
-unsaved draft asks where to save it rather than discarding it.
-**Settings > Tools** chooses optional tools for this computer, not for each
-board. Turn on **Image generation** for Codex and ComfyUI, or **Show all Mura
-tools** to also see future built-in tools. Neither choice installs a provider.
-Fresh profiles start with generation off; existing Mura profiles keep it available.
+tabs stay closed after restart. On an unsaved board, closing the app lets
+you save the draft, keep it open or explicitly discard the edits.
+
+Choose **New stack** to start empty. Drag an image into the tray **above** a
+stack to add it. Dropping on the picture itself still lets you overlap it.
+The first image becomes the cover. Use **Expand** to open several stacks at once.
+
+Use **Mesh** to add a linked Blender working file or a self-contained GLB.
+Double-click its poster to inspect it. See [mesh cards](docs/mesh-viewer.md)
+for Blender save-to-refresh and per-asset storage.
+
 **Settings > Cache** configures cached boards, ready-to-display image memory,
 cached file memory and file count. Apply saves preferences on this computer; Restore
 defaults fills in the original limits. Image limits take effect on the next board
 switch without clearing the current board or undo history. These are cache budgets,
 not limits on saved content or total app RAM.
-**Add note** creates a borderless margin callout. Double-click its heading or
-body to write, then drag the whole callout beside a reference. The bottom Details
-button shows selected-item information; the grid uses subtle dots with adaptive
-snapping by default.
-Choose **New stack** to start empty, or select one or more board images and
-choose **Make stack**. The first image added to an empty stack becomes its cover.
-Drag a loose image into the tray **above** a stack to add it; dropping on the
-picture itself still lets you overlap it. Double-click a stack cover to show or
-hide its versions, or use **Expand** on several selected stacks. To compare
-without changing the cover, hold Alt and scroll over the selected cover.
-See [image stacks](docs/workbench.md#image-stacks).
-Once a project is open, **Copy board as project...** in the project menu copies only the current board.
 
-**Image generation** adds a compact Codex or ComfyUI node. Select a note, text,
-or image and drag its **+** handle onto the node; editable settings are in the
-existing Details panel. Generation is explicit, and results return to the board
-that started the run even if you switch tabs. See [image generation](docs/generation.md)
-for sign-in, local ComfyUI setup, example workflows, and recovery. No separate
-API-key fallback is used for Codex.
+**Copy board as project...** in the project menu copies only the current board.
+To duplicate all boards, copy the entire project folder. Failed saves keep the
+window open unless you explicitly discard changes. Recovery retains the
+previous saved board version, not a full backup history.
 
-Normal close saves pending edits. Failed saves keep the window open unless you
-explicitly discard changes. Recovery retains the previous saved board version,
-not a full backup history. See [project saving](docs/project-saving.md) for the
-format, Git behavior, recovery and current limitations.
+## Install Mura MCP With Your Agent
+
+This is optional. After [setting up Mura](#development) on Windows, open a saved
+project. See the [board MCP guide](docs/board-mcp.md) for access settings,
+examples and privacy details. Paste this line into your agent's chat, even
+from another repository:
+
+```text
+Install Mura's board MCP (https://github.com/InfiniteLife/mura) for this agent. Find my local Mura checkout or ask me for its path. Register a stdio server named mura using Node.js 24 with the absolute path to scripts/mura-mcp.mjs as its only argument. Verify with list_boards without editing any boards, or tell me if I need to start a new session first.
+```
+
+For Codex, you can instead run this once in PowerShell from the Mura checkout:
+
+```powershell
+codex mcp add mura -- node "$PWD\scripts\mura-mcp.mjs"
+```
+
+## Development Notes
 
 Old development snapshots remain untouched in `%APPDATA%\Mura-Excalidraw-Development`.
 Open old snapshot in the project menu reads the snapshot for the current page origin; Save project
@@ -145,9 +150,10 @@ Checks: `npm test`, `npm run build`, `npm run check:board`, `npm run check:proje
 `npm run check:workbench`, `npm run check:tabs`, `npm run check:stacks`, `npm run check:settings`,
 `npm run check:tools`, `npm run check:generation`, and `npm run check:desktop` (Windows).
 The board check opens the built app with temporary profiles and generated images;
-it replaces clipboard contents. No installer is provided yet.
+it replaces clipboard contents. Use `npm run check:pdf -- --preserve-clipboard`
+to check PDF reading without the system clipboard test.
 
-## Start Here
+### Design History
 
 - [Feature inventory](docs/feature-inventory.md): the user's ideas, priorities, and deferred features.
 - [Roadmap](docs/roadmap.md): small deliverables rather than a fixed all-features specification.

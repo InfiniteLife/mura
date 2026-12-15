@@ -11,7 +11,8 @@ Only the first development slice is planned in detail. Revisit priorities as the
 - **Decided:** Product name Mura; repository `InfiniteLife/mura`.
 - **Decided:** Electron desktop application.
 - **Decided 2026-11-15:** Continue with Excalidraw as Mura's board foundation, retaining the Electron/React application and a narrow maintained renderer patch for image quality. The user accepted this direction after the trial and scaling check. The initial tldraw implementation is on hold; production integration is not complete.
-- Windows is the initial development target. Other desktop platforms are not yet commitments.
+- Windows x64 is the first preview target. macOS and Linux follow after
+  native testing. See the [proposed launch plan](launch-plan.md).
 - **Required:** Integrate future upstream Excalidraw changes. Keep the source pin and Mura patches separate; review conflicts and recheck behavior before accepting updates.
 - **Decided 2026-11-15:** Project folders with Git-readable JSON, separate copied
   originals, stable identities, local-only view settings, autosave/Ctrl+S and recovery.
@@ -258,7 +259,8 @@ design requirements. The initial implementation is documented in [workbench](wor
 - Patched Excalidraw trial feels usable with a few images, but the user reports some panning choppiness. Track this without assuming a web-framework frame-rate cap or blocking progress on a long benchmark project.
 - A user-approved [scaling check through 128 image references](research/2026-11-15-excalidraw-image-scaling.md) shows no sharp slowdown in the tested overview; it does not resolve the reported choppiness or promise consistent high-refresh presentation.
 - Keep original files and user-authored work safe. Never assume a prototype may be overwritten.
-- Personal use, open-source publication, and commercial distribution have different licensing implications. The application license is undecided; tldraw's terms remain separate.
+- Mura's original code and documentation use [Apache 2.0 with the Commons Clause](../LICENSE).
+  The project is source-available. Third-party terms, including tldraw's, remain separate.
 - The user dislikes tldraw's production-license warning and required hobby-license branding. Prefer evaluating permissively licensed foundations; this is not approval to conceal required notices.
 - [Board-engine review](research/2026-11-14-board-engine-review.md) records the Excalidraw and custom-board tradeoffs, including stable-version import limits.
 - [Excalidraw feasibility trial](research/2026-11-14-excalidraw-trial.md) records actual interaction checks and remaining rendering limitations. It preceded the user's subsequent engine choice.
@@ -271,4 +273,4 @@ design requirements. The initial implementation is documented in [workbench](wor
   the initial save format copies originals into a project folder.
 - Cloud provider, account model, synchronization/conflict behavior, and collaboration scope.
 - Exact 3D formats, embedded prototyping tools, and additional generation providers.
-- The license for our own application code and dependency/license review before distribution.
+- Dependency and notice review for the actual downloadable packages before distribution.
