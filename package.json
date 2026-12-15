@@ -30,6 +30,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "npm run typecheck && electron-vite build",
+    "package:win": "npm run setup:excalidraw && npm run typecheck && electron-vite build --mode preview && node scripts/package-windows.mjs",
     "build:legacy": "npm run typecheck && electron-vite build --mode legacy",
     "check:board": "node scripts/verify-board.cjs",
     "check:mcp": "node scripts/verify-board-mcp.mjs",

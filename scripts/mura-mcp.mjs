@@ -7,7 +7,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { boardTools } from '../src/shared/boardMcp.ts'
 
 const roaming = process.env.APPDATA || join(homedir(), 'AppData', 'Roaming')
-const profile = process.env.MURA_MCP_PROFILE || join(roaming, 'Mura-Excalidraw-Development')
+const profile = process.env.MURA_MCP_PROFILE || join(roaming, import.meta.muraProfile ?? 'Mura-Excalidraw-Development')
 const unavailable = 'Open a saved project in Mura and check agent access in Settings > Agents.'
 
 // Discover on each call so the client can start before Mura and survive a restart.

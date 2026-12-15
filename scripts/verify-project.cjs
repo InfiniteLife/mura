@@ -1,6 +1,6 @@
 // Real built-app persistence checks; generated media and temporary project/profile only.
 const assert = require('node:assert/strict')
-const { _electron } = require('playwright')
+const { launchBoard } = require('./fixtures/launch-board.cjs')
 const { closeWindow } = require('./fixtures/close-window.cjs')
 const { hiddenFrameArgs, enableHiddenFrames } = require('./fixtures/hidden-frames.cjs')
 const { mkdtemp, mkdir, readFile, writeFile, stat, cp } = require('node:fs/promises')
@@ -10,8 +10,7 @@ const output = join(__dirname, '../output/playwright/project-saving')
 const report = { checks: [], errors: [] }
 let app, page
 async function launch(profile) {
-  const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
-  app = await _electron.launch({ executablePath: require('electron'), args: [join(__dirname, '..'), `--user-data-dir=${profile}`, '--verify-board', ...hiddenFrameArgs], env })
+  app = await launchBoard(profile, hiddenFrameArgs)
   page = await app.firstWindow(); page.setDefaultTimeout(10000)
   await enableHiddenFrames(page)
   page.on('pageerror', e => report.errors.push(e.message))

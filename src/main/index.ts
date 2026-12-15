@@ -11,14 +11,15 @@ import { muraAppId, windowsLaunch } from '../../scripts/windows-launch.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const legacy = process.env.MURA_LEGACY_BOARD === '1'
+const appId = app.isPackaged ? 'InfiniteLife.Mura.Preview' : muraAppId
 const hiddenCheck = app.commandLine.hasSwitch('verify-board') && !app.commandLine.hasSwitch('verify-visible')
 if (!legacy) protocol.registerSchemesAsPrivileged([{ scheme: originalScheme,
   privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
   { scheme: readerScheme, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
 app.setName('Mura')
-if (process.platform === 'win32') app.setAppUserModelId(muraAppId)
+if (process.platform === 'win32') app.setAppUserModelId(appId)
 app.setPath('userData', app.commandLine.getSwitchValue('user-data-dir') ||
-  join(app.getPath('appData'), legacy ? 'Mura-Development' : 'Mura-Excalidraw-Development'))
+  join(app.getPath('appData'), app.isPackaged ? 'Mura Preview' : legacy ? 'Mura-Development' : 'Mura-Excalidraw-Development'))
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
@@ -31,7 +32,7 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.whenReady().then(async () => {
-    let appUrl = process.env.ELECTRON_RENDERER_URL ??
+    let appUrl = (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) ||
       pathToFileURL(join(here, '../renderer/index.html')).href
     if (!legacy && app.commandLine.hasSwitch('verify-board')) {
       const url = new URL(appUrl); url.searchParams.set('verify', '1'); appUrl = url.href
@@ -59,7 +60,10 @@ if (!app.requestSingleInstanceLock()) {
       },
     })
     if (process.platform === 'win32' && !legacy) {
-      window.setAppDetails(windowsLaunch(app.getAppPath(), process.env.SystemRoot!, app.commandLine.getSwitchValue('user-data-dir')).appDetails)
+      window.setAppDetails(app.isPackaged ? {
+        appId, appIconPath: process.execPath, appIconIndex: 0,
+        relaunchCommand: `"${process.execPath}"`, relaunchDisplayName: 'Mura Preview',
+      } : windowsLaunch(app.getAppPath(), process.env.SystemRoot!, app.commandLine.getSwitchValue('user-data-dir')).appDetails)
     }
     window.setMenu(null)
     window.once('ready-to-show', () => { if (!hiddenCheck) window?.show() })

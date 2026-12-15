@@ -1,65 +1,76 @@
-# Mura public preview proposal
+# Mura public preview
 
-For review before recording or publishing. Windows x64 first. macOS and Linux
-follow only after testing on each platform. No public build is available yet.
+Windows x64 first. This is a private candidate, not a public download.
+Keep the [Windows acceptance checklist](windows-preview.md) with the build.
 
-## What to show
+## Showcase
 
-**One story: choosing a photo to hang at home.** Use real photos of a room
-and a coastal trip, three finished edits of one photograph, and a short
-frame-size PDF. The same desk, light and colors tie the clips together.
-Show the choice on screen, not a tour of toolbar buttons.
+**One character, four short decisions.** Follow Neroli, a dragon alchemist
+with a red dress, a saffron bow and a vial of bottled sunlight. Begin on
+the finished artwork so viewers know what they are looking for. Keep the
+same project, palette and camera landmarks from clip to clip. Each clip
+should make sense without sound or the other three.
 
-| Clip | Opening question | What the viewer sees | Closing shot |
-| --- | --- | --- | --- |
-| A. From camera roll to shortlist, 30 s | Which picture belongs above the sofa? | Start on the room photo. Drop six real photos next to it. Resize and group the candidates, zoom into the detail of a favorite, then zoom out to compare it with the room. | Two finalists next to the room and a note: "Keep the warm light." Reopen the saved board on the same view. |
-| B. Pick the edit, 15 s | Same photo. Which finish? | Stack three real edits. Hold Alt and scroll to compare at the same position. Expand the stack to see them together. | Make the warmer edit the cover. Collapse to one image with all three versions intact. |
-| C. Check the fit, 20 s | Will the frame crop the horizon? | Open a PDF card, search for the frame size, then return to the photo. Mark the risky edge on an annotation layer and add a note with the opening size. | Toggle the ink off and back on. The original stays clean. The marks are a visual guide, not an automatic measurement. |
+1. **Meet Neroli (30 s).** What makes her recognizable? Open on the face,
+   pull back to the character board, bring in the portrait and arrange two
+   close-ups. Zoom into the orange pendant and the matching flask. Leave
+   the note "Repeat the citrus shape." Save and reopen on the finished
+   board. Show that the notes and details are still editable.
+2. **Red or teal? (15 s).** Compare two costume studies of the same character
+   in an image stack. Hold Alt and scroll to peek, expand to compare,
+   make red the cover, then collapse. End on the red dress and a count
+   of two. No recoloring tool is implied: both images are imported.
+3. **Check the brief (20 s).** Can we crop a portrait without losing the
+   horns? Open the PDF card, search for "silhouette", and return to the
+   board. Mark the tops of both horns on Annotations. Toggle the ink off
+   and back on, leaving the source untouched. These are review marks,
+   not an automatic crop.
+4. **Optional: AI tools (30 s).** Can we explore Neroli's potion as a
+   separate prop? Start in Settings > Tools. Show a local ComfyUI image
+   workflow, a Codex image edit with the character reference, and a Tripo
+   image-to-mesh step. Show the connection and input choices, not an
+   automatic chain. Label ComfyUI's local model requirement, Codex sign-in
+   and external processing, and the chosen Tripo account and potential
+   credit cost. End on the board. For a setup-only cut, stop before
+   submission and label it as such. Never substitute a simulated result.
 
-Lead the README with A. B is the strongest standalone short. Use C to show
-why a board is useful beyond collecting pictures. Hold 3D inspection for a
-separate artist demo. Keep AI out of A-C. A later **Optional: AI workflows**
-clip could start in Settings > Tools, name the provider and clearly label
-prerequisites and costs. It is not part of the core launch or a prerequisite.
+Lead with clip 1. Use clip 2 as a standalone short. Clips 1-3 need no
+account, AI tools or agents. Put clip 4 in its own optional section.
+Keep the saved-project **Read and append** default for connected agents
+distinct from generation, which is off on new profiles.
 
 ### Before recording
 
-- Approve the clips and a contact sheet of the actual photos and document.
-  Use original or cleared work, keep a source and credit list, and confirm
-  that edits and public video use are permitted. No user boards, private
-  media, test patterns, simulated results or placeholder screenshots.
-- Record the actual Windows candidate with a fresh profile and a dedicated
-  demo project, generation tools off and no agent attached. Keep the real
-  controls visible. Exclude personal paths, other windows and notifications.
-- Review short silent cuts with readable captions at phone size. Check motion
-  while zooming, switching images and turning annotations on and off. Verify
-  that captions describe what the app does, not what the edit implies.
+- Review the actual artwork, brief and shot list. Credit AI-assisted
+  illustration separately from the board workflow. Use only original or
+  cleared assets and verify permissions for public use. Keep source prompts,
+  private reference images, user boards and media out of the repository.
+- Use the installed candidate, a fresh profile and a dedicated demo project.
+  Keep generation off for clips 1-3. Use a separate profile for clip 4.
+  Don't upload images, submit provider jobs or spend credits without approval.
+- Keep real controls visible and personal paths, connection secrets,
+  notifications and other windows out of frame. Review readable captions
+  at phone size and motion while zooming, switching versions and drawing.
 
 ## Launch order
 
-1. **Private quality review.** Check a fresh profile and a returning user.
-   Exercise import, stack comparison, markup, search, autosave and recovery.
-   Confirm agent permissions are explained independently of generation.
-   Run a clean source build, review dependency findings, and inspect the full
-   repository history, branches, issues, PRs and attachments for private
-   material, credentials and media before changing visibility. Check that
-   the author email in commit history is suitable for public display.
-2. **Private Windows x64 candidate.** Package the default Excalidraw app,
-   not the checkout launcher or legacy app. Bundle the offline reader, fonts,
-   notices and runtime dependencies. Test relaunch and taskbar shortcuts,
-   helper paths for Blender and optional agent setup, and separation from
-   development profiles. No Node.js, Git, provider or login for core boards.
-3. **Clean-machine acceptance.** Install as a normal user. Check offline
-   first launch, native file dialogs, image copy into another application,
-   save, move the project, restart, recover and uninstall without removing
-   projects. Review signing status, checksum, known limits and third-party
-   notices against the actual download. A source build does not pass this gate.
-4. **Review and publish.** Record the agreed clips from the candidate.
-   Review the Windows download, release notes, footage, credits and repository
-   exposure together. Only after explicit publication approval, make the repo
-   public and publish the reviewed release. Describe Mura as source-available
-   under its [existing license](../LICENSE). Verify the public links signed out.
-5. **Other platforms.** Test macOS and Linux independently. Verify packaging,
-   shortcuts, file dialogs, clipboard and recovery. Port or explicitly mark
-   Windows-only agent access, Blender discovery and guided ComfyUI setup
-   before advertising support.
+1. **Quality and privacy.** Test fresh and returning profiles, save,
+   recovery, import, stacks, markup and search. Review dependencies,
+   history, branches, author emails, issues, PRs, attachments and assets.
+2. **Private Windows x64 installer.** Package the Excalidraw application,
+   offline reader, fonts, notices and optional helpers. Keep development
+   shortcuts and profiles separate.
+3. **Clean-machine acceptance.** Install offline as a normal Windows user
+   without Node.js, Git, a checkout or providers. Test moving the project,
+   restart, recovery, clipboard, pinning and uninstall. A restricted PATH
+   on a development machine does not pass this gate.
+4. **Record approved clips.** Record the reviewed stories on the tested
+   build. Keep draft footage private.
+5. **Review together before publication.** Review the installer, checksum,
+   signing status, limits, notices, footage, credits and repository exposure.
+   Only after explicit approval, make the repository public and publish the
+   reviewed release. Describe Mura as source-available under its
+   [existing license](../LICENSE). Verify the public links signed out.
+6. **Other platforms.** Test macOS and Linux independently. Port or clearly
+   mark Windows-only agent access, Blender discovery and guided ComfyUI
+   installation before advertising native support.

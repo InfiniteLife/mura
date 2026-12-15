@@ -1,12 +1,13 @@
 # Mura
 
 Mura is a desktop reference board for working with images, notes and PDFs.
-Plan a room, compare edits of a photograph or track the art for a game.
+Design a character, compare edits of a photograph or track the art for a game.
 Your project lives in a folder on your computer. **No account or AI tools
 are required to use the board.**
 
-**Status:** Windows development build. [Run from source](#development) with
-Node.js 24 and Git. There is no public installer yet. Mura is free to use
+**Status:** Private Windows x64 preview. [Run from source](#development) with
+Node.js 24 and Git or [build the installer](docs/windows-preview.md).
+There is no public download yet. Mura is free to use
 for personal and commercial projects; see [Licensing](#licensing).
 
 ## Try a Board

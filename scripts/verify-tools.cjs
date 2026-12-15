@@ -5,8 +5,7 @@ const { once } = require('node:events')
 const { cp, mkdtemp, mkdir, readFile, writeFile } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
-const { _electron } = require('playwright')
-const repo = join(__dirname, '..')
+const { launchBoard } = require('./fixtures/launch-board.cjs')
 let app, page, server
 const errors = [], requests = []
 const button = name => page.getByRole('button', { name, exact: true })
@@ -14,8 +13,7 @@ const addGenerator = () => page.getByRole('toolbar', { name: 'Board actions' }).
 const settings = () => page.getByRole('dialog', { name: 'Settings', exact: true })
 const check = name => settings().getByRole('checkbox', { name, exact: true })
 async function launch(profile, folder) {
-  const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL; delete env.MURA_LEGACY_BOARD
-  app = await _electron.launch({ executablePath: require('electron'), args: [repo, '--verify-board', '--user-data-dir=' + profile], env })
+  app = await launchBoard(profile)
   page = await app.firstWindow(); page.setDefaultTimeout(10000)
   page.on('pageerror', e => errors.push(e.message))
   assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), false)

@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict')
-const { _electron } = require('playwright')
+const { launchBoard } = require('./fixtures/launch-board.cjs')
 const { closeWindow } = require('./fixtures/close-window.cjs')
 const { enableHiddenFrames } = require('./fixtures/hidden-frames.cjs')
 const { createHash } = require('node:crypto')
@@ -10,8 +10,7 @@ const repo = join(__dirname, '..'), output = join(repo, 'output/playwright/pdf')
 const checkClipboard = !process.argv.includes('--preserve-clipboard')
 let app, page
 async function launch(profile) {
-  const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
-  app = await _electron.launch({ executablePath: require('electron'), args: [process.env.MURA_CHECK_APP_ROOT || repo, '--verify-board', '--user-data-dir=' + profile], env })
+  app = await launchBoard(profile, [], process.env.MURA_CHECK_APP_ROOT || repo)
   page = await app.firstWindow(); page.setDefaultTimeout(12000)
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })

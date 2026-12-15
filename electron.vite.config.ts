@@ -7,6 +7,8 @@ import type { Plugin } from 'vite'
 
 export default defineConfig(({ mode }) => {
   const legacy = mode === 'legacy'
+  const preview = mode === 'preview'
+  const notices = preview ? { license: { fileName: 'THIRD-PARTY.md' } } : {}
   const sdk = legacy ? null : getExcalidrawBuild()
   const sdkDependencies: Plugin = {
     name: 'mura-excalidraw-runtime-dependencies',
@@ -22,10 +24,11 @@ export default defineConfig(({ mode }) => {
   }
   return {
     main: { define: { 'process.env.MURA_LEGACY_BOARD': JSON.stringify(legacy ? '1' : '0') },
+      ...(preview && { build: { ...notices, externalizeDeps: false } }),
       plugins: legacy ? [] : [{
         name: 'mura-offline-pdf-reader',
         writeBundle() {
-          const out = resolve('out/pdf-reader'), dist = resolve('node_modules/pdfjs-dist')
+          const out = resolve(preview ? 'out/main/pdf-reader' : 'out/pdf-reader'), dist = resolve('node_modules/pdfjs-dist')
           mkdirSync(out, { recursive: true })
           cpSync(resolve('src/pdf-reader'), out, { recursive: true })
           for (const item of ['build/pdf.min.mjs', 'build/pdf.worker.min.mjs', 'web/pdf_viewer.mjs', 'web/pdf_viewer.css', 'web/images',
@@ -48,7 +51,7 @@ export default defineConfig(({ mode }) => {
           { find: '@excalidraw/excalidraw/index.css', replacement: resolve(sdk.dist, 'index.css') },
         ] },
         define: { __MURA_EXCALIDRAW_REVISION__: JSON.stringify(sdk.pin.revision) },
-        build: { rollupOptions: { input: resolve('src/board/index.html') } },
+        build: { ...notices, rollupOptions: { input: resolve('src/board/index.html') } },
       } : {}),
       plugins: [react(), ...(sdk ? [sdkDependencies] : [])],
       // Vite's optimizer cannot resolve the legacy SDK's ?url assets on Windows.
