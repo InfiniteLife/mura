@@ -1,10 +1,12 @@
 const assert = require('node:assert/strict')
 const { _electron } = require('playwright')
+const { closeWindow } = require('./fixtures/close-window.cjs')
 const { createHash } = require('node:crypto')
 const { mkdtemp, mkdir, readFile, writeFile, rename, readdir } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { basename, join } = require('node:path')
 const repo = join(__dirname, '..'), output = join(repo, 'output/playwright/pdf')
+const checkClipboard = !process.argv.includes('--preserve-clipboard')
 let app, page
 async function launch(profile) {
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
@@ -18,9 +20,7 @@ async function launch(profile) {
   assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), false)
 }
 async function close() {
-  const closed = app.waitForEvent('close')
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
-  await closed; app = null
+  await closeWindow(app, page); app = null
 }
 async function fixture() {
   return Buffer.from(await app.evaluate(async ({ BrowserWindow }) => {
@@ -134,13 +134,16 @@ async function run() {
   })
   assert.ok(Object.values(pixels).every(n => n > 100), JSON.stringify(pixels))
   const r = await passage.boundingBox()
-  await app.evaluate(({ clipboard }) => clipboard.writeText('Mura PDF clipboard check: not copied yet'))
   await page.mouse.move(r.x + 1, r.y + r.height / 2); await page.mouse.down()
   await page.mouse.move(r.x + r.width, r.y + r.height / 2, { steps: 12 }); await page.mouse.up()
   assert.equal(await passage.evaluate(() => String(getSelection())), 'Copy this passage.', 'pointer selection in the PDF text layer')
-  await page.keyboard.press('Control+c')
-  for (let i = 0; i < 20 && await app.evaluate(({ clipboard }) => clipboard.readText()) !== 'Copy this passage.'; i++) await new Promise(r => setTimeout(r, 50))
-  assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), 'Copy this passage.')
+  if (checkClipboard) {
+    await app.evaluate(({ clipboard }) => clipboard.writeText('Mura PDF clipboard check: not copied yet'))
+    await page.keyboard.press('Control+c')
+    for (let i = 0; i < 20 && await app.evaluate(({ clipboard }) => clipboard.readText()) !== 'Copy this passage.'; i++) await new Promise(r => setTimeout(r, 50))
+    assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), 'Copy this passage.')
+    console.log('PASS Selected PDF text copied to the system clipboard')
+  } else console.log('SKIP System clipboard (--preserve-clipboard)')
   await page.keyboard.press('Control+f')
   const query = view.getByRole('searchbox', { name: 'Find in document' })
   assert.equal(await query.evaluate(e => e === document.activeElement), true)
@@ -199,7 +202,7 @@ async function run() {
   await openCard()
   await reader().locator('.textLayer span', { hasText: 'Copy this passage.' }).waitFor()
   await close()
-  console.log('PASS: hidden import dropdown, drop, first-page preview, original bytes, multi-page rendering, text clipboard, Ctrl+F highlights, zoom, reusable tab/page position, bad input, draft save, portable copy, moved project and restart.')
+  console.log('PASS: hidden import dropdown, drop, first-page preview, original bytes, multi-page rendering, text selection, Ctrl+F highlights, zoom, reusable tab/page position, bad input, draft save, portable copy, moved project and restart.')
 }
 run().catch(async e => {
   console.error(e); process.exitCode = 1

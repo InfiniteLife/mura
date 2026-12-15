@@ -1,6 +1,8 @@
 // Real built-app persistence checks; generated media and temporary project/profile only.
 const assert = require('node:assert/strict')
 const { _electron } = require('playwright')
+const { closeWindow } = require('./fixtures/close-window.cjs')
+const { hiddenFrameArgs, enableHiddenFrames } = require('./fixtures/hidden-frames.cjs')
 const { mkdtemp, mkdir, readFile, writeFile, stat, cp } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
@@ -9,8 +11,9 @@ const report = { checks: [], errors: [] }
 let app, page
 async function launch(profile) {
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
-  app = await _electron.launch({ executablePath: require('electron'), args: [join(__dirname, '..'), `--user-data-dir=${profile}`, '--verify-board'], env })
+  app = await _electron.launch({ executablePath: require('electron'), args: [join(__dirname, '..'), `--user-data-dir=${profile}`, '--verify-board', ...hiddenFrameArgs], env })
   page = await app.firstWindow(); page.setDefaultTimeout(10000)
+  await enableHiddenFrames(page)
   page.on('pageerror', e => report.errors.push(e.message))
   await page.waitForFunction(() => window.trial)
 }
@@ -67,9 +70,7 @@ async function run() {
   await page.keyboard.press('Control+s'); await saved()
   assert.equal(JSON.parse(await readFile(boardPath, 'utf8')).elements[0].x, 400)
   await move(450)
-  const closed = app.waitForEvent('close')
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
-  await closed; app = null
+  await closeWindow(app, page); app = null
   await launch(profile)
   assert.equal(await page.evaluate(() => window.trial.api.getSceneElements()[0].x), 450)
   assert.deepEqual(await page.evaluate(() => window.trial.api.getFiles()), originalFiles)
@@ -156,9 +157,7 @@ async function run() {
     for (let i = 0; i < 50 && globalThis.closePrompts === 0; i++) await new Promise(resolve => setTimeout(resolve, 20))
     if (globalThis.closePrompts !== 1) throw new Error('Expected native close confirmation after renderer crash')
   })
-  const crashClosed = app.waitForEvent('close')
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
-  await crashClosed; app = null
+  await closeWindow(app, page); app = null
   pass('Renderer crash allows Keep open or explicit Close anyway without trapping the window')
   report.ok = true
 }
@@ -167,6 +166,6 @@ run().catch(async error => {
   if (page && !page.isClosed()) await page.screenshot({ path: join(output, 'failure.png'), timeout: 2000 }).catch(() => {})
 }).finally(async () => {
   // Test cleanup never prompts about an intentionally damaged fixture.
-  if (app) await app.evaluate(({ app }) => app.exit())
+  if (app) await app.evaluate(({ app }) => app.exit()).catch(() => {})
   await writeFile(join(output, 'result.json'), JSON.stringify(report, null, 2))
 })

@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict')
 const { _electron } = require('playwright')
+const { closeWindow } = require('./fixtures/close-window.cjs')
+const { hiddenFrameArgs, enableHiddenFrames } = require('./fixtures/hidden-frames.cjs')
 const { mkdtemp, mkdir, readFile, writeFile } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
@@ -7,10 +9,9 @@ const repo = join(__dirname, '..'), output = join(repo, 'output/playwright/tabs'
 let app, page
 async function launch(profile) {
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
-  app = await _electron.launch({ executablePath: require('electron'), args: [process.env.MURA_CHECK_APP_ROOT || repo, `--user-data-dir=${profile}`, '--verify-board'], env })
+  app = await _electron.launch({ executablePath: require('electron'), args: [process.env.MURA_CHECK_APP_ROOT || repo, `--user-data-dir=${profile}`, '--verify-board', ...hiddenFrameArgs], env })
   page = await app.firstWindow({ timeout: 15000 }); page.setDefaultTimeout(10000)
-  const cdp = await page.context().newCDPSession(page)
-  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
+  await enableHiddenFrames(page)
   await page.getByRole('navigation', { name: 'Project boards' }).waitFor()
 }
 const tab = name => page.getByRole('tab', { name, exact: true })
@@ -26,9 +27,7 @@ async function menu(name, action) {
   await page.getByRole('menuitem', { name: action, exact: true }).click()
 }
 async function closeApp() {
-  const closed = app.waitForEvent('close')
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
-  await closed; app = null
+  await closeWindow(app, page); app = null
 }
 async function run() {
   await mkdir(output, { recursive: true })
@@ -126,7 +125,7 @@ async function run() {
   await writeFile(boardPath, before + '\n')
   await editText('Keep this edit when saving fails')
   await page.getByRole('button', { name: 'Close board: Archer', exact: true }).click()
-  await page.getByRole('alert').waitFor()
+  await page.getByRole('alert').filter({ hasText: 'changed outside Mura' }).waitFor()
   assert.equal(await tab('Archer').getAttribute('aria-selected'), 'true')
   assert.ok(await page.evaluate(() => window.trial.api.getSceneElements().some(e => e.text === 'Keep this edit when saving fails')))
   await writeFile(boardPath, before)

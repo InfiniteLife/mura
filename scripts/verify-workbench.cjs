@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict')
 const { createHash } = require('node:crypto')
 const { _electron } = require('playwright')
+const { closeWindow } = require('./fixtures/close-window.cjs')
 const { mkdtemp, mkdir, readFile, writeFile } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
@@ -316,7 +317,7 @@ async function run() {
   await page.getByRole('button', { name: 'Details', exact: true }).click()
   await page.screenshot({ path: join(output, 'compact.png') })
   pass('Nested folders, moving a board and compact-window controls remain usable')
-  const closed = app.waitForEvent('close'); await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close()); await closed; app = null
+  await closeWindow(app, page); app = null
   await launch(profile)
   await page.getByRole('tab', { name: 'Hero references', exact: true }).waitFor()
   assert.equal(await page.getByRole('tab', { name: 'Hero references', exact: true }).getAttribute('aria-selected'), 'true')

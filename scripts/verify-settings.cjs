@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict')
 const { _electron } = require('playwright')
+const { closeWindow } = require('./fixtures/close-window.cjs')
+const { hiddenFrameArgs, enableHiddenFrames } = require('./fixtures/hidden-frames.cjs')
 const { mkdtemp, mkdir, readFile, writeFile, unlink, rmdir } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
@@ -7,15 +9,16 @@ const repo = join(__dirname, '..'), output = join(repo, 'output/playwright/setti
 let app, page
 async function launch(profile) {
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
-  app = await _electron.launch({ executablePath: require('electron'), args: [repo, `--user-data-dir=${profile}`, '--verify-board'], env })
+  app = await _electron.launch({ executablePath: require('electron'), args: [repo, `--user-data-dir=${profile}`, '--verify-board', ...hiddenFrameArgs], env })
   page = await app.firstWindow({ timeout: 15000 }); page.setDefaultTimeout(10000)
+  await enableHiddenFrames(page)
   await page.waitForFunction(() => window.trial)
 }
 const field = name => page.getByRole('spinbutton', { name, exact: true })
 const dialog = () => page.getByRole('dialog', { name: 'Settings', exact: true })
 async function settings() { await page.getByRole('button', { name: 'Settings', exact: true }).click(); await dialog().getByRole('tab', { name: 'Cache' }).click() }
 async function apply() { await dialog().getByRole('button', { name: 'Apply', exact: true }).click(); await dialog().waitFor({ state: 'hidden' }) }
-async function close() { const closed = app.waitForEvent('close'); await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close()); await closed; app = null }
+async function close() { await closeWindow(app, page); app = null }
 async function run() {
   await mkdir(output, { recursive: true })
   const root = await mkdtemp(join(tmpdir(), 'mura-settings-ui-')), profile = join(root, 'profile'), project = join(root, 'Project')
