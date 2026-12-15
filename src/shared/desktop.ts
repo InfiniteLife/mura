@@ -65,7 +65,7 @@ export interface DesktopApi {
   switchBoard(token: string, id: string, knownAssets?: Record<string, string>): Promise<ProjectDocument>
   editProject(token: string, change: ProjectChange): Promise<ProjectDocument>
   saveProject(token: string, snapshot: BoardSnapshot): Promise<void>
-  confirmDiscard(reason: 'unsaved' | 'save-failed'): Promise<boolean>
+  confirmUnsaved(reason: 'draft' | 'save-failed'): Promise<'save' | 'discard' | 'keep'>
   onCloseRequested(callback: () => void): () => void
   finishClose(close: boolean): Promise<void>
 }

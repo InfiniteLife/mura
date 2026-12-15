@@ -35,6 +35,69 @@ async function move(x) {
 }
 async function saved() { await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor() }
 const pass = name => { report.checks.push(name); console.log(`PASS ${name}`) }
+async function checkDraft(temp, nonEmpty) {
+  const profile = join(temp, 'draft-profile'), root = join(temp, 'First project')
+  await mkdir(root); await launch(profile)
+  await page.getByRole('button', { name: 'Add note', exact: true }).click()
+  await page.waitForFunction(() => window.trial.api.getSceneElements().some(e => e.type === 'text'))
+  const noteId = await page.evaluate(() => window.trial.api.getSceneElements().find(e => e.type === 'text').id)
+  await app.evaluate(({ dialog }, { root, nonEmpty }) => {
+    globalThis.prompts = []; globalThis.pickers = 0
+    dialog.showMessageBox = async (_win, options) => {
+      globalThis.prompts.push(options)
+      return { response: globalThis.prompts.length === 1 ? options.cancelId : options.defaultId }
+    }
+    dialog.showOpenDialog = async () => {
+      const attempt = ++globalThis.pickers
+      return attempt === 1 ? { canceled: true, filePaths: [] }
+        : { canceled: false, filePaths: [attempt === 2 ? nonEmpty : root] }
+    }
+  }, { root, nonEmpty })
+  // Escape the prompt, cancel the folder picker, then try a nonempty folder.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await app.evaluate(async ({ BrowserWindow }, n) => {
+      BrowserWindow.getAllWindows()[0].close()
+      for (let i = 0; i < 200; i++) {
+        if (globalThis.prompts.length > n && globalThis.pickers >= n) return
+        await new Promise(resolve => setTimeout(resolve, 10))
+      }
+      throw Error('Expected the draft close prompt and requested folder picker')
+    }, attempt)
+    await page.waitForFunction(() => !document.querySelector('.save-button').disabled)
+    assert.ok(await page.evaluate(id => window.trial.api.getSceneElements().some(e => e.id === id), noteId))
+    assert.equal(await app.evaluate(() => globalThis.pickers), attempt)
+  }
+  await page.getByRole('alert').filter({ hasText: 'empty folder' }).waitFor()
+  const prompts = await app.evaluate(() => globalThis.prompts)
+  assert.equal(prompts.length, 3)
+  for (const options of prompts) {
+    assert.equal(options.buttons[options.cancelId], 'Keep open')
+    assert.equal(options.buttons[options.defaultId], 'Save project...')
+  }
+  await closeWindow(app, page); app = null
+  await launch(profile)
+  await page.getByRole('tab', { name: 'Main board' }).waitFor()
+  assert.ok(await page.evaluate(id => window.trial.api.getSceneElements().some(e => e.id === id), noteId))
+  await closeWindow(app, page); app = null
+  pass('Draft close keeps edits on escape, canceled picker or failed creation; Save reopens the original note')
+  await launch(join(temp, 'switch-profile'))
+  await page.getByRole('button', { name: 'Add note', exact: true }).click()
+  const copy = join(temp, 'Before switching'); await mkdir(copy)
+  await app.evaluate(({ dialog }, { copy, root }) => {
+    dialog.showMessageBox = async (_win, options) => ({ response: options.defaultId })
+    dialog.showOpenDialog = async (_win, options) => ({
+      canceled: false, filePaths: [options.properties.includes('createDirectory') ? copy : root],
+    })
+  }, { copy, root })
+  await page.getByRole('button', { name: 'Open existing project' }).click()
+  await page.locator('.subtitle').filter({ hasText: 'First project' }).waitFor()
+  const project = JSON.parse(await readFile(join(copy, 'project.json'), 'utf8'))
+  const draft = JSON.parse(await readFile(join(copy, 'boards', project.boards[0].id + '.json'), 'utf8'))
+  assert.ok(draft.elements.some(e => e.type === 'text'))
+  assert.ok(await page.evaluate(id => window.trial.api.getSceneElements().some(e => e.id === id), noteId))
+  await closeWindow(app, page); app = null
+  pass('Open existing project saves the draft separately before switching when requested')
+}
 async function run() {
   await mkdir(output, { recursive: true })
   const temp = await mkdtemp(join(tmpdir(), 'mura-project-ui-')), profile = join(temp, 'profile'), root = join(temp, 'Project')
@@ -159,6 +222,7 @@ async function run() {
   })
   await closeWindow(app, page); app = null
   pass('Renderer crash allows Keep open or explicit Close anyway without trapping the window')
+  await checkDraft(temp, rescue)
   report.ok = true
 }
 run().catch(async error => {

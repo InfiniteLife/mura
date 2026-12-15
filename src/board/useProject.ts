@@ -100,7 +100,7 @@ export function useProject(isImporting: () => boolean, syncEditor: () => void) {
     if (!isCurrent(revision) || working.current) return false
     latest.current = { ...latest.current, annotations: layers }; setAnnotations(layers)
     if (queue.current) queue.current.changed()
-    else { draftDirty.current = true; setMessage('Unsaved annotations; choose Save project as...') }
+    else { draftDirty.current = true; setMessage('Unsaved annotations. Save project with Ctrl+S') }
     return true
   }
   function changed(revision: number, ...[elements, state, files]: Parameters<NonNullable<ExcalidrawProps['onChange']>>) {
@@ -114,7 +114,7 @@ export function useProject(isImporting: () => boolean, syncEditor: () => void) {
     const previous = keys.current; keys.current = { content, view }
     if (!previous || (previous.content === content && previous.view === view)) return
     if (current.current) queue.current!.changed()
-    else if (previous.content !== content) { draftDirty.current = true; setMessage('Unsaved board; choose Save project as...') }
+    else if (previous.content !== content) { draftDirty.current = true; setMessage('Unsaved board. Save project with Ctrl+S') }
   }
   async function operation(action: () => Promise<void>) {
     if (working.current || isImporting()) { setError('Wait for the current operation to finish.'); return false }
@@ -122,15 +122,18 @@ export function useProject(isImporting: () => boolean, syncEditor: () => void) {
     try { syncEditor(); await action(); return true } catch (e) { setError(String(e)); return false }
     finally { working.current = false; setBusy(false) }
   }
+  async function createProject() {
+    const document = await window.desktop.createProject(read() as unknown as BoardSnapshot, current.current?.token ?? null)
+    if (document) adopt(document, document.snapshot as unknown as Snapshot, 'Saved')
+    return document
+  }
   async function saveAs() {
     if (!visible.current) return
     await operation(async () => {
       // Save-as must remain available when the original destination cannot be saved.
       const old = queue.current; old?.dispose(); await old?.settle()
-      try {
-        const document = await window.desktop.createProject(read() as unknown as BoardSnapshot, current.current?.token ?? null)
-        if (document) adopt(document, document.snapshot as unknown as Snapshot, 'Saved')
-      } finally { if (old && old === queue.current && old.dirty) old.changed() }
+      try { await createProject() }
+      finally { if (old && old === queue.current && old.dirty) old.changed() }
     })
   }
   async function saveCacheSettings(value: CacheSettings) {
@@ -150,18 +153,22 @@ export function useProject(isImporting: () => boolean, syncEditor: () => void) {
     queue.current.changed(); await queue.current.flush()
     if (!isCurrent(revision)) throw new Error('The active board changed while saving.')
   }
+  async function canLeaveBoard() {
+    if (current.current) { await queue.current!.flush(); return true }
+    if (!draftDirty.current) return true
+    const choice = await window.desktop.confirmUnsaved('draft')
+    return choice === 'save' ? !!await createProject() : choice === 'discard'
+  }
   async function open() {
     await operation(async () => {
-      if (current.current) await queue.current!.flush()
-      else if (draftDirty.current && !await window.desktop.confirmDiscard('unsaved')) return
+      if (!await canLeaveBoard()) return
       const document = await window.desktop.openProject()
       if (document) adopt(document, document.snapshot as unknown as Snapshot, 'Project opened')
     })
   }
   async function openOld() {
     await operation(async () => {
-      if (current.current) await queue.current!.flush()
-      else if (draftDirty.current && !await window.desktop.confirmDiscard('unsaved')) return
+      if (!await canLeaveBoard()) return
       const snapshot = await snapshotStore()
       if (!snapshot) throw new Error('No old development snapshot exists in this app profile and page origin.')
       adopt(null, snapshot, 'Development snapshot loaded; save as a project to enable autosave')
@@ -192,9 +199,8 @@ export function useProject(isImporting: () => boolean, syncEditor: () => void) {
         if (!visible.current || !ids.includes('draft')) return
         // Closing an unsaved draft must never discard it implicitly.
         if (draftDirty.current) {
-          document = await window.desktop.createProject(read() as unknown as BoardSnapshot, null)
+          document = await createProject()
           if (!document) return
-          adopt(document, document.snapshot as unknown as Snapshot, 'Saved')
         }
       } else {
         await queue.current!.flush()
@@ -221,10 +227,10 @@ export function useProject(isImporting: () => boolean, syncEditor: () => void) {
     let allow = false
     try {
       syncEditor()
-      if (current.current) { await queue.current!.flush(); allow = true }
-      else allow = !draftDirty.current || await window.desktop.confirmDiscard('unsaved')
+      allow = await canLeaveBoard()
     } catch (e) {
-      setError(String(e)); allow = await window.desktop.confirmDiscard('save-failed')
+      setError(String(e))
+      if (current.current) allow = await window.desktop.confirmUnsaved('save-failed') === 'discard'
     } finally {
       working.current = false; setBusy(false); await window.desktop.finishClose(allow)
     }

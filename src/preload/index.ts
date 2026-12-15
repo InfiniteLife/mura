@@ -127,7 +127,7 @@ const desktop: DesktopApi = {
   switchBoard: (token, id, knownAssets) => ipcRenderer.invoke('mura:switch-board', token, id, knownAssets),
   editProject: (token, change) => ipcRenderer.invoke('mura:edit-project', token, change),
   saveProject: (token, snapshot) => ipcRenderer.invoke('mura:save-project', token, snapshot),
-  confirmDiscard: reason => ipcRenderer.invoke('mura:confirm-discard', reason),
+  confirmUnsaved: reason => ipcRenderer.invoke('mura:confirm-unsaved', reason),
   onCloseRequested: callback => {
     const listener = () => callback()
     ipcRenderer.on('mura:close-requested', listener)

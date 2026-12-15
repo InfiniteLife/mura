@@ -17,9 +17,13 @@ Dependency graphs remain a separate future slice.
    the last project. Missing/unreadable files are reported, not replaced with a
    blank board. A blank unsaved board is an explicit choice after startup failure.
 
-Before a project folder is selected, autosave is off. The UI says so. Normal close
-flushes pending saves; an unsaved draft or save failure requires an explicit discard
-choice before closing. A pending image import blocks closing until it finishes.
+Before a project folder is selected, autosave is off. On a changed draft,
+closing the window or opening another project offers **Save project...**,
+**Discard unsaved changes**, or **Keep open**. Canceling the folder picker
+or failing to create the project keeps the draft open. Closing just the draft
+tab asks for a folder directly. Normal close flushes pending saves on a saved
+project; a save failure requires an explicit discard choice before closing.
+A pending image import blocks closing until it finishes.
 If the editor crashes or cannot answer a close request, a native warning offers
 Keep open or Close anyway, explicitly warning about possible unsaved changes.
 Closing this way waits for writes already received by the main process.

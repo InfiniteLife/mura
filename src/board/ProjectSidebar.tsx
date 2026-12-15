@@ -5,9 +5,9 @@ import { TreeMenu } from './TreeMenu'
 
 type Entry = { id: string; name: string; kind: 'board' | 'folder'; parent: string | null }
 export type Editor = { type: 'board' | 'folder'; mode: 'create' | 'rename' | 'move'; entry?: Entry; parent: string | null }
-export function ProjectSidebar({ document, busy, open, edit, saveAs, error, activeId }: {
+export function ProjectSidebar({ document, busy, open, edit, openProject, saveAs, error, activeId }: {
   document: ProjectDocument | null; busy: boolean; open: (id: string) => Promise<unknown>
-  edit: (change: ProjectChange) => Promise<boolean>; saveAs: () => Promise<void>; error: string; activeId: string | null
+  edit: (change: ProjectChange) => Promise<boolean>; openProject: () => Promise<void>; saveAs?: () => Promise<void>; error: string; activeId: string | null
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set()), [folder, setFolder] = useState<string | null>(null)
   const [actions, setActions] = useState<{ entry: Entry | null; x: number; y: number; anchor: HTMLElement } | null>(null)
@@ -84,7 +84,7 @@ export function ProjectSidebar({ document, busy, open, edit, saveAs, error, acti
   }
   return <>
     <nav className="project-sidebar" aria-label="Project boards">
-      <div className="project-heading"><span className="project-avatar">{project?.name.slice(0, 1).toUpperCase() || 'M'}</span><div><strong className="subtitle" title={document?.root}>{project?.name || 'Your workspace'}</strong><small>{project ? `${project.boards.length} ${project.boards.length === 1 ? 'board' : 'boards'} / local project` : 'A place for your next idea'}</small></div></div>
+      <div className="project-heading"><span className="project-avatar">{project?.name.slice(0, 1).toUpperCase() || 'M'}</span><div><strong className="subtitle" title={document?.root}>{project?.name || 'Your workspace'}</strong><small>{project ? `${project.boards.length} ${project.boards.length === 1 ? 'board' : 'boards'} / local project` : 'On this computer'}</small></div></div>
       <div className={`sidebar-heading ${dropTarget === 'root' ? 'drop-target' : ''}`} onDragOver={event => dragOver(event, null)} onDrop={event => void drop(event, null)}
         onContextMenu={event => { event.preventDefault(); showMenu(null, event.currentTarget.querySelector('button')!, event.clientX, event.clientY) }}>
         <button onClick={() => setFolder(null)} title="Project root - drop boards or folders here" className={folder === null ? 'active' : ''}>BOARDS</button><div>
@@ -94,8 +94,15 @@ export function ProjectSidebar({ document, busy, open, edit, saveAs, error, acti
       <div className="tree-scroll" onScroll={closeMenu} onDragOver={event => dragOver(event, null)} onDrop={event => void drop(event, null)}
         onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTarget(null) }}
         onContextMenu={event => { event.preventDefault(); showMenu(null, event.currentTarget, event.clientX, event.clientY) }}>
-        {project ? tree(null) : <div className="sidebar-empty"><Icon name="board" size={28} /><h2>Start with a board.</h2><p>Collect references, leave notes, and give your ideas room.</p><button disabled={busy} onClick={() => void saveAs()}>Choose project folder</button></div>}</div>
-      <div className="sidebar-foot"><span className={`local-dot ${project ? '' : 'unsaved'}`} />{project ? 'Stored on your computer' : 'Not saved to a project'}<span>{project ? 'Originals preserved' : 'Choose a folder to enable autosave'}</span></div>
+        {project ? tree(null) : <div className="sidebar-empty">
+          {saveAs && <>
+            <h2>Save locally</h2>
+            <p>Choose an empty folder to turn on autosave and organize more boards.</p>
+            <button disabled={busy} onClick={() => void saveAs()}>Choose project folder</button>
+          </>}
+          <button disabled={busy} onClick={() => void openProject()}>Open existing project</button>
+        </div>}</div>
+      <div className="sidebar-foot"><span className={`local-dot ${project ? '' : 'unsaved'}`} />{project ? 'Stored on your computer' : 'Not saved to a project'}<span>{project ? 'Originals preserved' : 'Autosave is off'}</span></div>
     </nav>
     {actions && !busy && <TreeMenu {...actions} label={actions.entry?.name ?? 'Project root'} close={closeMenu} actions={[
       ...(actions.entry ? [

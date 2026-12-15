@@ -147,13 +147,20 @@ export async function registerProjectIpc(window: BrowserWindow, userData: string
     if (!session || session.token !== token) throw new Error('This board is no longer the active project')
     return session.save(snapshot)
   })
-  handle('confirm-discard', async (reason: string) => {
-    if (!['unsaved', 'save-failed'].includes(reason)) throw new Error('Invalid close reason')
+  handle('confirm-unsaved', async (reason: string) => {
+    if (reason === 'draft') {
+      const choice = await dialog.showMessageBox(window, { type: 'question', title: 'Unsaved board',
+        message: 'Save this board before leaving?',
+        detail: 'Choose an empty folder to save your board and its original files. Discarding will lose your unsaved changes.',
+        buttons: ['Save project...', 'Discard unsaved changes', 'Keep open'], defaultId: 0, cancelId: 2 })
+      return choice.response === 0 ? 'save' : choice.response === 1 ? 'discard' : 'keep'
+    }
+    if (reason !== 'save-failed') throw new Error('Invalid close reason')
     const choice = await dialog.showMessageBox(window, { type: 'warning', title: 'Unsaved changes',
-      message: reason === 'save-failed' ? 'Saving failed. Discard unsaved changes?' : 'This board has not been saved to a project. Discard unsaved changes?',
+      message: 'Saving failed. Discard unsaved changes?',
       detail: 'Choose Keep open to save a project copy or resolve the error. Existing saved files will not be deleted.',
       buttons: ['Keep open', 'Discard unsaved changes'], defaultId: 0, cancelId: 0 })
-    return choice.response === 1
+    return choice.response === 1 ? 'discard' : 'keep'
   })
   async function closeWithoutEditor() {
     nativeClosing = true

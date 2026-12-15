@@ -240,6 +240,18 @@ export function Board() {
     return () => { delete window.trial }
   }, [api])
   useEffect(() => { if (api) return attachWheelZoom(container.current!, api) }, [api])
+  useEffect(() => {
+    if (!api || !container.current) return
+    // The SDK can measure the new bounds before switching its toolbar layout.
+    // Refresh after resizing settles so it doesn't wait for a canvas edit.
+    let timer: number
+    const observer = new ResizeObserver(() => {
+      clearTimeout(timer)
+      timer = window.setTimeout(() => api.refresh(), 100)
+    })
+    observer.observe(container.current)
+    return () => { observer.disconnect(); clearTimeout(timer) }
+  }, [api])
   useEffect(() => { if (api) return followCalloutText(api) }, [api, workspace.revision])
   useEffect(() => {
     if (!api) return
@@ -468,7 +480,8 @@ export function Board() {
     <div className="workbench-stage">
     {pdfTabs.map(card => <PdfTab key={pdfOwner + card.hash} card={card} active={pdfActive === card.hash} token={workspace.project?.token ?? null}/>)}
     <div className={'workbench-body' + (pdfActive ? ' behind-pdf' : '')} inert={comfyActive || !!pdfActive}>
-    <ProjectSidebar document={workspace.project} busy={commandBusy} open={workspace.switchBoard} edit={workspace.editProject} saveAs={workspace.saveAs} error={workspace.error} activeId={activeBoard?.id ?? null} />
+    <ProjectSidebar document={workspace.project} busy={commandBusy} open={workspace.switchBoard} edit={workspace.editProject}
+      openProject={workspace.open} saveAs={initial && api ? workspace.saveAs : undefined} error={workspace.error} activeId={activeBoard?.id ?? null} />
     <section className="board-workspace" aria-label="Board workspace">
     <input ref={input} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" onChange={event => {
       const files = Array.from(event.target.files || []), pdf = !event.target.multiple; event.target.value = ''
@@ -548,7 +561,10 @@ export function Board() {
       {!initial && !workspace.busy && <div className="canvas-empty"><h2>{workspace.closed ? 'No board open' : 'Your saved files are unchanged.'}</h2>
         <p>{workspace.project ? 'Choose a board from the sidebar, or create a new one. Your boards are saved.' : 'Open a project above, or start a separate unsaved board.'}</p>
         {!workspace.project && <button onClick={workspace.startBlank}>Start a blank unsaved board</button>}</div>}
-      {initial && count === 0 && !layers.active && !layers.layers.some(l => !l.hidden && l.strokes.length) && <div className="canvas-welcome"><span className="eyebrow">SPACE TO EXPLORE</span><h2>Every game starts<br />with an idea.</h2><p>Drop your references here, or add a note.<br />Arrange freely. Keep the originals.</p></div>}
+      {initial && count === 0 && !layers.active && !layers.layers.some(l => !l.hidden && l.strokes.length) && <div className="canvas-welcome">
+        <h2>Drop images or a PDF</h2>
+        <p>Paste an image with Ctrl+V or choose Add note.<br />Scroll to zoom. Hold Space and drag to pan.</p>
+      </div>}
       {initial && <Excalidraw key={workspace.mount} projectImageBudget={projectImageBudget} excalidrawAPI={value => { applied.current = { mount: workspace.mount, revision: workspace.revision }; setApi(value) }} initialData={{ ...initial, appState: initialState }} UIOptions={options} autoFocus theme="dark"
         gridModeEnabled={gridMode !== 'off'} objectsSnapModeEnabled={objectSnap}
         viewModeEnabled={boardBusy}
@@ -622,7 +638,7 @@ export function Board() {
     <footer className="bottom-bar"><div className="save-status"><span className={`status-dot ${error ? 'failed' : ''}`} /><span role="status">{message}</span></div>
       <Notifications error={error} errorVersion={workspace.errorVersion} warning={[workspace.cacheWarning, toolWarning].filter(Boolean).join('\n')} />
       {mcp.mode !== 'off' && <button className="snap-toggle" onClick={() => setSettingsOpen('Agents')}
-        title="Manage local agent access in Settings > Agents">MCP: {mcp.mode === 'read' ? 'Read only' : 'Read and append'}</button>}
+        title="Local agent permissions for this project. Change or turn off in Settings > Agents.">Agents: {mcp.mode === 'read' ? 'Read only' : 'Read and append'}</button>}
       {tripoOn && workspace.project && <button className="tripo-activity" onClick={()=>setTripoHistory(true)}>Tripo runs{tripo.runs.some(r=>r.status==='running')?' · running':''}</button>}
       {generationEnabled && <><GenerationActivity job={navigation.job} outputCount={navigation.outputCount} boardName={workspace.project?.project.boards.find(board => board.id === navigation.job?.boardId)?.name} busy={commandBusy || !generationActive} canReturn={navigation.canReturn} visit={navigation.visit} back={navigation.back} />
       <button className="unload-models" disabled={unloadingModels || !generationActive || commandBusy || generation.jobs.some(job => job.status === 'running')}

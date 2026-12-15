@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict')
 const { _electron } = require('playwright')
 const { closeWindow } = require('./fixtures/close-window.cjs')
+const { enableHiddenFrames } = require('./fixtures/hidden-frames.cjs')
 const { createHash } = require('node:crypto')
 const { mkdtemp, mkdir, readFile, writeFile, rename, readdir } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
@@ -105,6 +106,8 @@ async function run() {
   const bytes = await fixture(), name = 'Reference Atlas.pdf', file = join(temp, name)
   await writeFile(file, bytes); await writeFile(join(output, 'fixture.pdf'), bytes)
   await dropFromDisk(file, 1)
+  // Keep the stalled-paint import check intact, then drive frames for reader captures.
+  await enableHiddenFrames(page)
   const poster = await page.evaluate(() => {
     const api = window.trial.api, card = api.getSceneElements()[0]
     return api.getFiles()[card.fileId].dataURL.split(',')[1]

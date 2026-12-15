@@ -13,7 +13,8 @@ Ask an agent working in another repository to use your boards as a visual log:
 2. Saved projects start with **Read and append**. To restrict access, choose
    **Read only** or **Off** in **Settings > Agents**. Mura remembers your
    choice per project on this computer across tab switches and restarts.
-   When sharing is active, the MCP status button opens those settings.
+   When sharing is active, the **Agents** button in the bottom bar opens those
+   settings. This shows the permission, not whether an agent is connected.
 3. Use the [one-line agent prompt](../README.md#install-mura-mcp-with-your-agent)
    or register the server with your client once per checkout. For Codex, the
    dialog shows the command for this checkout. Example:

@@ -44,7 +44,7 @@ export function WorkbenchSettingsDialog({ settings, warning, error, close, submi
         }}>{name}</button>)}
     </div>
     <section role="tabpanel" id="settings-panel-Agents" aria-labelledby="settings-tab-Agents" hidden={section !== 'Agents'}>
-      <p>Saved projects default to Read and append. Mura remembers your choice for this project on this computer. Only the open project is shared.</p>
+      <p>Connecting an agent is optional. Saved projects default to <strong>Read and append</strong> for local agents. This permission does not start an agent or send your work to an AI service.</p>
       {mcp.failure && <p className="entry-error" role="alert">{mcp.failure}</p>}
       {mcp.script ? <>
         <label>Agent access<select disabled={pending} value={mcp.mode} onChange={event => {
@@ -53,14 +53,15 @@ export function WorkbenchSettingsDialog({ settings, warning, error, close, submi
         }}>
           <option value="off">Off</option><option value="read">Read only</option><option value="append">Read and append</option>
         </select></label>
-        <p>Agents can read text and previews from all saved boards. Read and append also allows new sections and arrows on the active board. Each addition can be undone.</p>
+        <p>Connected agents can read text and previews from every saved board in the open project. Read and append also lets them add sections and arrows to the active board. You can undo each addition.</p>
+        <p>An agent may send board content to its AI provider. Choose <strong>Off</strong> to block access. Mura remembers this choice for this project on this computer.</p>
         <label>One-time Codex setup<input readOnly value={'codex mcp add mura -- node "' + mcp.script + '"'} onFocus={event => event.currentTarget.select()} /></label>
-        <small>Run this command in a terminal, then start a new agent session. Your AI provider may receive board content. Choose Off for private projects.</small>
-      </> : !mcp.failure && <p>Open a saved project to enable MCP.</p>}
+        <small>Run this command in a terminal, then start a new agent session.</small>
+      </> : !mcp.failure && <p>Open a saved project to change agent access or see setup instructions.</p>}
       <div className="dialog-actions"><button type="button" className="primary" disabled={pending} onClick={close}>Done</button></div>
     </section>
     <section role="tabpanel" id="settings-panel-Tools" aria-labelledby="settings-tab-Tools" hidden={section !== 'Tools'}>
-      <p>Choose which tools appear on your boards. This changes your workspace, not the project you share.</p>
+      <p>AI tools are optional. You can use boards, notes, PDFs and image stacks without an account. These choices apply only on this computer. Manage agent access separately under Agents.</p>
       {toolWarning && <p role="alert" className="entry-error">{toolWarning}</p>}
       {toolFailed && <p role="alert" className="entry-error">{error || 'Could not change tools. Your previous settings are still in use.'}</p>}
       <label className="tool-choice">
