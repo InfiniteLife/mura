@@ -37,7 +37,9 @@ Only the first development slice is planned in detail. Revisit priorities as the
 - [Board MCP](board-mcp.md): Local agents can read saved board outlines,
   search and preview regions without switching tabs, and append editable
   sections, original images, captions and attached arrows on the open board,
-  one undo per call. Read and append is the default. Settings > Agents remembers
+  one undo per call. Read and append is the default. Read and append to any
+  board additionally permits grouped sections on inactive boards without
+  switching tabs or changing editor undo history. Settings > Agents remembers
   each project's access on this computer, independently of Show all tools and Tripo Studio.
 - Desktop and Windows Start-menu launch, following the current local checkout as
   it is updated. An open window is not restarted; close/relaunch applies changes.

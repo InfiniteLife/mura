@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { constants, copyFile, link, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import type { BoardSnapshot, ImageFile, ProjectChange, ProjectDocument, ProjectManifest } from '../shared/project'
+import type { BoardSnapshot, ImageFile, ProjectChange, ProjectDocument, ProjectManifest, SceneElement } from '../shared/project'
 import { extensions, localView, record, stableJSON, validateBoard, validateManifest, validateSnapshot, type AssetReference, type BoardFile } from './projectFormat'
 import { originalSize, type AssetCache } from './assetCache'
 import { boundedMap, DesktopOriginals, isOriginalURL, mediaHeavy, originalName, originalPath, type ProjectOriginals } from './projectOriginals'
@@ -109,6 +109,9 @@ export class ProjectSession {
   get boardId() { return this.board.id }
   // Read a saved board without changing tabs or loading its media.
   async savedBoard(id: string): Promise<BoardFile> {
+    return (await this.savedVersion(id)).board
+  }
+  async savedVersion(id: string) {
     await this.settle()
     const { project, text } = await metadata(this.root)
     if (text !== this.manifestText) throw new Error('Project changed outside Mura; reopen it before continuing')
@@ -116,7 +119,41 @@ export class ProjectSession {
     const saved = await optionalText(join(this.root, 'boards', id + '.json'))
     if (saved === null) throw new Error('Board file is missing')
     if (id === this.boardId && saved !== this.boardText) throw new Error('Board changed outside Mura; reopen it before continuing')
-    return parseBoard(saved, id)
+    return { board: parseBoard(saved, id), text: saved }
+  }
+  // Serialize with saves and tab changes, but never adopt a background board or touch its local view.
+  appendSection(version: { board: BoardFile; text: string }, additions: SceneElement[], files: ImageFile[], check: () => void) {
+    const task = this.queue.then(async () => {
+      const { board, text } = version
+      selectedBoard(this.project, board.id)
+      if (board.id === this.boardId) throw Error('Cannot append in the background to the active board.')
+      const path = join(this.root, 'boards', board.id + '.json')
+      const unchanged = async () => {
+        const current = await metadata(this.root)
+        if (current.text !== this.manifestText || await optionalText(path) !== text)
+          throw Error('Project or board changed outside Mura. Refresh read_board; no external edits were overwritten.')
+        check()
+      }
+      await unchanged()
+      if (this.originals) await verifyOriginals(this.originals, Object.values(board.assets))
+      else await loadAssets(this.root, board)
+      await checkMeshRefs(this.root, board.elements)
+      for (const hash of pdfHashes(board.elements)) await checkPdf(this.root, hash)
+      const assets = { ...board.assets }
+      for (const file of files) {
+        check()
+        if (Object.hasOwn(assets, file.id)) throw Error('Duplicate image identifier')
+        assets[file.id] = (await this.storeImage(file, undefined)).ref
+      }
+      const next = { ...board, assets, elements: [...board.elements, ...additions] }
+      validateBoard(next, board.id)
+      const nextText = stableJSON(next)
+      check()
+      await directory(join(this.root, '.mura-local'), true)
+      await atomicWrite(join(this.root, '.mura-local', board.id + '.previous.json'), text, unchanged)
+      await atomicWrite(path, nextText, unchanged)
+    })
+    this.queue = task.catch(() => {}); return task
   }
   async savedImagePath(id: string) {
     if (!Object.hasOwn(this.board.assets, id)) throw new Error('Save this image to the project before copying its location.')

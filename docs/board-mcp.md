@@ -10,8 +10,10 @@ Ask an agent working in another repository to use your boards as a visual log:
 
 1. On Windows, use the normal [development setup](../README.md#development)
    with Node 24. Relaunch Mura after updating. Open a saved project.
-2. Saved projects start with **Read and append**. To restrict access, choose
-   **Read only** or **Off** in **Settings > Agents**. Mura remembers your
+2. Saved projects start with **Read and append** (active board only for writes).
+   To allow agents to add sections without switching tabs, choose **Settings >
+   Agents > Agent access > Read and append to any board**. To restrict access,
+   choose **Read only** or **Off**. Mura remembers your
    choice per project on this computer across tab switches and restarts.
    When sharing is active, the **Agents** button in the bottom bar opens those
    settings. This shows the permission, not whether an agent is connected.
@@ -37,7 +39,7 @@ Tripo, or the image generation tool.
 ## Using the tools
 
 - `list_boards` returns the shared project, logical folder paths, board IDs,
-  current board, access mode and, in append mode, the image inbox. Use IDs,
+  current board, access mode and, in either append mode, the image inbox. Use IDs,
   not names, so similarly named boards cannot be confused.
 - `read_board` defaults to a compact outline in scene order. It treats frames
   and text with a font size of 26 or larger as likely headings, falling
@@ -59,7 +61,8 @@ Tripo, or the image generation tool.
   content occupying that column, never pushes other work aside.
 - `connect_items` takes `board`, `requestId`, `from` and `to` (item IDs).
   It adds an attached, non-executing arrow between unlocked images,
-  rectangles or standalone labels. Leave space between items.
+  rectangles or standalone labels on the active board only, even with
+  `append-any`. Leave space between items.
 
 Reads reflect the last save, not unsaved edits. Use Ctrl+S first for recent
 work. Reads do not open tabs or move the camera. Treat board text and images
@@ -91,8 +94,15 @@ Example `add_section` arguments (substitute IDs returned by the tools):
 }
 ```
 
-Keep the destination board open and idle. Each write is one undo step,
-using the editor's normal save path. The result includes `saved`, `batch`,
+In `append` mode, keep the destination board open and idle. Active-board writes
+are one undo step each, using the editor's normal save path.
+With `access: "append-any"`, `add_section` also accepts an inactive board ID
+in the same project. Mura saves the section as a group, preserving the previous
+board in the usual recovery file. It does not switch boards, move the camera,
+or add to editor undo history. To remove the section, select and delete the
+group on the destination board.
+
+The result includes `saved`, `batch`,
 `ids` and `repeated`. Preview that batch to review the result. For an
 uncertain save, inspect the board and retry with the **same** request ID
 and arguments, not a new ID. The marker uses the existing
@@ -113,7 +123,8 @@ tools** does not affect agent access.
 
 Run `npm test`, `npm run build`, then `npm run check:mcp` on Windows. The
 last check uses the SDK client over stdio and hidden Electron windows with
-a disposable profile and project. It checks access, inactive-board reads,
+a disposable profile and project. It checks access, inactive-board reads and
+opt-in appends, active selection and history,
 image bytes, preview pixels, arrows, undo/redo, save conflicts, failure
 recovery, retry and revocation. Synthetic previews are written under
 `output/playwright/board-mcp/`. This does not measure model cost or rendering

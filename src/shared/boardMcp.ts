@@ -39,7 +39,7 @@ export const boardTools = {
     }),
   },
   add_section: {
-    description: 'Append one editable step to the open board. Auto-layout below content, optionally in the column of an existing heading ID. Flow connects 2-4 images with arrows. One undo.',
+    description: 'Append one editable step to a board ID. Requires append (current board) or append-any (any saved board in the shared project). Auto-layout below content, optionally in the column of an existing heading ID. Flow connects 2-4 images with arrows.',
     inputSchema: z.strictObject({
       ...append, title: z.string().trim().min(1).max(180), description: z.string().trim().min(1).max(3000).optional(),
       after: element.optional().describe('Existing item ID to align below'),
@@ -57,9 +57,9 @@ type Tool = keyof typeof boardTools
 type Args<T extends Tool> = z.infer<typeof boardTools[T]['inputSchema']>
 export type ReadBoard = Args<'read_board'>
 export type Region = z.infer<typeof region>
-export type Sharing = 'off' | 'read' | 'append'
+export type Sharing = 'off' | 'read' | 'append' | 'append-any'
 export type BoardEdit = { batch: string } & (
-  { kind: 'section'; section: Args<'add_section'>; files: ImageFile[] } |
+  { kind: 'section'; section: Args<'add_section'>; files: ImageFile[]; inactiveElements?: readonly SceneElement[] } |
   { kind: 'arrow'; arrow: Args<'connect_items'> }
 )
 export type BoardPreview = {
@@ -68,4 +68,4 @@ export type BoardPreview = {
 export interface BoardRequest {
   id: string; token: string; expires: number; action: BoardEdit | BoardPreview
 }
-export type BoardReply = { error: string } | { png: string } | { ids: string[]; repeated: boolean }
+export type BoardReply = { error: string } | { png: string } | { ids: string[]; repeated: boolean } | { additions: SceneElement[] }

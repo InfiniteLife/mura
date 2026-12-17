@@ -37,7 +37,9 @@ or run a job. See [Codex and ComfyUI](docs/generation.md) and
 **Settings > Agents** is separate. Saved projects default to **Read and append**
 for local agents. This permission does not start an agent. A connected agent
 can read saved boards in the open project and add undoable sections and arrows
-to the active board. Its provider may receive board content. Click **Agents**
+to the active board. Choose **Read and append to any board** to also allow
+grouped sections on inactive boards without switching tabs. These background
+additions do not enter undo history. Its provider may receive board content. Click **Agents**
 in the bottom bar to switch to **Read only** or **Off** for this project on
 this computer. [Agent setup](#install-mura-mcp-with-your-agent)
 

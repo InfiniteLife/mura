@@ -3,6 +3,7 @@ import { cacheSettingRanges, defaultCacheSettings, type CacheSettings } from '..
 import { imageGenerationEnabled, tripoEnabled, type ToolSettings } from '../shared/toolSettings'
 import type { useBoardMcp } from './mcp/useBoardMcp'
 import type { Sharing } from '../shared/boardMcp'
+import { sharingLabels } from '../shared/agentAccess'
 
 const sections = ['Tools', 'Cache', 'Agents'] as const
 
@@ -51,9 +52,10 @@ export function WorkbenchSettingsDialog({ settings, warning, error, close, submi
           setPending(true)
           void mcp.configure(event.target.value as Sharing).finally(() => setPending(false))
         }}>
-          <option value="off">Off</option><option value="read">Read only</option><option value="append">Read and append</option>
+          {Object.entries(sharingLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select></label>
-        <p>Connected agents can read text and previews from every saved board in the open project. Read and append also lets them add sections and arrows to the active board. You can undo each addition.</p>
+        <p>Connected agents can read text and previews from every saved board in the open project. Read and append lets them add sections and arrows to the active board.</p>
+        <p>Read and append to any board also lets agents save new sections on inactive boards without switching tabs. These do not enter undo history. Select and delete the group on its board to remove it.</p>
         <p>An agent may send board content to its AI provider. Choose <strong>Off</strong> to block access. Mura remembers this choice for this project on this computer.</p>
         <label>One-time Codex setup<input readOnly value={'codex mcp add mura -- node "' + mcp.script + '"'} onFocus={event => event.currentTarget.select()} /></label>
         <small>Run this command in a terminal, then start a new agent session.</small>

@@ -48,6 +48,30 @@ test('project roundtrip preserves originals and separates Git content from camer
   expect((await openProject(root, local)).document().snapshot.appState.scrollX).toBe(90)
 })
 
+test('background section preserves originals, annotations and views, rejects stale writes, and backs up the exact target', async () => {
+  const { root, local } = await fixture()
+  const initial = { ...snapshot(), annotations: [{ id: 'ink', name: 'Notes', hidden: false, locked: true, strokes: [] }] }
+  const target = await createProject(root, local, initial)
+  const activeId = await target.edit({ type: 'create-board', name: 'Active', folderId: null })
+  const active = await openProject(root, local, activeId)
+  const before = active.document(), version = await active.savedVersion(target.boardId)
+  const addition = { id: 'new', type: 'rectangle', x: 10, y: 220, width: 80, height: 50, angle: 0 }
+  const view = join(local, target.project.id + '-' + target.boardId + '.json')
+  const viewTime = (await stat(view)).mtimeMs
+  const append = (check = () => {}) => active.appendSection(version, [addition], [], check)
+  await expect(active.appendSection(await active.savedVersion(activeId), [addition], [], () => {})).rejects.toThrow('active board')
+  let checks = 0
+  await expect(append(() => { if (++checks > 1) throw Error('revoked') })).rejects.toThrow('revoked')
+  expect((await active.savedVersion(target.boardId)).text).toBe(version.text)
+  await append()
+  await expect(append()).rejects.toThrow('changed outside')
+  expect(active.document()).toEqual(before)
+  expect((await stat(view)).mtimeMs).toBe(viewTime)
+  expect(await readFile(join(root, '.mura-local', target.boardId + '.previous.json'), 'utf8')).toBe(version.text)
+  expect((await openProject(root, local, target.boardId)).document().snapshot)
+    .toEqual({ ...initial, elements: [...initial.elements, addition] })
+})
+
 test('annotation layers survive save and reopen independently of board originals', async () => {
   const { root, local } = await fixture()
   const annotations: import('../src/shared/project').AnnotationLayer[] = [{ id: 'ink', name: 'Corrections', hidden: true, locked: true, strokes: [

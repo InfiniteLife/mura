@@ -5,6 +5,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, type BrowserWindow } from 'electron'
 import { boardTools, type BoardReply, type BoardRequest, type Sharing } from '../../shared/boardMcp'
+import { isSharing, permitsAppend } from '../../shared/agentAccess'
 import { atomicWrite, type ProjectSession } from '../projectStore'
 import { record } from '../projectFormat'
 import { batchOf, importFiles, listBoards, preparePreview, readBoard } from './content'
@@ -62,7 +63,7 @@ export function registerBoardMcp(window: BrowserWindow, userData: string, curren
     const { name, args } = request
     if (name === 'list_boards') return { data: {
       ...listBoards(owner.project, boardTools.list_boards.inputSchema.parse(args)), currentBoard: owner.boardId,
-      access: grant.mode, inbox: grant.mode === 'append' ? grant.inbox : undefined,
+      access: grant.mode, inbox: permitsAppend(grant.mode) ? grant.inbox : undefined,
     } }
     if (name === 'read_board') {
       const query = boardTools.read_board.inputSchema.parse(args)
@@ -79,19 +80,44 @@ export function registerBoardMcp(window: BrowserWindow, userData: string, curren
       if (!('png' in reply) || !reply.png.startsWith('iVBOR') || reply.png.length > 9_000_000) throw Error('Invalid preview')
       return { data: { board: board.id, source: 'saved', items: scene.elements.length }, png: reply.png }
     }
-    if (grant.mode !== 'append') throw Error('Read-only. Choose Read and append in Mura Settings > Agents to allow additions.')
+    if (!permitsAppend(grant.mode)) throw Error('Read-only. Choose Read and append in Mura Settings > Agents to allow additions.')
     if (name !== 'add_section' && name !== 'connect_items') throw Error('Unknown Mura tool')
     const edit = boardTools[name].inputSchema.parse(args)
-    if (edit.board !== owner.boardId) throw Error('Open the target board in Mura before appending. No tabs were changed.')
-    const saved = await owner.savedBoard(edit.board)
+    const inactive = edit.board !== owner.boardId
+    if (inactive && !('title' in edit)) throw Error('Open the target board in Mura to connect existing items.')
+    if (inactive && grant.mode !== 'append-any')
+      throw Error('Open the target board or choose Read and append to any board in Mura Settings > Agents. No tabs were changed.')
+    const version = await owner.savedVersion(edit.board)
+    const saved = version.board
     const hash = createHash('sha256').update(JSON.stringify(edit)).digest('hex').slice(0, 16)
     const batch = 'mcp_' + edit.requestId + '_' + hash
     // A surviving marker prevents a retry from recreating deliberately removed pieces.
     const images = 'title' in edit ? edit.images ?? [] : []
     const expected = 'title' in edit ? 1 + Number(!!edit.description) + images.length +
       images.filter(i => i.caption).length + (edit.layout === 'flow' ? images.length - 1 : 0) : 1
-    const previous = saved.elements.filter(e => batchOf(e) === batch)
-    if (previous.length && previous.length !== expected) throw Error('This section was changed. Inspect the saved board instead of retrying.')
+    const previous = saved.elements.filter(e => batchOf(e)?.slice(0, -16) === batch.slice(0, -16))
+    if (previous.some(e => batchOf(e) !== batch)) throw Error('requestId already used with different arguments.')
+    if (previous.length && (previous.length !== expected || previous.some(e => e.isDeleted)))
+      throw Error('This section was changed. Inspect the saved board instead of retrying.')
+    if (inactive && 'title' in edit) {
+      check()
+      if (previous.length) return { data: { board: edit.board, batch, saved: true, ids: previous.map(e => e.id), repeated: true } }
+      const files = await importFiles(grant.inbox, images)
+      const expires = Date.now() + 30_000
+      const reply = await editor({ kind: 'section', batch, section: edit, files, inactiveElements: saved.elements })
+      if (!('additions' in reply) || reply.additions.length !== expected ||
+          reply.additions.some(e => batchOf(e) !== batch || e.isDeleted || !['text', 'image', 'arrow'].includes(e.type)))
+        throw Error('Invalid background section. No items added.')
+      await owner.appendSection(version, reply.additions, files, () => {
+        check()
+        if (Date.now() >= expires) throw Error('Expired request. Retry with the same requestId.')
+      })
+      const verified = (await owner.savedBoard(edit.board)).elements.filter(e => batchOf(e) === batch)
+      check()
+      if (verified.length !== expected || verified.some((e, i) => e.id !== reply.additions[i].id))
+        throw Error('Could not verify the saved items. Inspect the board before retrying.')
+      return { data: { board: edit.board, batch, saved: true, ids: verified.map(e => e.id), repeated: false } }
+    }
     const reply = await editor('title' in edit
       ? { kind: 'section', batch, section: edit, files: previous.length ? [] : await importFiles(grant.inbox, images) }
       : { kind: 'arrow', batch, arrow: edit })
@@ -142,7 +168,7 @@ export function registerBoardMcp(window: BrowserWindow, userData: string, curren
         server.once('error', reject)
         server.listen('\\\\.\\pipe\\mura-' + pipe, resolve)
       })
-      if (mode === 'append') await mkdir(inbox, { recursive: true })
+      if (permitsAppend(mode)) await mkdir(inbox, { recursive: true })
       if (scope !== grant) throw Error(changed)
       await atomicWrite(descriptor, JSON.stringify({ pipe, secret }))
       if (scope !== grant) throw Error(changed)
@@ -152,7 +178,7 @@ export function registerBoardMcp(window: BrowserWindow, userData: string, curren
     const owner = current()
     if (!owner || owner.token !== token) throw Error(changed)
     if (mode !== undefined) {
-      if (!['off', 'read', 'append'].includes(mode)) throw Error('Invalid MCP access')
+      if (!isSharing(mode)) throw Error('Invalid MCP access')
       // Each board switch gets a new token, but the same project keeps its connection.
       if (mode !== (scope?.mode ?? 'off')) await enable(owner, mode)
     }

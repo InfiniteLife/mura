@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { CaptureUpdateAction, convertToExcalidrawElements, exportToCanvas } from '@excalidraw/excalidraw'
 import type { BinaryFileData, BinaryFiles, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
+import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
 import type { BoardPreview, BoardReply, BoardRequest, Sharing } from '../../shared/boardMcp'
-import type { ImageFile } from '../../shared/project'
+import { isSharing } from '../../shared/agentAccess'
+import type { ImageFile, SceneElement } from '../../shared/project'
 import type { useProject } from '../useProject'
 import { connect, sectionElements } from './section'
 
@@ -46,7 +48,7 @@ export function useBoardMcp(api: ExcalidrawImperativeAPI | null, workspace: Retu
     if (!access) {
       try {
         const saved = localStorage.getItem(accessKey)
-        if (saved !== null && saved !== 'off' && saved !== 'read' && saved !== 'append') throw Error('Invalid agent access')
+        if (saved !== null && !isSharing(saved)) throw Error('Invalid agent access')
         access = saved ?? 'append'
       } catch {
         access = 'off'
@@ -80,7 +82,15 @@ export function useBoardMcp(api: ExcalidrawImperativeAPI | null, workspace: Retu
       if (!await window.desktop.mcp.valid(id) || Date.now() >= expires) throw Error('Expired request.')
       const { api, workspace, ready } = latest.current
       if (!api || workspace.project?.token !== token || !workspace.canAppend() || !ready())
-        throw Error('Open the target board and wait for the editor to be idle.')
+        throw Error('Wait for the current editor operation to finish before appending.')
+      if (action.kind === 'section' && action.inactiveElements) {
+        if (workspace.project.boardId === action.section.board) throw Error('The target board changed.')
+        // Only use the renderer for layout. The live editor, including its selection and history, is unrelated.
+        const current = action.inactiveElements.filter(e => !e.isDeleted) as unknown as ExcalidrawElement[]
+        const group = crypto.randomUUID()
+        const additions = sectionElements(current, action, sizes).map(e => ({ ...e, groupIds: [group] }))
+        return { additions: additions as unknown as SceneElement[] }
+      }
       const state = api.getAppState()
       if (state.cursorButton === 'down' || state.editingTextElement || state.multiElement || state.newElement ||
           state.isRotating || state.isResizing || state.viewModeEnabled || document.querySelector('dialog[open]'))

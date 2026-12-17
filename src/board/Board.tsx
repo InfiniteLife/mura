@@ -7,6 +7,7 @@ import type { Snapshot } from './snapshot'
 import { useProject } from './useProject'
 import { useBoardFeed } from './useBoardFeed'
 import { useBoardMcp } from './mcp/useBoardMcp'
+import { sharingLabels } from '../shared/agentAccess'
 import { Icon } from './Icon'
 import { ProjectSidebar } from './ProjectSidebar'
 import { ItemDetails } from './ItemDetails'
@@ -638,7 +639,7 @@ export function Board() {
     <footer className="bottom-bar"><div className="save-status"><span className={`status-dot ${error ? 'failed' : ''}`} /><span role="status">{message}</span></div>
       <Notifications error={error} errorVersion={workspace.errorVersion} warning={[workspace.cacheWarning, toolWarning].filter(Boolean).join('\n')} />
       {mcp.mode !== 'off' && <button className="snap-toggle" onClick={() => setSettingsOpen('Agents')}
-        title="Local agent permissions for this project. Change or turn off in Settings > Agents.">Agents: {mcp.mode === 'read' ? 'Read only' : 'Read and append'}</button>}
+        title="Local agent permissions for this project. Change or turn off in Settings > Agents.">Agents: {sharingLabels[mcp.mode]}</button>}
       {tripoOn && workspace.project && <button className="tripo-activity" onClick={()=>setTripoHistory(true)}>Tripo runs{tripo.runs.some(r=>r.status==='running')?' · running':''}</button>}
       {generationEnabled && <><GenerationActivity job={navigation.job} outputCount={navigation.outputCount} boardName={workspace.project?.project.boards.find(board => board.id === navigation.job?.boardId)?.name} busy={commandBusy || !generationActive} canReturn={navigation.canReturn} visit={navigation.visit} back={navigation.back} />
       <button className="unload-models" disabled={unloadingModels || !generationActive || commandBusy || generation.jobs.some(job => job.status === 'running')}
