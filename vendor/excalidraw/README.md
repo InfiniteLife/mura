@@ -109,6 +109,16 @@ permanently needed or universally compatible.
   coordinates. Subtracting the toolbar and sidebar offsets twice let the menu
   overflow, so focusing it scrolled the canvas. `npm run check:board` checks
   menu bounds and canvas position after left/right clicks near both edges.
+- `0012-board-zoom.patch`: allow 1% zoom on restore and native navigation.
+  Step by one percentage point below 10% and avoid rounding a large-board
+  fit down to zero. Keep the host wheel and local-view limits in sync.
+- `0013-overview-rasters.patch`: fetch scoped original blobs with cancellation
+  and decode to ImageBitmaps before drawing. Retain small views and close-ups
+  within the existing image budget, with natural dimensions for crop tools.
+  Reuse text canvases below 25% rather than regenerating every label per tick.
+  Check `verify-viewport.cjs`, `scripts/verify-demand-originals.cjs`,
+  `scripts/verify-original-navigation.cjs`, `scripts/verify-camera-updates.cjs`
+  and `npm run check:project` on updates.
 
 Image fitting, import ownership, wheel zoom and adaptive grid live in `src/board/`
 and use public SDK APIs. Prefer this separation for new work. Patch files are

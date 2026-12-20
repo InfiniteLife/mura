@@ -1,0 +1,354 @@
+diff --git a/packages/excalidraw/element/image.ts b/packages/excalidraw/element/image.ts
+index 74f81f795f390df8fe8f8de1a10ba915029eed9c..428169b5806e179e61a5f9c6299a0c271e229801 100644
+--- a/packages/excalidraw/element/image.ts
++++ b/packages/excalidraw/element/image.ts
+@@ -3,11 +3,12 @@
+ // -----------------------------------------------------------------------------
+ 
+ import { MIME_TYPES, SVG_NS } from "../constants";
+-import type { AppClassProperties, AppState, DataURL, BinaryFiles } from "../types";
++import type { AppClassProperties, AppState, DataURL, BinaryFiles, ProjectRaster } from "../types";
+ import { type Bounds, doBoundsIntersect, getElementBounds, getVisibleSceneBounds } from "./bounds";
+ import { isInitializedImageElement } from "./typeChecks";
+ import type {
+   ExcalidrawElement,
++  ExcalidrawImageElement,
+   ElementsMap,
+   FileId,
+   InitializedExcalidrawImageElement,
+@@ -38,15 +39,42 @@ export const loadHTMLImageElement = (dataURL: DataURL, signal?: AbortSignal) =>
+   });
+ };
+ 
++const OVERVIEW = 256;
++export const needsOriginal = (el: ExcalidrawImageElement, zoom: number) =>
++  !!el.crop || Math.max(el.width, el.height) * zoom * window.devicePixelRatio > OVERVIEW;
++
++// Decode the blob asynchronously. Passing an HTMLImageElement directly to
++// drawImage or even createImageBitmap can decode it on the input thread.
++const decodeOriginal = async (url: DataURL, signal: AbortSignal, overview?: ImageBitmap): Promise<ProjectRaster> => {
++  const response = await fetch(url, { signal, credentials: "omit", redirect: "error" });
++  if (!response.ok) throw new Error(`HTTP ${response.status}`);
++  const original = await createImageBitmap(await response.blob());
++  const { width, height } = original;
++  if (!signal.aborted && !overview && Math.max(width, height) > OVERVIEW) {
++    // Cap each axis independently; drawImage maps both back to the element.
++    try {
++      overview = await createImageBitmap(original, {
++        resizeWidth: Math.min(width, OVERVIEW), resizeHeight: Math.min(height, OVERVIEW), resizeQuality: "medium",
++      });
++    } catch {
++      // A resize failure must not prevent an already decoded original rendering.
++    }
++  }
++  return { original, overview, width, height, naturalWidth: width, naturalHeight: height };
++};
++
+ // Ordinary embedded files keep upstream's eager behavior. For original-file
+ // URLs use the renderer's actual visible list, then a small ring in CSS pixels.
+ export const viewportOriginalIds = (
+   visible: readonly ExcalidrawElement[], elements: ElementsMap, state: AppState, files: BinaryFiles,
+ ) => {
+-  const onScreen = new Set<FileId>(), nearby = new Set<FileId>();
+-  if (state.width <= 0 || state.height <= 0) return { onScreen, nearby };
++  const onScreen = new Set<FileId>(), nearby = new Set<FileId>(), detail = new Set<FileId>();
++  if (state.width <= 0 || state.height <= 0) return { onScreen, nearby, detail };
+   for (const el of visible) {
+-    if (isInitializedImageElement(el) && isProjectOriginal(files[el.fileId]?.dataURL)) onScreen.add(el.fileId);
++    if (isInitializedImageElement(el) && isProjectOriginal(files[el.fileId]?.dataURL)) {
++      onScreen.add(el.fileId);
++      if (needsOriginal(el, state.zoom.value)) detail.add(el.fileId);
++    }
+   }
+   const [x1, y1, x2, y2] = getVisibleSceneBounds(state);
+   const pad = 96 / state.zoom.value;
+@@ -58,24 +86,29 @@ export const viewportOriginalIds = (
+       if (nearby.size === 3) break;
+     }
+   }
+-  return { onScreen, nearby };
++  return { onScreen, nearby, detail };
+ };
+ 
+-type OriginalEntry = { id: FileId; url: DataURL; controller: AbortController; bytes: number; loading: boolean };
++type OriginalEntry = {
++  id: FileId; url: DataURL; controller: AbortController; bytes: number; loading: boolean;
++  raster?: ProjectRaster; failed?: boolean;
++};
+ const sameIds = (a: Set<FileId>, b: Set<FileId>) => {
+   if (a.size !== b.size) return false;
+   for (const id of a) if (!b.has(id)) return false;
+   return true;
+ };
+ 
+-// A visible bitmap is pinned. Offscreen, reclaim speculative images before
+-// those the user actually saw; insertion order in recent is last departure.
++// Pin the visible level. Offscreen, reclaim speculative images before those
++// the user actually saw; insertion order in recent is last departure.
+ export class ViewportOriginals {
+   private entries = new Map<FileId, OriginalEntry>();
+   private recent = new Set<FileId>();
+   private speculative = new Set<FileId>();
+   private skippedNear = new Set<FileId>();
+   private onScreen = new Set<FileId>();
++  private detail = new Set<FileId>();
++  private full = new Set<FileId>();
+   private nearby = new Set<FileId>();
+   private files: BinaryFiles | null = null;
+   private queue: BinaryFiles[string][] = [];
+@@ -88,6 +121,9 @@ export class ViewportOriginals {
+ 
+   private drop(id: FileId, entry: OriginalEntry) {
+     entry.controller.abort();
++    entry.raster?.overview?.close();
++    entry.raster?.original?.close();
++    this.full.delete(id);
+     this.bytes -= entry.bytes;
+     this.recent.delete(id);
+     this.speculative.delete(id);
+@@ -96,9 +132,23 @@ export class ViewportOriginals {
+   }
+ 
+   private trimWarm() {
+-    for (const standby of [this.speculative, this.recent]) {
++    // Drop surplus full-size copies before losing a whole visited area.
++    // Only pin the level needed on screen, not every original in an overview.
++    for (const standby of [this.speculative, this.full, this.recent]) {
+       for (const id of standby) {
+         if (this.budget && this.bytes <= this.budget) return;
++        if (standby === this.full) {
++          if (this.detail.has(id)) continue;
++          const entry = this.entries.get(id)!;
++          const raster = entry.raster!;
++          const released = raster.naturalWidth * raster.naturalHeight * 8;
++          raster.original?.close();
++          raster.original = undefined;
++          this.full.delete(id);
++          this.bytes -= released;
++          entry.bytes -= released;
++          continue;
++        }
+         if (this.nearby.has(id)) this.skippedNear.add(id);
+         this.drop(id, this.entries.get(id)!);
+       }
+@@ -120,38 +170,48 @@ export class ViewportOriginals {
+     this.repaint = 0;
+     this.queue = [];
+     this.onScreen.clear();
++    this.detail.clear();
+     this.nearby.clear();
+     this.skippedNear.clear();
+     this.files = null;
+     for (const [id, entry] of this.entries) {
+-      if (!budget || !entry.bytes) this.drop(id, entry);
++      if (!budget || !entry.bytes || entry.loading || entry.failed) this.drop(id, entry);
+       else if (!this.speculative.has(id)) this.recent.add(id);
+     }
+     this.setBudget(budget);
+   }
+ 
+-  update({ onScreen, nearby }: ReturnType<typeof viewportOriginalIds>, files: BinaryFiles) {
+-    if (files === this.files && sameIds(onScreen, this.onScreen) && sameIds(nearby, this.nearby)) return;
++  update({ onScreen, nearby, detail }: ReturnType<typeof viewportOriginalIds>, files: BinaryFiles) {
++    if (files === this.files && sameIds(onScreen, this.onScreen) && sameIds(nearby, this.nearby) &&
++        sameIds(detail, this.detail)) return;
+     this.files = files;
+     for (const id of this.onScreen) {
+       if (onScreen.has(id)) continue;
+       const entry = this.entries.get(id);
+-      if (entry && (entry.bytes || entry.loading)) this.recent.add(id);
++      if (entry && !entry.failed && (entry.bytes || entry.loading)) this.recent.add(id);
+       else if (entry) this.drop(id, entry);
+     }
+     this.onScreen = onScreen;
++    this.detail = detail;
+     this.nearby = nearby;
+     for (const id of this.skippedNear) if (!nearby.has(id)) this.skippedNear.delete(id);
+     this.queue = [];
+-    for (const ids of [onScreen, nearby]) {
++    for (const ids of [detail, onScreen, nearby]) {
+       for (const id of ids) {
+-        if (ids === onScreen) {
++        if (ids === onScreen && detail.has(id)) continue;
++        if (ids !== nearby) {
+           this.recent.delete(id);
+           this.speculative.delete(id);
+         } else if (!this.budget || this.skippedNear.has(id)) continue;
+         const entry = this.entries.get(id);
+         if (entry && (!this.cache.has(id) || files[id]?.dataURL !== entry.url)) this.drop(id, entry);
+         if (!this.entries.has(id)) this.queue.push(files[id]);
++        else if (ids === detail && entry?.raster?.overview) {
++          if (entry.raster.original) {
++            this.full.delete(id);
++            this.full.add(id);
++          } else if (!entry.loading && !entry.failed) this.queue.push(files[id]);
++        }
+       }
+     }
+     this.trimWarm();
+@@ -165,7 +225,11 @@ export class ViewportOriginals {
+         if (slotsNeeded <= 0) break;
+         if (standby.has(entry.id) && !entry.controller.signal.aborted && entry.loading) {
+           if (nearby.has(entry.id)) this.skippedNear.add(entry.id);
+-          this.drop(entry.id, entry);
++          if (entry.raster) {
++            // Cancel just the upgrade, not an already usable overview.
++            entry.controller.abort();
++            entry.loading = false;
++          } else this.drop(entry.id, entry);
+           slotsNeeded--;
+         }
+       }
+@@ -181,17 +245,40 @@ export class ViewportOriginals {
+       const visible = this.onScreen.has(id);
+       if (!visible && (!this.budget || this.bytes >= this.budget || this.skippedNear.has(id))) continue;
+       const controller = new AbortController();
+-      const entry = { id, controller, url: dataURL, bytes: 0, loading: true };
++      const previous = this.entries.get(id);
++      const entry: OriginalEntry = { id, controller, url: dataURL, bytes: previous?.bytes ?? 0,
++        raster: previous?.raster, loading: true };
+       this.entries.set(id, entry);
+       if (!visible) this.speculative.add(id);
+       this.inFlight.add(entry);
+-      const loading = loadHTMLImageElement(dataURL, controller.signal);
+-      this.cache.set(id, { image: loading, mimeType });
+-      void loading.then(image => {
+-        if (controller.signal.aborted) return;
++      const loading = decodeOriginal(dataURL, controller.signal, entry.raster?.overview);
++      // Keep painting the overview until a requested close-up is ready.
++      if (!entry.raster) this.cache.set(id, { image: loading, mimeType });
++      void loading.then(raster => {
++        if (controller.signal.aborted) {
++          raster.original?.close();
++          if (!previous) raster.overview?.close();
++          return;
++        }
+         entry.loading = false;
+-        this.cache.set(id, { image, mimeType });
+-        entry.bytes = image.naturalWidth * image.naturalHeight * 8;
++        this.bytes -= entry.bytes;
++        entry.raster = raster;
++        const fullBytes = raster.width * raster.height * 8;
++        entry.bytes = fullBytes;
++        if (raster.overview) {
++          const smallBytes = raster.overview.width * raster.overview.height * 8;
++          // Scanning past a new area should not displace a recent close-up
++          // just to keep the unused large copies of its thumbnails.
++          if (!this.detail.has(id) && this.bytes + fullBytes + smallBytes > this.budget) {
++            raster.original?.close();
++            raster.original = undefined;
++            entry.bytes = smallBytes;
++          } else {
++            this.full.add(id);
++            entry.bytes += smallBytes;
++          }
++        }
++        this.cache.set(id, { image: raster, mimeType });
+         this.bytes += entry.bytes;
+         this.trimWarm();
+         if (this.onScreen.has(id) && !this.repaint) this.repaint = requestAnimationFrame(() => {
+@@ -200,6 +287,7 @@ export class ViewportOriginals {
+       }, () => {
+         if (controller.signal.aborted) return;
+         entry.loading = false;
++        entry.failed = true;
+         if (this.onScreen.has(id)) this.failed(id);
+         else {
+           if (this.nearby.has(id)) this.skippedNear.add(id);
+diff --git a/packages/excalidraw/renderer/renderElement.ts b/packages/excalidraw/renderer/renderElement.ts
+index 83605ed48118fe6f25f58d56204e9cb0776ebdce..6bdc3397ba3f54874f4d6de5d27c9ebf714bacf5 100644
+--- a/packages/excalidraw/renderer/renderElement.ts
++++ b/packages/excalidraw/renderer/renderElement.ts
+@@ -20,6 +20,7 @@ import {
+   isImageElement,
+ } from "../element/typeChecks";
+ import { getElementAbsoluteCoords } from "../element/bounds";
++import { needsOriginal } from "../element/image";
+ import type { RoughCanvas } from "roughjs/bin/canvas";
+ 
+ import type {
+@@ -452,12 +453,17 @@ const drawElementOnCanvas = (
+               height: img.naturalHeight,
+             };
+ 
++        const source = img instanceof HTMLImageElement ? img :
++          img.overview && (!img.original || !needsOriginal(element, appState.zoom.value))
++            ? img.overview : img.original!;
++        const sx = source instanceof ImageBitmap ? source.width / img.naturalWidth : 1;
++        const sy = source instanceof ImageBitmap ? source.height / img.naturalHeight : 1;
+         context.drawImage(
+-          img,
+-          x,
+-          y,
+-          width,
+-          height,
++          source,
++          x * sx,
++          y * sy,
++          width * sx,
++          height * sy,
+           0 /* hardcoded for the selection box*/,
+           0,
+           element.width,
+@@ -533,11 +539,16 @@ const generateElementWithCanvas = (
+   renderConfig: StaticCanvasRenderConfig,
+   appState: StaticCanvasAppState,
+ ) => {
++  // Reuse one oversampled label canvas at overview scales instead of
++  // allocating and painting hundreds of tiny text canvases per wheel tick.
+   const zoom: Zoom = renderConfig ? appState.zoom : defaultAppState.zoom;
++  const cacheZoom = isTextElement(element) && zoom.value < 0.25
++    ? { value: 0.25 as Zoom["value"] }
++    : zoom;
+   const prevElementWithCanvas = elementWithCanvasCache.get(element);
+   const shouldRegenerateBecauseZoom =
+     prevElementWithCanvas &&
+-    prevElementWithCanvas.zoomValue !== zoom.value &&
++    prevElementWithCanvas.zoomValue !== cacheZoom.value &&
+     !appState?.shouldCacheIgnoreZoom;
+   const boundTextElement = getBoundTextElement(element, elementsMap);
+   const boundTextElementVersion = boundTextElement?.version || null;
+@@ -564,7 +575,7 @@ const generateElementWithCanvas = (
+     const elementWithCanvas = generateElementCanvas(
+       element,
+       elementsMap,
+-      zoom,
++      cacheZoom,
+       renderConfig,
+       appState,
+     );
+@@ -976,6 +987,7 @@ export const renderElement = (
+           // do not disable smoothing during zoom as blurry shapes look better
+           // on low resolution (while still zooming in) than sharp ones
+           !appState?.shouldCacheIgnoreZoom &&
++          elementWithCanvas.zoomValue === appState.zoom.value &&
+           // angle is 0 -> always disable smoothing
+           (!element.angle ||
+             // or check if angle is a right angle in which case we can still
+diff --git a/packages/excalidraw/types.ts b/packages/excalidraw/types.ts
+index abfc0d9b296daf01f34de39068f6f4d7b8214ed8..3a66671118339117678ddad94a8d54984058be1b 100644
+--- a/packages/excalidraw/types.ts
++++ b/packages/excalidraw/types.ts
+@@ -650,6 +650,13 @@ export type AppProps = Merge<
+   }
+ >;
+ 
++// Keep natural dimensions available to crop and aspect-ratio tools even
++// when only the smaller display raster is resident.
++export type ProjectRaster = Pick<HTMLImageElement, "width" | "height" | "naturalWidth" | "naturalHeight"> & {
++  overview?: ImageBitmap;
++  original?: ImageBitmap;
++};
++
+ /** A subset of App class properties that we need to use elsewhere
+  * in the app, eg Manager. Factored out into a separate type to keep DRY. */
+ export type AppClassProperties = {
+@@ -663,7 +670,7 @@ export type AppClassProperties = {
+   imageCache: Map<
+     FileId,
+     {
+-      image: HTMLImageElement | Promise<HTMLImageElement>;
++      image: HTMLImageElement | ProjectRaster | Promise<HTMLImageElement | ProjectRaster>;
+       mimeType: ValueOf<typeof IMAGE_MIME_TYPES>;
+     }
+   >;

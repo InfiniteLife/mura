@@ -124,7 +124,7 @@ async function run() {
   await move(300); await saved()
   board = JSON.parse(await readFile(boardPath, 'utf8')); assert.equal(board.elements[0].x, 300)
   const bytes = await readFile(boardPath, 'utf8'), modified = (await stat(boardPath)).mtimeMs
-  await page.evaluate(() => window.trial.api.updateScene({ appState: { scrollX: 77, scrollY: 88, zoom: { value: 2 } } }))
+  await page.evaluate(() => window.trial.api.updateScene({ appState: { scrollX: 77, scrollY: 88, zoom: { value: 0.01 } } }))
   await page.waitForTimeout(1200); await saved()
   assert.equal(await readFile(boardPath, 'utf8'), bytes); assert.equal((await stat(boardPath)).mtimeMs, modified)
   pass('Autosaves edits; camera-only changes leave tracked board files untouched')
@@ -137,6 +137,7 @@ async function run() {
   assert.equal(await page.evaluate(() => window.trial.api.getSceneElements()[0].x), 450)
   assert.deepEqual(await page.evaluate(() => window.trial.api.getFiles()), originalFiles)
   assert.equal(await page.evaluate(() => window.trial.api.getAppState().scrollX), 77)
+  assert.equal(await page.evaluate(() => window.trial.api.getAppState().zoom.value), 0.01)
   pass('Ctrl+S and normal close flush pending edits; restart restores board, media and camera')
   const backup = await readFile(join(root, '.mura-local', `${project.boards[0].id}.previous.json`), 'utf8')
   await writeFile(boardPath, '{external damage')

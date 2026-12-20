@@ -14,7 +14,7 @@ before(async () => {
   const profile = await mkdtemp(join(tmpdir(), 'mura-sdk-images-'))
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE; delete env.ELECTRON_RENDERER_URL
   app = await _electron.launch({ executablePath: require('electron'), env,
-    args: [process.env.MURA_CHECK_APP_ROOT || join(__dirname, '../..'), `--user-data-dir=${profile}`, '--verify-board', ...hiddenFrameArgs] })
+    args: [process.env.MURA_CHECK_APP_ROOT || join(__dirname, '../..'), `--user-data-dir=${profile}`, '--verify-board', '--force-device-scale-factor=1', ...hiddenFrameArgs] })
   page = await app.firstWindow()
   await enableHiddenFrames(page)
   await page.waitForFunction(() => window.trial)
@@ -31,11 +31,16 @@ before(async () => {
         sdk.loads.push({ id, cors: this.crossOrigin })
         this.addEventListener('load', () => sdk.completed.push(id), { once: true })
       }
-      if (sdk.held.has(id)) { sdk.held.set(id, () => src.set.call(this, sdk.png)); return }
       if (url === sdk.png) sdk.inlineLoads++
       src.set.call(this, id === 'broken' ? 'data:image/png;base64,AAAA' : id ? sdk.png : url)
     } })
     const fetch = window.fetch.bind(window)
+    const make = window.createImageBitmap.bind(window), blobs = new WeakMap()
+    window.createImageBitmap = async (source, ...args) => {
+      const bitmap = await make(source, ...args)
+      if (blobs.has(source)) sdk.completed.push(blobs.get(source))
+      return bitmap
+    }
     const read = FileReader.prototype.readAsDataURL
     FileReader.prototype.readAsDataURL = function (blob) {
       if (sdk.readerFails && blob.type === 'image/png') {
@@ -44,9 +49,22 @@ before(async () => {
       }
       return read.call(this, blob)
     }
-    window.fetch = (url, ...rest) => {
+    window.fetch = async (url, ...rest) => {
       const id = key(url)
       if (!id) return fetch(url, ...rest)
+      const options = rest[0]
+      if (options?.signal) {
+        sdk.loads.push({ id, credentials: options.credentials, redirect: options.redirect })
+        if (sdk.held.has(id)) await new Promise((resolve, reject) => {
+          sdk.held.set(id, resolve)
+          options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true })
+        })
+        const result = await fetch(id === 'broken' ? 'data:image/png;base64,AAAA' : sdk.large?.[id] ?? sdk.png)
+        const blob = await result.blob()
+        blobs.set(blob, id)
+        result.blob = async () => blob
+        return result
+      }
       sdk.reads.push(id)
       return sdk.fail ? Promise.resolve(new Response(null, { status: 404 })) : fetch(sdk.png)
     }
@@ -64,7 +82,7 @@ before(async () => {
     sdk.show = scrollX => api.updateScene({ elements: sdk.elements, appState: { scrollX, scrollY: 0, zoom: { value: 1 } } })
     sdk.painted = x => {
       const s = api.getAppState(), c = document.querySelector('canvas.static'), r = c.getBoundingClientRect()
-      const p = c.getContext('2d').getImageData((x + s.scrollX) * s.zoom.value * c.width / r.width, 125 * s.zoom.value * c.height / r.height, 1, 1).data
+      const p = c.getContext('2d').getImageData((x + s.scrollX) * s.zoom.value * c.width / r.width, (125 + s.scrollY) * s.zoom.value * c.height / r.height, 1, 1).data
       return p[0] === 23 && p[1] === 176 && p[2] === 90
     }
     sdk.select = () => {
@@ -85,7 +103,7 @@ test('only viewport originals decode; pan/return repaints and reset releases res
   await page.waitForFunction(() => window.sdkImages.loads.some(x => x.id === 'near'))
   const initial = await page.evaluate(() => window.sdkImages.loads)
   assert.deepEqual(initial.map(x => x.id), ['visible', 'near'])
-  assert.ok(initial.every(x => x.cors === 'anonymous'))
+  assert.ok(initial.every(x => x.credentials === 'omit' && x.redirect === 'error'))
   await page.waitForFunction(() => window.sdkImages.inlineLoads === 1)
   await page.evaluate(() => window.sdkImages.show(-10000))
   await page.waitForFunction(() => window.sdkImages.painted(10165))
@@ -213,6 +231,35 @@ test('pan history keeps the most recently visited original until its byte budget
   await openRegions([['a', 100], ['b', 10100], ['c', 20100]], 2 * 16 * 12 * 8)
   for (const x of [0, 10000, 0, 20000, 0, 10000]) await visitRegion(x)
   assert.deepEqual(await page.evaluate(() => window.sdkImages.loads.map(x => x.id)), ['a', 'b', 'c', 'b'])
+})
+
+test('two overviews fit without their originals and zoom promotes only the needed one without going blank', async () => {
+  await page.evaluate(() => {
+    const c = document.createElement('canvas')
+    c.width = 800; c.height = 600
+    const ctx = c.getContext('2d')
+    ctx.fillStyle = '#17b05a'; ctx.fillRect(0, 0, 800, 600)
+    ctx.fillStyle = '#eb2d10'
+    for (let x = 1; x < 800; x += 2) ctx.fillRect(x, 320, 1, 32)
+    window.sdkImages.large = { first: c.toDataURL(), second: c.toDataURL() }
+  })
+  await openRegions([['first', 100], ['second', 10100]], 2 * 256 * 256 * 8)
+  for (const x of [0, 10000, 0]) await visitRegion(x)
+  assert.deepEqual(await page.evaluate(() => window.sdkImages.loads.map(x => x.id)), ['first', 'second'])
+  await page.evaluate(() => {
+    window.sdkImages.held.set('first', null)
+    window.trial.api.updateScene({ appState: { scrollX: -100, scrollY: -100, zoom: { value: 8 } } })
+  })
+  try {
+    await page.waitForFunction(() => typeof window.sdkImages.held.get('first') === 'function' && window.sdkImages.painted(125))
+    await page.evaluate(() => window.sdkImages.held.get('first')())
+    await page.waitForFunction(() => {
+      const ctx = document.querySelector('canvas.static').getContext('2d')
+      const data = ctx.getImageData(100, 328, 32, 1).data
+      return data.every((v, i) => v === [23,176,90,255,235,45,16,255][i % 8])
+    })
+    assert.deepEqual(await page.evaluate(() => window.sdkImages.loads.map(x => x.id)), ['first', 'second', 'first'])
+  } finally { await page.evaluate(() => window.sdkImages.held.clear()) }
 })
 
 test('reversing a wheel zoom reuses an original that left even the preload margin', async () => {

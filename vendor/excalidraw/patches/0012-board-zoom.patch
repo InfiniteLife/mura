@@ -1,0 +1,56 @@
+diff --git a/packages/excalidraw/actions/actionCanvas.tsx b/packages/excalidraw/actions/actionCanvas.tsx
+index 903a6d84ac52258fd586542d526af01e068e03dd..ec0a860b0586fccc967a0659ed18d9a3323ebfaa 100644
+--- a/packages/excalidraw/actions/actionCanvas.tsx
++++ b/packages/excalidraw/actions/actionCanvas.tsx
+@@ -133,9 +133,10 @@ export const actionZoomIn = register({
+         ...getStateForZoom(
+           {
+             viewportX: appState.width / 2 + appState.offsetLeft,
+             viewportY: appState.height / 2 + appState.offsetTop,
+-            nextZoom: getNormalizedZoom(appState.zoom.value + ZOOM_STEP),
++            nextZoom: getNormalizedZoom(appState.zoom.value +
++              (appState.zoom.value < ZOOM_STEP ? MIN_ZOOM : ZOOM_STEP)),
+           },
+           appState,
+         ),
+         userToFollow: null,
+@@ -174,9 +175,11 @@ export const actionZoomOut = register({
+         ...getStateForZoom(
+           {
+             viewportX: appState.width / 2 + appState.offsetLeft,
+             viewportY: appState.height / 2 + appState.offsetTop,
+-            nextZoom: getNormalizedZoom(appState.zoom.value - ZOOM_STEP),
++            nextZoom: getNormalizedZoom(appState.zoom.value <= ZOOM_STEP
++              ? appState.zoom.value - MIN_ZOOM
++              : Math.max(ZOOM_STEP, appState.zoom.value - ZOOM_STEP)),
+           },
+           appState,
+         ),
+         userToFollow: null,
+@@ -320,9 +323,10 @@ export const zoomToFitBounds = ({
+     );
+   }
+ 
+   const newZoomValue = getNormalizedZoom(
+-    clamp(roundToStep(adjustedZoomValue, ZOOM_STEP, "floor"), minZoom, maxZoom),
++    clamp(adjustedZoomValue < ZOOM_STEP ? adjustedZoomValue :
++      roundToStep(adjustedZoomValue, ZOOM_STEP, "floor"), minZoom, maxZoom),
+   );
+ 
+   const centerScroll = centerScrollOn({
+     scenePoint: { x: centerX, y: centerY },
+diff --git a/packages/excalidraw/constants.ts b/packages/excalidraw/constants.ts
+index 616ced1a76c02f4d5066a3f625eefdebadc60920..a2d209778c7803f8126effccdbd8832c8e9c1661 100644
+--- a/packages/excalidraw/constants.ts
++++ b/packages/excalidraw/constants.ts
+@@ -258,9 +258,9 @@ export const TOUCH_CTX_MENU_TIMEOUT = 500;
+ export const TITLE_TIMEOUT = 10000;
+ export const VERSION_TIMEOUT = 30000;
+ export const SCROLL_TIMEOUT = 100;
+ export const ZOOM_STEP = 0.1;
+-export const MIN_ZOOM = 0.1;
++export const MIN_ZOOM = 0.01;
+ export const MAX_ZOOM = 30;
+ export const HYPERLINK_TOOLTIP_DELAY = 300;
+ 
+ // Report a user inactive after IDLE_THRESHOLD milliseconds

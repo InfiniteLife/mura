@@ -129,11 +129,18 @@ images you just saw stay decoded after a pan or zoom, within the unused portion
 of the configured image budget. If space is needed, a prefetched image that was
 never shown is evicted before the least recently viewed image. An outstanding
 read can finish in a spare slot, but it never takes priority over the new view.
-Changing the budget in Settings applies to these images immediately. Zooming a loaded
-image draws the same full-resolution original at the new scale; there is no
-thumbnail that needs to sharpen later. A newly revealed image can still take time
-to read and decode. A fit-all view can need more memory than a close-up with just
-a few images. The active view is not a hard memory cap.
+Changing the budget in Settings applies to these images immediately.
+
+Zoom goes down to 1%, including after a restart. On image-heavy boards the editor
+decodes verified originals asynchronously and keeps a small overview bitmap
+(at most 256 pixels per axis) for larger images. At a distance it draws that
+bitmap instead of resampling the entire original every frame. Crops and views
+above 256 device pixels on either axis request the original. A retained original
+is used immediately; otherwise the overview stays visible while detail loads,
+then refreshes without a hover. A first visit can still show placeholders.
+Both levels share the existing image budget. Unneeded full-size copies can be
+released before discarding a whole visited region. The currently needed level
+stays visible even over budget, so this is not a hard process-memory cap.
 
 On a first visit, verifying a large board's originals on disk can still take
 noticeable time. On returns, unchanged file identities and timestamps allow
@@ -252,10 +259,31 @@ generation request and copying never-visible images to another project.
 A separate hidden navigation check (`node scripts/verify-original-navigation.cjs`)
 uses real wheel and middle-button drag input on a generated 4096x1024 original.
 It checks that a trip beyond the preload margin and back draws exact one-pixel
-stripes on the first return paint without assigning the image source again.
+stripes on the first return paint without requesting the original again.
 `node scripts/verify-camera-updates.cjs` checks that updating the footer zoom
 percentage does not send a second scene update for the same wheel step. Neither
 check measures physical display FPS.
+
+For a bounded navigation comparison, a hidden 1688x960 canvas at device scale 1
+used an isolated copy of a 235-image board and the default 256 MiB image budget.
+Each loop zoomed 40% to 10% in 14 pointer-centered wheel steps, panned 6,500 by
+12,000 scene units in 24 steps, zoomed back in, then reversed the trip. The
+replay used dispatched wheel events and SDK camera pans, waiting for each
+camera change on animation frames and checking the same six endpoints. It
+did not wait for images to settle between steps.
+
+| Build and pass | 104 steps | 95th percentile step | Steps over 50 ms | Original requests |
+| --- | ---: | ---: | ---: | ---: |
+| 23f5162 first | 13.06 s | 470 ms | 66 | 184 |
+| 23f5162 repeat | 12.14 s | 341 ms | 62 | 174 |
+| Overview rasters first | 1.74 s | 31 ms | 0 | 94 |
+| Overview rasters repeat | 1.43 s | 24 ms | 0 | 39 |
+
+These are single local observations, not frame-rate targets. Some images were
+still loading on the second pass. In a separate settled 1% view all 235 images
+drew from bitmaps. The SDK viewport fixture also forces a cache miss under a
+1 MiB limit, holds the close-up request, checks the overview remains visible,
+then checks original one-pixel detail after releasing it.
 
 `check:settings` uses an isolated profile to exercise validation, Apply/Cancel,
 defaults, save-failure retention, restart, compact layout, and changed board-limit

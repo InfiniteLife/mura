@@ -26,6 +26,9 @@ async function run() {
       })), null)
       api.addFiles([{ id:'camera-fixture', dataURL, mimeType:'image/png', created:1 }])
       api.updateScene({ elements }); await frames(12)
+      // A fast hidden frame clock can outrun the initial debounced editor refresh.
+      // Let startup settle before counting just the controlled camera steps.
+      await new Promise(resolve => setTimeout(resolve, 600))
       const canvas = document.querySelector('canvas.interactive'), box = canvas.getBoundingClientRect()
       const pan = [], wheel = [], percentages = []
       let calls = 0
@@ -51,6 +54,32 @@ async function run() {
     console.log(JSON.stringify(result))
     assert.ok(result.pan.every(n => n === 1), 'Expected one SDK notification per controlled pan')
     assert.ok(result.wheel.every(n => n === 1), 'A wheel step must not notify the entire scene again to update the zoom readout')
+    const box = await page.locator('canvas.interactive').boundingBox()
+    const x = Math.round(box.x + 120), y = Math.round(box.y + 80)
+    const anchor = () => page.evaluate(({ x, y }) => {
+      const s = window.trial.api.getAppState()
+      return [(x - s.offsetLeft) / s.zoom.value - s.scrollX, (y - s.offsetTop) / s.zoom.value - s.scrollY]
+    }, { x, y })
+    const before = await anchor()
+    await page.mouse.move(x, y)
+    await page.mouse.wheel(0, 6000)
+    await page.waitForFunction(() => window.trial.api.getAppState().zoom.value === 0.01 && document.querySelector('.zoom-value').textContent === '1%')
+    assert.ok((await anchor()).every((v, i) => Math.abs(v - before[i]) < 1e-6), 'Zoom floor must stay anchored to the pointer')
+    await page.mouse.wheel(0, -100)
+    await page.waitForFunction(() => document.querySelector('.zoom-value').textContent === '1.1%')
+    await page.evaluate(() => document.querySelector('.excalidraw').focus())
+    await page.keyboard.press('Control+=')
+    await page.waitForFunction(() => window.trial.api.getAppState().zoom.value === 0.021)
+    await page.keyboard.press('Control+-')
+    await page.waitForFunction(() => window.trial.api.getAppState().zoom.value === 0.011)
+    await page.evaluate(() => {
+      const { api, restoreElements } = window.trial
+      const elements = restoreElements([{ id: 'wide', type: 'rectangle', x: 0, y: 0,
+        width: api.getAppState().width * 20, height: 100 }], null)
+      api.updateScene({ elements })
+      api.scrollToContent(elements, { fitToViewport: true, viewportZoomFactor: 1, animate: false })
+    })
+    await page.waitForFunction(() => window.trial.api.getAppState().zoom.value === 0.05)
   } finally {
     if (app) { await app.evaluate(({ app }) => app.exit(0)).catch(() => {}); await app.close().catch(() => {}) }
     if (dirname(profile) === tmpdir()) await rm(profile, { recursive:true, force:true, maxRetries:4, retryDelay:100 })

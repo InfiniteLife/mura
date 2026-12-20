@@ -42,12 +42,12 @@ function observe(files) {
   const names = new Map(files.map(([id, name]) => [name, id]))
   const identify = url => names.get(String(url).split('/')[3])
   const p = window.navProbe = { loads: [], frames: [], inputs: [], phase: 'open' }
-  const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')
-  Object.defineProperty(HTMLImageElement.prototype, 'src', { ...src, set(value) {
+  const fetch = window.fetch.bind(window)
+  window.fetch = (value, options) => {
     const id = identify(value)
     if (id) p.loads.push({ id, phase: p.phase })
-    src.set.call(this, value)
-  } })
+    return fetch(value, options)
+  }
   for (const event of ['wheel', 'pointermove']) addEventListener(event, e => {
     if (e.isTrusted && (e.type === 'wheel' || e.buttons === 4)) p.inputs.push({ type: e.type, t: performance.now(), phase: p.phase })
   }, true)
@@ -93,9 +93,8 @@ function observe(files) {
       return scale.call(this, x, y)
     }
     ctx.drawImage = function(source, ...args) {
-      if (pass && source instanceof HTMLImageElement && identify(source.src) === 'nav-0') {
-        pass.original = source.naturalWidth === 4096 && source.naturalHeight === 1024
-      }
+      // Only nav-0 has these dimensions. Verify actual source pixels separately.
+      if (pass && source instanceof ImageBitmap && source.width === 4096 && source.height === 1024) pass.original = true
       return draw.call(this, source, ...args)
     }
   }

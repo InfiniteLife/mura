@@ -70,14 +70,27 @@ function installProbe(signatures) {
   const lookup = new Set(signatures), native = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')
   const probe = window.mediaProbe = { events: [], sources: new Set(), scan, weakImages: [], holdNext: false,
     homePainted: (ctx, board) => stripe(ctx, board, 0, 12, 96, -148 * 4) && stripe(ctx, board, 1, 142 * 4 + 12, 96, 142 * 4) }
+  const fetch = window.fetch.bind(window), make = window.createImageBitmap.bind(window)
+  window.fetch = async (url, options) => {
+    if (typeof url === 'string' && url.startsWith('mura-asset://')) {
+      probe.events.push('originalURL'); probe.sources.add(url)
+      if (probe.holdNext) {
+        probe.holdNext = false
+        await new Promise(resolve => { probe.release = () => { delete probe.release; resolve() } })
+      }
+    }
+    return fetch(url, options)
+  }
+  window.createImageBitmap = async (...args) => {
+    const image = await make(...args)
+    if (args[0] instanceof Blob) probe.weakImages.push(new WeakRef(image))
+    return image
+  }
   Object.defineProperty(HTMLImageElement.prototype, 'src', { ...native, set(value) {
     const url = String(value), protocol = url.startsWith('mura-asset://')
     const key = protocol ? url : url.length + ':' + url.slice(-72)
     if (!protocol && !lookup.has(key)) return native.set.call(this, value)
     probe.events.push(protocol ? 'originalURL' : 'inline'); probe.sources.add(key); probe.weakImages.push(new WeakRef(this))
-    if (protocol && probe.holdNext) {
-      probe.holdNext = false; probe.release = () => { delete probe.release; native.set.call(this, value) }; return
-    }
     native.set.call(this, value)
   } })
   localStorage.setItem('mura-grid-mode', 'off'); localStorage.setItem('mura-details', 'false')
@@ -191,13 +204,13 @@ async function demandChecks(page, candidate) {
         const p = new DOMPoint(Math.max(0, (e.x + s.scrollX) * 4) + 12, Math.max(0, (e.y + s.scrollY) * 4) + 96).matrixTransform(this.getTransform().inverse())
         const [x, y, w = source.width, h = source.height] = args.length === 8 ? args.slice(4) : args
         if (p.x >= x && p.x < x + w && p.y >= y && p.y < y + h) draws.set(slot, { slot, source: source.constructor.name,
-          width: source.naturalWidth, height: source.naturalHeight, sharp: window.mediaProbe.scan(0, [slot]) })
+          width: source.naturalWidth ?? source.width, height: source.naturalHeight ?? source.height, sharp: window.mediaProbe.scan(0, [slot]) })
       }
       return result
     }
     api.updateScene({ appState: { zoom: { value: 4 } } })
   }))
-  assert.deepEqual(firstZoomPaint, { images: [0, 1].map(slot => ({ slot, source: 'HTMLImageElement', width: size, height: size, sharp: true })), bothSharp: true }, 'First high-zoom paint must use both original rasters with exact stripe detail')
+  assert.deepEqual(firstZoomPaint, { images: [0, 1].map(slot => ({ slot, source: candidate ? 'ImageBitmap' : 'HTMLImageElement', width: size, height: size, sharp: true })), bothSharp: true }, 'First high-zoom paint must use both original rasters with exact stripe detail')
   const camera = scrollX => page.evaluate(scrollX => window.trial.api.updateScene({ appState: { scrollX } }), scrollX)
   const before = await loadCount(page)
   await camera(-far); await waitPixels(page, 0, [2]); await frames(page)
@@ -271,12 +284,12 @@ async function run() {
       const row = { kind: i < 2 ? 'first visit' : 'return', ...await switchBoard(page, board) }
       report.rows.push(row); report.memory[`switch${i+1}`] = await memory(app, cdp)
     }
-    // Snapshot reachable HTML images and post-GC memory separately from the natural per-switch samples.
+    // Snapshot reachable original rasters separately from the natural per-switch samples.
     await cdp.send('HeapProfiler.collectGarbage')
     report.memory.afterGC = await memory(app, cdp)
     report.resources = await page.evaluate(() => {
       const p = window.mediaProbe, files = Object.values(window.trial.api.getFiles())
-      const live = new Set(p.weakImages.map(i => i.deref()).filter(i => i?.complete && i.naturalWidth === 1024))
+      const live = new Set(p.weakImages.map(i => i.deref()).filter(i => i instanceof ImageBitmap ? i.width === 1024 : i?.complete && i.naturalWidth === 1024))
       return { assignments: p.events.length, originalUrlAssignments: p.events.filter(t => t === 'originalURL').length,
         distinctSources: p.sources.size, liveLoadedOriginalImages: live.size, fileEntries: files.length,
         inlineFileCharacters: files.reduce((n, f) => n + (f.dataURL?.startsWith('data:') ? f.dataURL.length : 0), 0) }

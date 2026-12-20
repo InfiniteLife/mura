@@ -109,7 +109,7 @@ async function run() {
   await page.locator('.excalidraw').focus(); await page.keyboard.press('Control+z'); await count(0)
   await page.keyboard.press('Control+Shift+z'); await count(2)
   passed('Original image bytes, initial fitting, and batch undo/redo', sources)
-  passed('Wheel zoom and fine Ctrl-wheel', await verifyNavigation(page))
+  passed('Wheel zoom and fine Ctrl-wheel', await verifyNavigation(page, 0.01))
 
   await page.getByLabel('Grid mode').selectOption('adaptive')
   for (const zoom of [0.25, 1, 4]) {

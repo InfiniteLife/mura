@@ -23,7 +23,7 @@ Only the first development slice is planned in detail. Revisit priorities as the
 
 - Infinite board with text/notes and drag/drop of concept art, images, and eventually other files.
 - Smooth panning and zooming, comfortable navigation, stable selection visuals.
-- Wheel zooms around the pointer; Ctrl-wheel makes finer zoom adjustments. Keep drag-to-pan.
+- Wheel zooms around the pointer down to 1%; Ctrl-wheel makes finer zoom adjustments. Keep drag-to-pan.
 - Preserve original image detail; zooming back in must not leave images or notes blurry until hovered.
 - Large images should arrive at a sensible displayed size without reducing stored source quality.
 - Reliable copying and pasting into the app and out to other applications, including Ctrl+C for images.
@@ -51,7 +51,8 @@ Only the first development slice is planned in detail. Revisit priorities as the
 - Keep a single editor for frequent tab switching. Image-heavy boards open with
   lightweight references to verified project originals, and load the images
   around the current view. Recently visited areas stay ready for a return pan or
-  zoom while they fit the image budget. Zoom uses the original pixels, not enlarged previews.
+  zoom while they fit the image budget. Overviews use small in-memory rasters;
+  close-ups use original pixels, automatically sharpening after a cache miss.
   Small boards retain the bounded image cache. Saved board JSON and original-file
   metadata are still checked on each switch.
   All four cache limits are configurable in the app and saved locally per computer.

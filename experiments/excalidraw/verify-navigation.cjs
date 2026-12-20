@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict')
 
-async function verifyNavigation(page) {
+async function verifyNavigation(page, minZoom = 0.1) {
   const camera = () => page.evaluate(() => {
     const { scrollX, scrollY, zoom, offsetLeft, offsetTop } = window.trial.api.getAppState()
     return { scrollX, scrollY, zoom: zoom.value, offsetLeft, offsetTop }
@@ -56,12 +56,12 @@ async function verifyNavigation(page) {
   await dispatch(-100, 2)
   await page.waitForFunction(() => window.trial.api.getAppState().zoom.value === 30)
   await dispatch(100, 2)
-  await page.waitForFunction(() => window.trial.api.getAppState().zoom.value === 0.1)
+  await page.waitForFunction(min => window.trial.api.getAppState().zoom.value === min, minZoom)
   await reset()
   await dispatch(-100, 0, '.excalidraw button')
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   assert.equal((await camera()).zoom, 1, 'Wheel over editor controls must not zoom the board')
-  return { normal, fine, pointerAnchored: true, spacePan: true, zoomLimits: [0.1, 30] }
+  return { normal, fine, pointerAnchored: true, spacePan: true, zoomLimits: [minZoom, 30] }
 }
 exports.verifyNavigation = verifyNavigation
 

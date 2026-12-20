@@ -69,8 +69,9 @@ function ZoomReadout({ api }: { api: ExcalidrawImperativeAPI | null }) {
   const [percent, setPercent] = useState(100)
   useLayoutEffect(() => {
     if (!api) return
-    setPercent(Math.round(api.getAppState().zoom.value * 100))
-    return api.onScrollChange((_x, _y, zoom) => setPercent(Math.round(zoom.value * 100)))
+    const update = (value: number) => setPercent(value < 0.1 ? Math.round(value * 1000) / 10 : Math.round(value * 100))
+    update(api.getAppState().zoom.value)
+    return api.onScrollChange((_x, _y, zoom) => update(zoom.value))
   }, [api])
   return <span className="zoom-value">{percent}%</span>
 }

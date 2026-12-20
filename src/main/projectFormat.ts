@@ -1,4 +1,4 @@
-import type { BoardSnapshot, ProjectManifest, SceneElement, ViewState } from '../shared/project'
+import { boardZoom, type BoardSnapshot, type ProjectManifest, type SceneElement, type ViewState } from '../shared/project'
 import { allBoardImages, hasImageStack, stackVersions } from '../shared/imageStack'
 import { meshCard, validateMeshCard } from '../shared/mesh'
 import { pdfCard, pdfHashes } from '../shared/pdf'
@@ -138,6 +138,6 @@ export function validateBoard(value: unknown, id: string): asserts value is Boar
 }
 export function localView(state: ViewState): Required<ViewState> {
   const view = { scrollX: state.scrollX ?? 0, scrollY: state.scrollY ?? 0, zoom: state.zoom ?? { value: 1 }, theme: state.theme ?? 'dark' }
-  requireValue(Number.isFinite(view.scrollX) && Number.isFinite(view.scrollY) && record(view.zoom) && Number.isFinite(view.zoom.value) && view.zoom.value >= 0.1 && view.zoom.value <= 30 && ['dark', 'light'].includes(view.theme), 'Invalid local view settings')
+  requireValue(Number.isFinite(view.scrollX) && Number.isFinite(view.scrollY) && record(view.zoom) && Number.isFinite(view.zoom.value) && view.zoom.value >= boardZoom.min && view.zoom.value <= boardZoom.max && ['dark', 'light'].includes(view.theme), 'Invalid local view settings')
   return view
 }

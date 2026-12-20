@@ -1,5 +1,6 @@
 export type SceneElement = Record<string, unknown> & { id: string; type: string }
 export interface ImageFile { id: string; mimeType: string; dataURL: string; created: number }
+export const boardZoom = { min: 0.01, max: 30 } as const
 export interface ViewState { scrollX?: number; scrollY?: number; zoom?: { value: number }; theme?: string }
 export interface BoardSnapshot {
   annotations?: AnnotationLayer[]
