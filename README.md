@@ -5,6 +5,11 @@ Design a character, compare edits of a photograph or track the art for a game.
 Your project lives in a folder on your computer. **No account or AI tools
 are required to use the board.**
 
+[![Comparing costumes, lining up turnaround views and organizing hair, clothing and expressions on a Mura board](docs/showcase/character-board.webp)](docs/showcase/character-board.mp4?raw=true)
+
+[Watch the character board workflow (20 seconds, MP4)](docs/showcase/character-board.mp4?raw=true)
+&middot; AI-assisted illustrations of Neroli
+
 **Status:** Private Windows x64 preview. [Run from source](#development) with
 Node.js 24 and Git or [build the installer](docs/windows-preview.md).
 There is no public download yet. Mura is free to use
@@ -29,10 +34,21 @@ for personal and commercial projects; see [Licensing](#licensing).
 
 ## Optional Tools
 
-**Settings > Tools** controls image generation and Tripo on this computer.
-Both are off on a fresh profile. Enabling them does not install a provider
-or run a job. See [Codex and ComfyUI](docs/generation.md) and
-[Tripo connections and billing](docs/tripo.md).
+### Local Image Generation With ComfyUI
+
+Connect a text prompt on the board to a local ComfyUI workflow. The demo
+shows ComfyUI's sampling steps in fast-forward, then the finished image
+appearing back on the board.
+
+[![A prompt for a flask of liquid sunlight becomes a prop reference through eight ComfyUI sampling steps](docs/showcase/comfyui.webp)](docs/showcase/comfyui.mp4?raw=true)
+
+[Watch the ComfyUI demo (10 seconds, MP4)](docs/showcase/comfyui.mp4?raw=true)
+
+Image generation is off by default. Turn it on in **Settings > Tools**.
+Enabling it does not install ComfyUI, download models or run a job.
+[Set up ComfyUI or Codex](docs/generation.md)
+
+### Local Agents
 
 **Settings > Agents** is separate. Saved projects default to **Read and append**
 for local agents. This permission does not start an agent. A connected agent
