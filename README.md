@@ -15,24 +15,42 @@ Node.js 24 and Git or [build the installer](docs/windows-preview.md).
 There is no public download yet. Mura is free to use
 for personal and commercial projects; see [Licensing](#licensing).
 
+## Features
+
+| On the board | What you can do |
+| --- | --- |
+| Import images | Drop, import or paste (`Ctrl+V`) one or more PNG, JPEG or WebP images. Resizing never changes the originals. |
+| Select images | `Ctrl+click` adds or removes individual images, even inside a group. Click the first image and `Shift+click` the last to select a row or rectangular range. |
+| Copy to other apps | `Ctrl+C` copies one image as a full-resolution PNG or multiple images as separate original files. Paste the files into apps that accept them, or back into Mura to keep the layout. |
+| Copy file paths | Select one image, PDF or mesh in a saved project. Use `Alt+C` for its path or `Alt+Shift+C` for its file URI. Both actions are also in **Details**. |
+| Match sizes | `Alt+click` an image to pick its displayed size. Select other images and press `Alt+R` to fit them inside that size without stretching. |
+| Auto-fit imports | Apply the picked size to new imports, drops and external pastes. Copied board items keep their sizes. |
+| Grid snap | Toggle snapping with `Ctrl+'`. Choose fixed spacing or an adaptive grid that changes with zoom. |
+| Object snap | `Alt+S` toggles alignment guides that snap edges and centers together as you drag. Use it with or without the grid. |
+| [Image stacks](docs/workbench.md#image-stacks) | Select images and choose **Make stack**. Hold `Alt` and scroll over the selected cover to compare versions, or double-click to expand them. |
+| Notes and annotations | Add notes and arrows to explain a decision. Draw on **Layers > Annotations** and hide the marks to see the clean artwork. |
+| [PDF reader](docs/pdf-viewer.md) | Drop a PDF and double-click its card to open a tab. Search with `Ctrl+F`, copy text and return to the same page after switching boards. |
+| [Mesh viewer](docs/mesh-viewer.md) | Orbit a GLB or linked Blender model and save a viewing angle as its thumbnail on the board. |
+| [Local projects](docs/project-saving.md) | Organize boards in tabs and folders, autosave changes and keep the original images with the project. |
+
 ## Try a Board
 
-1. **Gather references.** Drop PNG, JPEG or WebP files onto the canvas.
-   Scroll to zoom, hold Space and drag to pan. Resize an image on the board
-   without reducing its original resolution.
-2. **Compare versions.** Select images and choose **Make stack**. Hold Alt and
-   scroll over the selected cover to compare versions in place. Double-click
-   to see them together. [Image stacks](docs/workbench.md#image-stacks)
-3. **Record a decision.** Choose **Add note**, then double-click to write.
-   Use **Layers > Annotations** to mark up a reference and hide the ink to see
-   the clean image again. Drop a PDF and double-click its card to
-   [search the document](docs/pdf-viewer.md) without leaving Mura.
-4. **Keep your work.** Choose **Save project** and select an empty folder.
-   Mura copies the original images and starts autosaving. Create boards and
-   folders in the sidebar. Closing a board tab does not delete it.
-   [Saving and recovery](docs/project-saving.md)
+Drop a few references onto the canvas. Scroll to zoom or hold `Space` and
+drag to pan. Choose **Save project** and select an empty folder to start
+autosaving. Closing a board tab does not delete the board.
 
 ## Optional Tools
+
+Image generation and Tripo are off by default. Enable only the tools you
+want in **Settings > Tools**. Turning them on does not install software,
+download models or submit jobs.
+
+| Integration | What you can do |
+| --- | --- |
+| [Image generation nodes](docs/generation.md) | Connect prompts and references to Codex, ComfyUI or Tripo. Run the node to add results to the board. |
+| [ComfyUI editor](docs/generation.md) | Open the full local workflow editor in a Mura tab. Choose **Use on board** to turn the current workflow into a reusable node. |
+| [Tripo nodes](docs/tripo.md) | Generate turnarounds, assign views to a mesh step or export a model. Studio MCP and the developer API use separate credit balances. |
+| [Local agents](docs/board-mcp.md) | Let an agent search a saved board or add editable images, labels and arrows within the project's permissions. |
 
 ### Local Image Generation With ComfyUI
 
@@ -44,8 +62,6 @@ appearing back on the board.
 
 [Watch the ComfyUI demo (10 seconds, MP4)](docs/showcase/comfyui.mp4?raw=true)
 
-Image generation is off by default. Turn it on in **Settings > Tools**.
-Enabling it does not install ComfyUI, download models or run a job.
 [Set up ComfyUI or Codex](docs/generation.md)
 
 ### Local Agents
