@@ -5,10 +5,12 @@ Design a character, compare edits of a photograph or track the art for a game.
 Your project lives in a folder on your computer. **No account or AI tools
 are required to use the board.**
 
+This project uses Excalidraw as a base for the board and grown from my needs to work with concept art for gamedev. Because of that some features are rather niche, but, for example, nodes workflow with codex/tripo/comfyui is optional and turned off by default in options.  
+
 [![Comparing costumes, lining up turnaround views and organizing hair, clothing and expressions on a Mura board](docs/showcase/character-board.webp)](docs/showcase/character-board.mp4?raw=true)
 
 [Watch the character board workflow (20 seconds, MP4)](docs/showcase/character-board.mp4?raw=true)
-&middot; AI-assisted illustrations of Neroli
+&middot;
 
 **Status:** Private Windows x64 preview. [Run from source](#development) with
 Node.js 24 and Git or [build the installer](docs/windows-preview.md).
