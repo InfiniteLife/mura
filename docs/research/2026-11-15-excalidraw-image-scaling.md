@@ -1,8 +1,8 @@
 # Image-Count Scaling Check
 
-2026-11-15. User requested a graph up to 128 board images and approved repeating
-the 32 files in the supplied PureRef export folder. This is a bounded diagnostic,
-not engine selection or production performance acceptance.
+2026-11-15. A graph up to 128 board images, made by repeating the 32 files of a
+PureRef export folder. This is a bounded diagnostic, not engine selection or
+production performance acceptance.
 
 ## Setup
 
@@ -61,7 +61,7 @@ all image decoding/upload has completed; the separate settling delay follows it.
 
 This overview does not show a sharp image-count performance collapse through
 128 references. It demonstrates board redraw rates above 120 Hz are possible in
-this Electron setup. It does not diagnose the user's reported choppiness or
+this Electron setup. It does not diagnose the choppiness felt in normal use or
 guarantee consistently meeting 120/180 Hz, particularly in zoom, maximized windows,
 or with more unique high-resolution assets. No renderer optimization was made.
 

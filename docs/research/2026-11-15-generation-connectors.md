@@ -95,8 +95,6 @@ from the code review, not silently assumed to be reviewed.
 
 - Reused the active feature checkout so the existing desktop launcher continues
   following updates; unrelated legacy changes were preserved, not included.
-- The user delegated design/plan review while away; reversible UI/configuration
-  decisions proceeded rather than waiting for another approval.
 - Native saved-scene input resolution was superseded during review: a click-time
   snapshot is now validated natively. Later edits do not change an in-flight run.
 - Optional local-server startup is explicit, not an installer, service, or automatic

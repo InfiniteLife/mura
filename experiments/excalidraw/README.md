@@ -1,9 +1,9 @@
 # Excalidraw Integration Trial
 
 Disposable experiment, not Mura's production storage format or finished main app.
-The user selected Excalidraw as the board direction on 2026-11-15; the experimental
+Excalidraw became the board direction on 2026-11-15; the experimental
 bundle patch still needs a maintainable source build before main-app integration.
-Approved questions: original-preserving batch imports, comfortable image sizing,
+Questions: original-preserving batch imports, comfortable image sizing,
 copy/paste, save/reopen, zoom-dependent grid snapping, and one interactive embed.
 The default mode leaves Excalidraw unpatched. See [baseline results](../../docs/research/2026-11-14-excalidraw-trial.md)
 and the subsequent [targeted renderer experiment](../../docs/research/2026-11-14-excalidraw-renderer-patch.md).
@@ -87,10 +87,10 @@ The comparison and regression checks pass for the recorded fixtures. No frame-ti
 or many-image performance guarantee is established. Existing dependency-audit,
 font-fallback, packaging, and durable-storage limitations still apply.
 
-User feedback on 2026-11-15: navigation is usable with a few images, but panning
+Feedback on 2026-11-15: navigation is usable with a few images, but panning
 feels somewhat choppy. This is unresolved, not an established Electron limitation
 or a measured frame rate. Defer a broad performance campaign; do not describe the
 trial as proven smooth at high refresh rates.
-The subsequent user-requested [image-count graph](../../docs/research/2026-11-15-excalidraw-image-scaling.md)
+The later [image-count graph](../../docs/research/2026-11-15-excalidraw-image-scaling.md)
 records a bounded overview check up to 128 references, including the slower
 instrumented zoom result and the distinction between callbacks and presentation.
