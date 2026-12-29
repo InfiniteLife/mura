@@ -8,6 +8,7 @@ h1 { font-size: 18px; letter-spacing: -0.5px; margin: 0; font-weight: 650; }
 .board-title { font-size: 13px; color: #c2c2ce; }
 .storage-note { margin-left: auto; font-size: 11px; color: #aaaab6; }
 .board { flex: 1; min-height: 0; position: relative; }
+.import-status { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); max-width: 70%; padding: 10px 14px; background: #383127; color: #f0d6a2; border: 1px solid #725b32; border-radius: 6px; font-size: 12px; pointer-events: none; }
 .board-error { margin: 8vh auto; padding: 24px; max-width: 600px; line-height: 1.6; }
 .board-error pre { white-space: pre-wrap; overflow-wrap: anywhere; color: #f1b4ad; }
 @media (max-width: 900px) { .storage-note { max-width: 200px; } }

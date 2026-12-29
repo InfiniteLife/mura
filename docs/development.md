@@ -81,9 +81,9 @@ to troubleshoot a board.
 
 The first version of Mura was built on tldraw. It is still available with
 `npm run dev:legacy` and `npm run build:legacy`, using its unchanged
-`%APPDATA%\Mura-Development` profile. The
-[Excalidraw trial](../experiments/excalidraw/README.md) also remains separate on
-port 3002. Neither data set is migrated or replaced.
+`%APPDATA%\Mura-Development` profile, and has [its own checks](verification/m1.md).
+The [Excalidraw trial](../experiments/excalidraw/README.md) also remains separate
+on port 3002. Neither data set is migrated or replaced.
 
 ## Design notes
 
