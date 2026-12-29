@@ -5,7 +5,7 @@
 This is Mura, a desktop reference board for game development, not an Unreal plugin.
 Read `docs/feature-inventory.md` and `docs/roadmap.md` before proposing product changes.
 Electron and Excalidraw are decided. Other proposed technical choices must not be
-represented as user-approved decisions until reviewed. The original tldraw plan
+represented as user-approved decisions until reviewed. The original tldraw version
 is historical; preserve its existing code and user data during the transition.
 
 ## Working Style
@@ -28,6 +28,5 @@ is historical; preserve its existing code and user data during the transition.
 
 ## Delivery
 
-Use `codex/` for implementation branches. Keep approved work committed and pushed.
+Use implementation branches. Keep approved work committed and pushed. Finish work by merge to main, unless specified otherwise.
 Distinguish source/build verification from actual interaction, image-quality, and performance evidence.
-Do not publish releases or make licensing claims without reviewing the applicable SDK terms.
