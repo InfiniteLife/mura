@@ -10,6 +10,8 @@ import { GenerationWires } from './GenerationWires'
 import { ImageConnectionMenu, type ImageConnectionDrop } from './ImageConnectionMenu'
 import type { TripoActions } from './tripo/useTripo'
 
+const images = (n: number) => `${n} ${n === 1 ? 'image' : 'images'}`
+
 export function GenerationOverlay({ api, jobs, busy, commandBusy, run, cancel, details, error, visitGenerator, tripo, tripoEnabled, generationEnabled }: {
   api: ExcalidrawImperativeAPI; jobs: GenerationJob[]; busy: boolean; commandBusy: boolean
   run: (id: string) => void; cancel: (job: GenerationJob) => void; details: () => void; error: (message: string) => void
@@ -93,9 +95,9 @@ export function GenerationOverlay({ api, jobs, busy, commandBusy, run, cancel, d
         const generator = items.nodes.find(node => node.id === group.generatorId)
         return <div key={group.id} className="generation-results" data-result-group={group.id} style={{ left: group.x, top: group.y, width: group.width, height: group.height }}>
           {generator && <svg className="generation-result-wire"><path d={`M ${generator.x + generator.width / 2 - group.x} ${generator.y + generator.height - group.y} Q ${group.width / 2} -24 ${group.width / 2} 0`} /></svg>}
-          <div className="generation-results-heading"><button title="Select all result images" onClick={() => api.updateScene({ appState: { selectedElementIds: Object.fromEntries(group.images.map(image => [image.id, true])), selectedGroupIds: { [group.id]: true } }, captureUpdate: CaptureUpdateAction.NEVER })}>{group.images.length} {group.images.length === 1 ? 'image' : 'images'}</button>
-            <span>All {group.images.length}</span><button disabled={busy} onClick={() => api.updateScene({ elements: api.getSceneElements().map(e => e.groupIds.includes(group.id) ? newElementWith(e, { groupIds: e.groupIds.filter(id => id !== group.id) }) : e), appState: { selectedGroupIds: {} }, captureUpdate: CaptureUpdateAction.IMMEDIATELY })}>Expand to board</button></div>
-          {handle(group.images, group.width / 2, 20, `Connect all ${group.images.length} result images`)}
+          <div className="generation-results-heading"><button title="Select all result images" onClick={() => api.updateScene({ appState: { selectedElementIds: Object.fromEntries(group.images.map(image => [image.id, true])), selectedGroupIds: { [group.id]: true } }, captureUpdate: CaptureUpdateAction.NEVER })}>{images(group.images.length)}</button>
+            <div>{group.images.length > 1 && <span>All {group.images.length}</span>}<button aria-label="Expand to board" title="Expand to board" disabled={busy} onClick={() => api.updateScene({ elements: api.getSceneElements().map(e => e.groupIds.includes(group.id) ? newElementWith(e, { groupIds: e.groupIds.filter(id => id !== group.id) }) : e), appState: { selectedGroupIds: {} }, captureUpdate: CaptureUpdateAction.IMMEDIATELY })}>{group.width < 240 ? 'Expand' : 'Expand to board'}</button></div></div>
+          {handle(group.images, group.width / 2, 20, group.images.length === 1 ? 'Connect the result image' : `Connect all ${group.images.length} result images`)}
         </div>
       })}
       {items.nodes.map(node => {
@@ -104,6 +106,11 @@ export function GenerationOverlay({ api, jobs, busy, commandBusy, run, cancel, d
         const tripoRun = tripo.runs.find(r => r.generatorId === node.id), tripoRunning = tripoRun?.status === 'running'
         const enabled = usingTripo ? tripoEnabled : generationEnabled
         const count = config.tripo?.count ?? 1
+        const hint = connectedNodes.has(node.id) ? '' : 'Connect text or images'
+        const status = !enabled ? 'Tool off'
+          : usingTripo ? tripoRun ? `${tripoRun.status} / ${images(tripoRun.outputs.length)}` : hint
+          : running ? job.progress === undefined ? job.message : `${Math.round(job.progress * 100)}%`
+          : !job ? hint : job.status === 'completed' || job.status === 'imported' ? `${images(job.outputs.length)} / ${job.status === 'imported' ? 'Done' : job.status}` : ''
         const openDetails = () => {
           api.updateScene({ appState: { selectedElementIds: { [node.id]: true } }, captureUpdate: CaptureUpdateAction.NEVER }); details()
         }
@@ -118,8 +125,7 @@ export function GenerationOverlay({ api, jobs, busy, commandBusy, run, cancel, d
               onClick={() => void (tripoRunning ? tripo.stop(tripoRun) : tripo.start(node.id))}>{tripoRunning ? 'Stop watching' : `Generate ${count}`}</button>
               : <button disabled={commandBusy || !enabled || !running && jobs.some(j => j.status === 'running')} onClick={() => running ? cancel(job) : run(node.id)}>{running ? 'Cancel' : 'Generate'}</button>}
           </div>
-          {usingTripo ? <span className="generation-node-status" title={tripoRun?.message}>{!enabled ? 'Tool off' : tripoRun ? `${tripoRun.status} / ${tripoRun.outputs.length} images` : 'Connect text or images'}</span>
-            : (!job || running || job.status === 'completed' || job.status === 'imported') && <span className="generation-node-status" title={job?.message}>{!enabled ? 'Tool off' : running ? job.progress === undefined ? job.message : `${Math.round(job.progress * 100)}%` : job ? `${job.outputs.length} images / ${job.status === 'imported' ? 'Done' : job.status}` : 'Connect text or images'}</span>}
+          {status && <span className="generation-node-status" title={usingTripo ? tripoRun?.message : job?.message}>{status}</span>}
           <span className="generation-output" />
           {usingTripo ? tripoRunning && <progress aria-label="Generation progress" max={100} value={tripoRun.attempts.at(-1)?.progress} /> : running && <progress aria-label="Generation progress" max={1} value={job.progress} />}
         </div>
