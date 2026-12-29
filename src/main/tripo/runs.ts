@@ -56,14 +56,8 @@ export class TripoRuns {
   private async save(saved:Stored) {
     const id=saved.run.id, data=JSON.stringify(saved)
     await this.journal(id,async ()=>{
-      // Windows may briefly lock the previous manifest. Only retry the local
-      // replacement, never repeat the cloud operation or unlink the good file.
-      for (let attempt=0;;attempt++) {
-        try { await atomicWrite(this.manifestPath(id),data); break } catch (error) {
-          if (attempt>=5 || !['EPERM','EBUSY','EACCES'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
-          await delay(20*2**attempt)
-        }
-      }
+      // A briefly locked manifest is retried inside atomicWrite; the cloud operation is never repeated.
+      await atomicWrite(this.manifestPath(id),data)
     })
     this.failedWrites.delete(id)
     this.changed()
