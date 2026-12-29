@@ -44,6 +44,9 @@ async function run() {
   await page.getByRole('heading', { name: 'Drop images or a PDF' }).waitFor()
   assert.equal(await page.getByRole('button', { name: /Open AI connections|Image generation|Tripo step/ }).count(), 0)
   await page.screenshot({ path: join(output, 'first-run.png') })
+  await page.getByRole('button', { name: 'Object snap' }).click(); await page.keyboard.press('ControlOrMeta+a')
+  assert.equal(await page.evaluate(() => String(getSelection())), '', 'Select all beside the board must not highlight the labels')
+  await page.getByRole('button', { name: 'Object snap' }).click()
   const size = await app.evaluate(({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows()[0], size = win.getSize()
     win.setSize(720, 480)
