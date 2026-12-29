@@ -1,5 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto'
-import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, realpath, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
@@ -11,7 +11,7 @@ import { validateBoard } from '../src/main/projectFormat'
 const roots: string[] = []
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }) })
 async function setup() {
-  const root = await mkdtemp(join(tmpdir(), 'mura-mesh-')); roots.push(root)
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'mura-mesh-'))); roots.push(root)
   await mkdir(join(root, 'assets'))
   const bytes = Buffer.from('original bytes'), hash = createHash('sha256').update(bytes).digest('hex')
   const a = join(root, 'a.glb'), b = join(root, 'b.glb')

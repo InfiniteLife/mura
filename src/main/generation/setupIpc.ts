@@ -3,6 +3,7 @@ import type { ComfyLocations } from './installations'
 import { ComfyInstaller } from './comfyInstaller'
 import { setupSources } from './setupManifest'
 import type { RegisterGenerationHandler } from './types'
+import { prompt } from '../fileDialog'
 
 export function registerComfySetupIpc(window: BrowserWindow, locations: ComfyLocations, handle: RegisterGenerationHandler) {
   const installer = new ComfyInstaller(locations, state => {
@@ -10,7 +11,7 @@ export function registerComfySetupIpc(window: BrowserWindow, locations: ComfyLoc
   })
   handle('get-comfy-setup', () => installer.state)
   handle('choose-comfy-setup', async () => {
-    const choice = await dialog.showOpenDialog(window, { title: 'Choose where to install ComfyUI', properties: ['openDirectory', 'createDirectory'] })
+    const choice = await dialog.showOpenDialog(window, { ...prompt('Choose where to install ComfyUI'), properties: ['openDirectory', 'createDirectory'] })
     if (choice.canceled || !choice.filePaths[0]) return null
     return installer.prepare(choice.filePaths[0])
   })

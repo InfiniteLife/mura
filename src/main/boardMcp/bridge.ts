@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { createServer, type Socket } from 'node:net'
-import { unlinkSync } from 'node:fs'
+import { rmSync, unlinkSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, type BrowserWindow } from 'electron'
@@ -9,11 +9,12 @@ import { isSharing, permitsAppend } from '../../shared/agentAccess'
 import { atomicWrite, type ProjectSession } from '../projectStore'
 import { record } from '../projectFormat'
 import { batchOf, importFiles, listBoards, preparePreview, readBoard } from './content'
+import { boardAddress } from './address'
 
 type Scope = { root: string; projectId: string; mode: Sharing; inbox: string; stop: () => void }
 const changed = 'Mura sharing or the active board changed. Refresh list_boards.'
 
-// One authenticated, bounded request per local pipe connection. Never accept
+// One authenticated, bounded request per local connection. Never accept
 // renderer commands, paths or scene JSON from the stdio process.
 export function registerBoardMcp(window: BrowserWindow, userData: string, current: () => ProjectSession | null,
   handle: (name: string, action: (...args: any[]) => unknown) => void) {
@@ -130,8 +131,9 @@ export function registerBoardMcp(window: BrowserWindow, userData: string, curren
   async function enable(owner: ProjectSession, mode: Sharing) {
     stop()
     if (mode === 'off') return
-    if (process.platform !== 'win32') throw Error('Board MCP currently requires Windows.')
+    if (!['win32', 'darwin'].includes(process.platform)) throw Error('Board MCP currently requires Windows or macOS.')
     const pipe = randomBytes(16).toString('hex'), secret = randomBytes(32).toString('hex')
+    const address = boardAddress(userData, pipe)
     const inbox = join(userData, 'mcp-inbox-' + owner.project.id)
     const sockets = new Set<Socket>()
     const server = createServer(socket => {
@@ -164,9 +166,11 @@ export function registerBoardMcp(window: BrowserWindow, userData: string, curren
     } }
     scope = grant
     try {
+      // A crash leaves the socket file behind. Only one Mura runs per profile, so it cannot be in use.
+      if (process.platform !== 'win32') rmSync(address, { force: true })
       await new Promise<void>((resolve, reject) => {
         server.once('error', reject)
-        server.listen('\\\\.\\pipe\\mura-' + pipe, resolve)
+        server.listen(address, resolve)
       })
       if (permitsAppend(mode)) await mkdir(inbox, { recursive: true })
       if (scope !== grant) throw Error(changed)

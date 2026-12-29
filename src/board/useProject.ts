@@ -6,6 +6,7 @@ import { SaveCoordinator } from './saveCoordinator'
 import { SceneCache } from './sceneCache'
 import { defaultCacheSettings, type CacheSettings } from '../shared/cacheSettings'
 import { boardImageFiles } from '../shared/imageStack'
+import { keyNames } from './platform'
 
 const empty: Snapshot = { elements: [], files: {}, appState: { theme: 'dark', viewBackgroundColor: '#ffffff' } }
 export function useProject(isImporting: () => boolean, syncEditor: () => void) {
@@ -100,7 +101,7 @@ export function useProject(isImporting: () => boolean, syncEditor: () => void) {
     if (!isCurrent(revision) || working.current) return false
     latest.current = { ...latest.current, annotations: layers }; setAnnotations(layers)
     if (queue.current) queue.current.changed()
-    else { draftDirty.current = true; setMessage('Unsaved annotations. Save project with Ctrl+S') }
+    else { draftDirty.current = true; setMessage(keyNames('Unsaved annotations. Save project with Ctrl+S')) }
     return true
   }
   function changed(revision: number, ...[elements, state, files]: Parameters<NonNullable<ExcalidrawProps['onChange']>>) {
@@ -114,7 +115,7 @@ export function useProject(isImporting: () => boolean, syncEditor: () => void) {
     const previous = keys.current; keys.current = { content, view }
     if (!previous || (previous.content === content && previous.view === view)) return
     if (current.current) queue.current!.changed()
-    else if (previous.content !== content) { draftDirty.current = true; setMessage('Unsaved board. Save project with Ctrl+S') }
+    else if (previous.content !== content) { draftDirty.current = true; setMessage(keyNames('Unsaved board. Save project with Ctrl+S')) }
   }
   async function operation(action: () => Promise<void>) {
     if (working.current || isImporting()) { setError('Wait for the current operation to finish.'); return false }

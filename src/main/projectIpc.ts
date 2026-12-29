@@ -21,6 +21,7 @@ import { MeshSources, regular } from './mesh/sources'
 import { copyBoardMeshes } from './mesh/portableBoard'
 import { pdfHashes } from '../shared/pdf'
 import { checkPdf, copyPdfs, readPdf, storePdf } from './pdfOriginals'
+import { prompt } from './fileDialog'
 
 export async function registerProjectIpc(window: BrowserWindow, userData: string, assertTrusted: (event: IpcMainInvokeEvent) => void) {
   const tools = await ToolPreferences.open(userData)
@@ -73,7 +74,7 @@ export async function registerProjectIpc(window: BrowserWindow, userData: string
     if (choosing) throw new Error('A project dialog is already open')
     choosing = true
     try {
-      const choice = await dialog.showOpenDialog(window, { title: create ? 'Save as a new project: choose an empty folder' : 'Open Mura project folder',
+      const choice = await dialog.showOpenDialog(window, { ...prompt(create ? 'Save as a new project: choose an empty folder' : 'Open Mura project folder'),
         properties: create ? ['openDirectory', 'createDirectory'] : ['openDirectory'] })
       if (choice.canceled || !choice.filePaths[0]) return null
       assetCache.clear()

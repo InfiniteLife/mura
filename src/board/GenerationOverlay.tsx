@@ -9,6 +9,7 @@ import { connectionPath, connectionTarget, isGenerationConnection } from './gene
 import { GenerationWires } from './GenerationWires'
 import { ImageConnectionMenu, type ImageConnectionDrop } from './ImageConnectionMenu'
 import type { TripoActions } from './tripo/useTripo'
+import { keyNames } from './platform'
 
 const images = (n: number) => `${n} ${n === 1 ? 'image' : 'images'}`
 
@@ -131,7 +132,7 @@ export function GenerationOverlay({ api, jobs, busy, commandBusy, run, cancel, d
         </div>
       })}
       {items.sources.length === 1 && handle(items.sources, items.sources[0].x + items.sources[0].width / 2, items.sources[0].y + items.sources[0].height + 10, 'Drag generation connection')}
-      {items.sources.length === 1 && items.sources[0].customData?.muraGenerationResult && <button className="generation-origin" aria-label="Jump to generator" title="Go to the producing generator. Alt+Left returns here." disabled={busy}
+      {items.sources.length === 1 && items.sources[0].customData?.muraGenerationResult && <button className="generation-origin" aria-label="Jump to generator" title={keyNames('Go to the producing generator. Alt+Left returns here.')} disabled={busy}
         style={{ left: items.sources[0].x, top: items.sources[0].y + items.sources[0].height + 4 }} onClick={() => visitGenerator(items.sources[0].customData!.muraGenerationResult)}>Generator</button>}
     </div>
     {menu && !busy && <ImageConnectionMenu api={api} drop={menu} anchor={layer.current!.closest('.board-canvas')!.querySelector<HTMLElement>('.excalidraw')!}

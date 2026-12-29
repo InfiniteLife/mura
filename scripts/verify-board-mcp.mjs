@@ -8,6 +8,7 @@ import { _electron } from 'playwright'
 import electron from 'electron'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { boardAddress } from '../src/main/boardMcp/address.ts'
 
 const repo = resolve(import.meta.dirname, '..'), temp = await mkdtemp(join(tmpdir(), 'mura-board-mcp-'))
 const profile = join(temp, 'profile'), root = join(temp, 'project'), board = randomUUID(), other = randomUUID()
@@ -62,7 +63,7 @@ async function settings(mode, expected) {
 }
 async function undo(n, redo = false) {
   await page.locator('.excalidraw').focus()
-  await page.keyboard.press(redo ? 'Control+Shift+z' : 'Control+z')
+  await page.keyboard.press(redo ? 'ControlOrMeta+Shift+z' : 'ControlOrMeta+z')
   await page.waitForFunction(n => window.trial.api.getSceneElements().length === n, n)
 }
 const camera = () => page.evaluate(() => {
@@ -87,7 +88,7 @@ try {
   await accessPanel.getByRole('button', { name: 'Done' }).click()
   const descriptor = join(profile, 'board-mcp.json')
   const { pipe } = JSON.parse(await readFile(descriptor, 'utf8'))
-  const unauthorized = createConnection('\\\\.\\pipe\\mura-' + pipe)
+  const unauthorized = createConnection(boardAddress(profile, pipe))
   unauthorized.write(JSON.stringify({ name: 'list_boards', args: {}, secret: 'invalid' }) + '\n')
   for await (const _chunk of unauthorized) assert.fail('Unauthenticated connection received data')
   const list = await call('list_boards')
@@ -165,8 +166,8 @@ try {
     return { selectedElementIds, scrollX, scrollY, zoom, elements: api.getSceneElements(), files: Object.keys(api.getFiles()) }
   })
   await page.evaluate(id => window.trial.api.updateScene({ appState: { selectedElementIds: { [id]: true } }, captureUpdate: 'NEVER' }), a.id)
+  await page.waitForFunction(id => window.trial.api.getAppState().selectedElementIds[id], a.id)
   const priorState = await activeState()
-  assert(priorState.selectedElementIds[a.id])
   const created = await call('add_section', background)
   assert.equal(created.repeated, false)
   assert.equal(created.saved, true)

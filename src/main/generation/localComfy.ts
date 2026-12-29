@@ -146,7 +146,10 @@ export class ComfyService {
       }
       throw new Error(failure || 'Startup exceeded five minutes.')
     } catch (error) {
-      if (!exited) child.kill()
+      // ComfyUI can start more programs. On Windows they end with it; elsewhere the whole group has to be stopped.
+      if (!exited) {
+        try { process.platform === 'win32' ? child.kill() : process.kill(-child.pid!) } catch { /* It has just ended. */ }
+      }
       throw new Error(`ComfyUI did not start: ${messageOf(error)} See ${logPath}. Existing servers were not stopped.`)
     } finally { await log.close() }
   }

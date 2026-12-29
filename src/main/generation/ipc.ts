@@ -14,6 +14,7 @@ import { discoverComfyInstallations, rememberComfyFolder, resolveComfyInstallati
 import { WorkflowLibrary, workflowReadiness } from './workflowLibrary'
 import { registerComfySetupIpc } from './setupIpc'
 import type { RegisterGenerationHandler } from './types'
+import { prompt } from '../fileDialog'
 
 export function registerGenerationIpc(window: BrowserWindow, userData: string, active: (token: string) => ProjectSession, register: RegisterGenerationHandler, tools: ToolPreferences) {
   const handle: RegisterGenerationHandler = (name, action) => register(name, (...args) => tools.useGeneration(() => action(...args)))
@@ -42,7 +43,7 @@ export function registerGenerationIpc(window: BrowserWindow, userData: string, a
   handle('get-generation-settings', () => readGenerationSettings(userData))
   handle('list-comfy-installations', async () => (await discoverComfyInstallations(locations)).map(({ python: _python, ...entry }) => entry))
   handle('choose-comfy-installation', async () => {
-    const choice = await dialog.showOpenDialog(window, { title: 'Choose a ComfyUI installation folder', properties: ['openDirectory'] })
+    const choice = await dialog.showOpenDialog(window, { ...prompt('Choose a ComfyUI installation folder'), properties: ['openDirectory'] })
     if (choice.canceled || !choice.filePaths[0]) return null
     const { python: _python, ...entry } = await rememberComfyFolder(locations, choice.filePaths[0])
     return entry
@@ -79,7 +80,8 @@ export function registerGenerationIpc(window: BrowserWindow, userData: string, a
   })
   let chosenExecutable: string | undefined
   handle('choose-codex-executable', async () => {
-    const result = await dialog.showOpenDialog(window, { title: 'Choose your installed Codex executable', properties: ['openFile'], filters: [{ name: 'Codex executable', extensions: ['exe'] }] })
+    const result = await dialog.showOpenDialog(window, { ...prompt('Choose your installed Codex executable'), properties: ['openFile'],
+      ...(process.platform === 'win32' && { filters: [{ name: 'Codex executable', extensions: ['exe'] }] }) })
     if (result.canceled || !result.filePaths[0]) return null
     chosenExecutable = result.filePaths[0]; return chosenExecutable
   })
@@ -118,7 +120,7 @@ export function registerGenerationIpc(window: BrowserWindow, userData: string, a
     return inspectWorkflow((await preferences()).comfyUrl, validateComfyWorkflow(graph), name)
   })
   handle('choose-generation-workflow', async () => {
-    const choice = await dialog.showOpenDialog(window, { title: 'Import a custom ComfyUI workflow', defaultPath: await library.importDirectory(), filters: [{ name: 'ComfyUI API workflow', extensions: ['json'] }], properties: ['openFile'] })
+    const choice = await dialog.showOpenDialog(window, { ...prompt('Import a custom ComfyUI workflow'), defaultPath: await library.importDirectory(), filters: [{ name: 'ComfyUI API workflow', extensions: ['json'] }], properties: ['openFile'] })
     const path = choice.filePaths[0]
     if (choice.canceled || !path) return null
     await library.rememberDirectory(dirname(path))

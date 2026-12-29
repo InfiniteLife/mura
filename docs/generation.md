@@ -177,12 +177,14 @@ stored locally on this computer, not in the project.
 
 - Install a Codex CLI with app-server and built-in image generation support, then
   sign in with ChatGPT. The verified version was 0.167.0.
-- On Windows, automatic location checks the standard npm installation, the currently
-  registered Codex desktop app, then the per-user standalone CLI. This setting is
-  shared by all boards. An explicitly chosen executable takes precedence: if it
-  moves, open **AI connections > Codex** and choose its new location or
-  **Use automatic location**. Mura never runs a project-local executable or shell
-  shim as part of automatic discovery.
+- On Windows, automatic location checks the standard npm installation, the
+  currently registered Codex desktop app, then the per-user standalone CLI. On a
+  Mac, it checks the places used by Homebrew and npm, the per-user standalone
+  CLI, then the Codex app in Applications. This setting is shared by all boards.
+  An explicitly chosen executable takes precedence: if it moves, open **AI
+  connections > Codex** and choose its new location or **Use automatic
+  location**. Mura never runs a project-local executable or shell shim as part
+  of automatic discovery.
 - Generate starts a separate ephemeral session, not a message in the current
   Codex desktop chat. Connected text and original reference images are sent to
   that session. It uses the signed-in account's Codex usage; no separately billed
@@ -275,11 +277,12 @@ there is no extra approval checkbox. Reuse an existing installation instead when
 one is already configured. The initial starter pair is Z-Image Turbo image
 creation and image variation; Qwen presets still require their separate models.
 
-The guided package currently targets Windows x64 with an NVIDIA RTX GPU and a
-CUDA 13-compatible driver (580 series or newer). Other environments can still
-use a separately configured ComfyUI server. Model memory/performance depends on
-hardware and working resolution; the installer does not claim a universal VRAM
-minimum. Windows' system `tar.exe` must support the official 7z package.
+Guided installation is not offered on a Mac. The package targets Windows x64
+with an NVIDIA RTX GPU and a CUDA 13-compatible driver (580 series or newer).
+Other environments can still use a separately configured ComfyUI server. Model
+memory/performance depends on hardware and working resolution; the installer
+does not claim a universal VRAM minimum. Windows' system `tar.exe` must support
+the official 7z package.
 
 Setup uses the pinned official ComfyUI 0.45.0 portable package (2.07 GB), verifies
 SHA256 checksums, and reuses matching starter models from detected/previously

@@ -48,7 +48,7 @@ test('bad or cancelled downloads never become complete files and existing files 
   } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())) }
 })
 
-test('system tar extracts a real 7z portable layout into a fresh destination', async () => {
+test.runIf(process.platform === 'win32')('system tar extracts a real 7z portable layout into a fresh destination', async () => {
   const root = await fixture(), source = join(root, 'source'), output = join(root, 'unpacked'), archive = join(root, 'portable.7z')
   const tar = join(process.env.SystemRoot!, 'System32/tar.exe')
   await mkdir(join(source, 'ComfyUI_windows_portable/ComfyUI'), { recursive: true })

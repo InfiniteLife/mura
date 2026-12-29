@@ -41,6 +41,8 @@ test('folder selection supports venv and portable layouts but rejects a missing 
   expect((await detectComfyFolder(join(root, 'venv'))).python).toBe(join(root, 'venv/.venv/Scripts/python.exe'))
   await file(root, 'portable/ComfyUI/main.py'); await file(root, 'portable/python_embeded/python.exe')
   expect((await detectComfyFolder(join(root, 'portable'))).python).toBe(join(root, 'portable/python_embeded/python.exe'))
+  await file(root, 'mac/main.py'); await file(root, 'mac/venv/bin/python')
+  expect((await detectComfyFolder(join(root, 'mac'))).python).toBe(join(root, 'mac/venv/bin/python'))
 })
 
 test('startup stays opt-in; concurrent starts reuse one owned process and keep model paths external', async () => {

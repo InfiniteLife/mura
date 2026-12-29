@@ -16,6 +16,7 @@ import { disconnectStudio } from './studioConnection'
 import type { StudioClient } from './studioClient'
 import { studioLookup, studioUploadFile } from './studioLibrary'
 import type { StudioTool } from './studioConnection'
+import { prompt } from '../fileDialog'
 
 export function registerTripoIpc(window:BrowserWindow,profile:string,active:(token:string)=>ProjectSession,
   handle:(name:string,action:(...args:any[])=>unknown)=>void, tools:ToolPreferences,
@@ -109,7 +110,7 @@ export function registerTripoIpc(window:BrowserWindow,profile:string,active:(tok
   on('export',async (token:string,id:string,outputId:string)=>{
     const origin=originOf(active(token)), o=await runs.output(origin,id,outputId)
     const bytes=await runs.read(origin,id,outputId); active(token)
-    const choice=await dialog.showSaveDialog(window,{title:'Save original Tripo output',defaultPath:o.name+'.'+o.extension})
+    const choice=await dialog.showSaveDialog(window,{...prompt('Save original Tripo output'),defaultPath:o.name+'.'+o.extension})
     if (choice.canceled || !choice.filePath) return false
     active(token); await atomicWrite(choice.filePath,bytes); return true
   })

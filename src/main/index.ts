@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, protocol, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, protocol, screen, session } from 'electron'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isAllowedNavigation } from './windowPolicy'
@@ -7,6 +7,7 @@ import { originalScheme } from './projectOriginals'
 import { registerImageClipboardIpc } from './imageClipboard'
 import { readerScheme, readerOrigin } from '../shared/pdfReader'
 import { serveReader } from './pdfReaderProtocol'
+import { setMacMenu } from './macMenu'
 import { muraAppId, windowsLaunch } from '../../scripts/windows-launch.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -16,7 +17,8 @@ const hiddenCheck = app.commandLine.hasSwitch('verify-board') && !app.commandLin
 if (!legacy) protocol.registerSchemesAsPrivileged([{ scheme: originalScheme,
   privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
   { scheme: readerScheme, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
-app.setName('Mura')
+// The menu bar shows the bundle's name, so its commands should say the same.
+app.setName(process.platform === 'darwin' && app.isPackaged ? 'Mura Preview' : 'Mura')
 if (process.platform === 'win32') app.setAppUserModelId(appId)
 app.setPath('userData', app.commandLine.getSwitchValue('user-data-dir') ||
   join(app.getPath('appData'), app.isPackaged ? 'Mura Preview' : legacy ? 'Mura-Development' : 'Mura-Excalidraw-Development'))
@@ -45,9 +47,12 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => callback(allowClipboard(contents, permission, details)))
     session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) => allowClipboard(contents, permission, details))
 
+    // macOS shrinks a window that is too large for the screen, but after full screen it comes back too large.
+    const { width, height } = screen.getPrimaryDisplay().workAreaSize
     window = new BrowserWindow({
-      title: 'Mura', width: 1440, height: 950, minWidth: 720, minHeight: 480,
-      ...(!legacy && process.platform === 'win32' && {
+      title: 'Mura', width: Math.min(1440, width), height: Math.min(950, height), minWidth: 720, minHeight: 480,
+      ...(!legacy && ['win32', 'darwin'].includes(process.platform) && {
+        // A Mac keeps its own button colors and uses the height to center them in Mura's bar.
         titleBarStyle: 'hidden' as const, titleBarOverlay: { color: '#1c1d20', symbolColor: '#dedbd4', height: 42 },
       }),
       ...(process.platform === 'win32' && { icon: join(app.getAppPath(), 'resources/brand/mura.ico') }),
@@ -65,7 +70,8 @@ if (!app.requestSingleInstanceLock()) {
         relaunchCommand: `"${process.execPath}"`, relaunchDisplayName: 'Mura Preview',
       } : windowsLaunch(app.getAppPath(), process.env.SystemRoot!, app.commandLine.getSwitchValue('user-data-dir')).appDetails)
     }
-    window.setMenu(null)
+    if (process.platform === 'darwin') setMacMenu(window)
+    else window.setMenu(null)
     window.once('ready-to-show', () => { if (!hiddenCheck) window?.show() })
     window.on('closed', () => { window = null })
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))

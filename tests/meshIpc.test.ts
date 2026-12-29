@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { BrowserWindow } from 'electron'
@@ -20,7 +20,7 @@ function glb(scene: number) {
   return bytes
 }
 async function fixture() {
-  const root=await mkdtemp(join(tmpdir(),'mura-mesh-ipc-'));roots.push(root)
+  const root=await realpath(await mkdtemp(join(tmpdir(),'mura-mesh-ipc-')));roots.push(root)
   await mkdir(join(root,'assets'))
   const originals=join(root,'Blender WIPs');await mkdir(originals)
   const path=join(originals,'wip.glb');await writeFile(path,glb(0))

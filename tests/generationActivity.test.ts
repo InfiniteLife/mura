@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement } from 'react'
 import { GenerationActivity } from '../src/board/GenerationActivity'
+import { keyNames } from '../src/board/platform'
 import type { GenerationJob } from '../src/shared/generation'
 import { generationActivity, generationTargets, visibleGenerationResult } from '../src/board/generationAvailability'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
@@ -11,8 +12,8 @@ const render = (value: GenerationJob) => renderToStaticMarkup(createElement(Gene
 test('progress ring uses provider percentages and leaves unknown progress indeterminate', () => {
   expect(render({ ...job, progress: .42 })).toContain('aria-valuenow="42"')
   expect(render(job)).not.toContain('aria-valuenow')
-  expect(render(job)).toContain('Alt+J')
-  expect(render(job)).toContain('Alt+Left')
+  expect(render(job)).toContain(keyNames('Alt+J'))
+  expect(render(job)).toContain(keyNames('Alt+Left'))
 })
 test('completed jobs show their count; finished failures leave only Back available', () => {
   expect(render({ ...job, status: 'completed', outputs: Array.from({ length: 4 }, (_, i) => ({ id: String(i), name: '', mimeType: 'image/png', bytes: 1 })) })).toContain('4 images ready')

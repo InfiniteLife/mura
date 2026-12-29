@@ -56,6 +56,7 @@ function display(doc, name, port) {
     source: window, type, query: $('query').value, highlightAll: true, caseSensitive: false,
     entireWord: false, matchDiacritics: false, findPrevious,
   })
+  if (/Mac/.test(navigator.platform)) $('find').title = 'Find in document (Cmd+F)'
   $('find').onclick = open; $('dismiss').onclick = close; $('query').oninput = () => search()
   $('forward').onclick = () => search('again'); $('back').onclick = () => search('again', true)
   window.addEventListener('keydown', e => {

@@ -129,7 +129,7 @@ async function run() {
   assert.equal(await readFile(boardPath, 'utf8'), bytes); assert.equal((await stat(boardPath)).mtimeMs, modified)
   pass('Autosaves edits; camera-only changes leave tracked board files untouched')
   await move(400)
-  await page.keyboard.press('Control+s'); await saved()
+  await page.keyboard.press('ControlOrMeta+s'); await saved()
   assert.equal(JSON.parse(await readFile(boardPath, 'utf8')).elements[0].x, 400)
   await move(450)
   await closeWindow(app, page); app = null

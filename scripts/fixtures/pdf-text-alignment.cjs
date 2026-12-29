@@ -39,7 +39,7 @@ module.exports = async function checkAlignment(app, page, view, output) {
     const rows = await printedRows(canvas)
     for (let i = 0; i < rows.length; i++) {
       const mark = await hits.nth(i).boundingBox(), row = rows[i]
-      assert.ok(Math.abs(mark.y + mark.height / 2 - row.y) < mark.height * .25 && Math.abs(mark.x - row.x) < 4,
+      assert.ok(Math.abs(mark.y + mark.height / 2 - row.y) < mark.height * .25 && Math.abs(mark.x - row.x) < mark.height * .25,
         `${scale}: match ${i} does not cover the printed word: ${JSON.stringify({ mark, row })}`)
     }
     const active = hits.and(paper.locator('.selected'))

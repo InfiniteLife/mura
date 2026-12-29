@@ -20,6 +20,8 @@ vi.mock('node:fs/promises', async importOriginal => {
   } }
 })
 
+// Mura installs ComfyUI's Windows package with the tar program that ships with Windows.
+const onWindows = test.runIf(process.platform === 'win32')
 const roots: string[] = []
 afterEach(async () => { fault.publish = false; fault.registration = false; fault.moves = 0; for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }) })
 async function fixture() {
@@ -49,7 +51,7 @@ async function fixture() {
   return { root, parent, locations, options, files, requests, stop, slow: () => { slow = true } }
 }
 
-test('review requires explicit confirmation; install reuses existing models and registers only a complete folder', async () => {
+onWindows('review requires explicit confirmation; install reuses existing models and registers only a complete folder', async () => {
   const f = await fixture(), changes: string[] = [], service = new ComfyInstaller(f.locations, state => changes.push(state.phase), f.options)
   try {
     const existing = join(f.locations.appRoot, '.cache/comfyui')
@@ -73,7 +75,7 @@ test('review requires explicit confirmation; install reuses existing models and 
   } finally { await f.stop() }
 })
 
-test('existing destinations and insufficient disk space prevent installation without touching files', async () => {
+onWindows('existing destinations and insufficient disk space prevent installation without touching files', async () => {
   const f = await fixture()
   try {
     await mkdir(join(f.parent, 'MuraComfyUI')); await writeFile(join(f.parent, 'MuraComfyUI/keep.txt'), 'keep')
@@ -89,7 +91,7 @@ test('existing destinations and insufficient disk space prevent installation wit
   } finally { await f.stop() }
 })
 
-test('failed downloads leave no registered or half-installed destination and can be reviewed again', async () => {
+onWindows('failed downloads leave no registered or half-installed destination and can be reviewed again', async () => {
   const f = await fixture()
   try {
     const service = new ComfyInstaller(f.locations, () => {}, { ...f.options, package: { ...f.options.package, sha256: '0'.repeat(64) } })
@@ -103,7 +105,7 @@ test('failed downloads leave no registered or half-installed destination and can
   } finally { await f.stop() }
 })
 
-test('a filesystem without required hard links is rejected before any download', async () => {
+onWindows('a filesystem without required hard links is rejected before any download', async () => {
   const f = await fixture()
   try {
     const service = new ComfyInstaller(f.locations, () => {}, { ...f.options, filesystem: async () => { throw new Error('Choose an NTFS location with write access') } })
@@ -114,7 +116,7 @@ test('a filesystem without required hard links is rejected before any download',
   } finally { await f.stop() }
 })
 
-test('a failed publish leaves no broken destination and permits reviewing the cached download again', async () => {
+onWindows('a failed publish leaves no broken destination and permits reviewing the cached download again', async () => {
   const f = await fixture()
   try {
     const service = new ComfyInstaller(f.locations, () => {}, f.options), review = await service.prepare(f.parent)
@@ -126,7 +128,7 @@ test('a failed publish leaves no broken destination and permits reviewing the ca
   } finally { await f.stop() }
 })
 
-test('registration failure retains an intact installation with manual connection guidance', async () => {
+onWindows('registration failure retains an intact installation with manual connection guidance', async () => {
   const f = await fixture()
   try {
     const service = new ComfyInstaller(f.locations, () => {}, f.options), review = await service.prepare(f.parent)
@@ -137,7 +139,7 @@ test('registration failure retains an intact installation with manual connection
   } finally { await f.stop() }
 })
 
-test('cancelling the installer settles its download, preserves no half-installation and allows retry', async () => {
+onWindows('cancelling the installer settles its download, preserves no half-installation and allows retry', async () => {
   const f = await fixture()
   try {
     f.slow()
@@ -154,7 +156,7 @@ test('cancelling the installer settles its download, preserves no half-installat
   } finally { await f.stop() }
 })
 
-test('a pre-existing extraction directory is never treated as installer-owned cleanup', async () => {
+onWindows('a pre-existing extraction directory is never treated as installer-owned cleanup', async () => {
   const f = await fixture()
   try {
     const service = new ComfyInstaller(f.locations, () => {}, f.options), review = await service.prepare(f.parent)

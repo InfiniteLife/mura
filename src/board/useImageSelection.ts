@@ -2,17 +2,20 @@ import { useEffect, useEffectEvent, useRef, type RefObject } from 'react'
 import { CaptureUpdateAction, getCommonBounds } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI, PointerDownState } from '@excalidraw/excalidraw/types'
 import { boardShortcutBlocked } from './boardShortcuts'
+import { isMac } from './platform'
 
 export function useImageSelection(api: ExcalidrawImperativeAPI | null, container: RefObject<HTMLElement | null>, revision: number, ready: () => boolean) {
   const anchor = useRef<{ id: string; revision: number; added: string[] } | null>(null)
   const gesture = useRef<{ pointerId: number; mode: 'anchor' | 'toggle' | 'range'; selected: Record<string, true>; revision: number; state?: PointerDownState; id?: string } | null>(null)
   const capture = useEffectEvent((event: PointerEvent) => {
     gesture.current = null
-    if (!api || !ready() || event.button !== 0 || !event.isPrimary || event.altKey || event.metaKey || (event.ctrlKey && event.shiftKey) || boardShortcutBlocked(api, event.target)) return
+    // On a Mac, Cmd+click picks single images. Ctrl+click is the system's right-click there.
+    const toggle = isMac ? event.metaKey : event.ctrlKey, other = isMac ? event.ctrlKey : event.metaKey
+    if (!api || !ready() || event.button !== 0 || !event.isPrimary || event.altKey || other || (toggle && event.shiftKey) || boardShortcutBlocked(api, event.target)) return
     const state = api.getAppState()
     if (state.activeTool.type !== 'selection' || state.viewModeEnabled || state.croppingElementId || state.editingLinearElement) return
     // The editor changes selection before its public pointer-down callback.
-    const mode = event.ctrlKey ? 'toggle' : event.shiftKey ? 'range' : 'anchor'
+    const mode = toggle ? 'toggle' : event.shiftKey ? 'range' : 'anchor'
     if (mode !== 'range') anchor.current = null
     gesture.current = { pointerId: event.pointerId, mode, selected: mode === 'anchor' ? {} : { ...state.selectedElementIds }, revision }
   })

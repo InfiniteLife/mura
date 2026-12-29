@@ -46,6 +46,7 @@ import { withoutImageStack } from '../shared/imageStack'
 import { copyImage, readImageScene } from './imageClipboard'
 import { originalBlob, portableOriginal } from './originalImages'
 import { boardShortcutBlocked } from './boardShortcuts'
+import { isMac, keyNames } from './platform'
 import { Notifications } from './Notifications'
 import './generation.css'
 import { LayersPanel } from './LayersPanel'
@@ -567,7 +568,7 @@ export function Board() {
         {!workspace.project && <button onClick={workspace.startBlank}>Start a blank unsaved board</button>}</div>}
       {initial && count === 0 && !layers.active && !layers.layers.some(l => !l.hidden && l.strokes.length) && <div className="canvas-welcome">
         <h2>Drop images or a PDF</h2>
-        <p>Paste an image with Ctrl+V or choose Add note.<br />Scroll to zoom. Hold Space and drag to pan.</p>
+        <p>{keyNames('Paste an image with Ctrl+V or choose Add note.')}<br />{isMac ? 'Pinch to zoom. Scroll with two fingers to pan.' : 'Scroll to zoom. Hold Space and drag to pan.'}</p>
       </div>}
       {initial && <Excalidraw key={workspace.mount} projectImageBudget={projectImageBudget} excalidrawAPI={value => { applied.current = { mount: workspace.mount, revision: workspace.revision }; setApi(value) }} initialData={{ ...initial, appState: initialState }} UIOptions={options} autoFocus theme="dark"
         gridModeEnabled={gridMode !== 'off'} objectsSnapModeEnabled={objectSnap}
@@ -613,8 +614,8 @@ export function Board() {
       {initial && api && container.current && !comfyActive && <MeshBoard key={`meshes-${workspace.revision}`} ref={meshes} api={api} host={container.current} selected={selected} token={workspace.project?.token} details={meshDetails}
         importing={importing} busy={commandBusy || layers.penAssigned} error={setError} message={setMessage}/>}
       {layers.penAssigned && <div className="ink-history">
-        <button aria-label="Undo annotation" title="Undo annotation (Ctrl+Z)" disabled={boardBusy || !layers.canUndo} onClick={() => layers.undo()}><Icon name="undo" size={16} /></button>
-        <button aria-label="Redo annotation" title="Redo annotation (Ctrl+Shift+Z)" disabled={boardBusy || !layers.canRedo} onClick={() => layers.undo(true)}><Icon name="redo" size={16} /></button>
+        <button aria-label="Undo annotation" title={keyNames('Undo annotation (Ctrl+Z)')} disabled={boardBusy || !layers.canUndo} onClick={() => layers.undo()}><Icon name="undo" size={16} /></button>
+        <button aria-label="Redo annotation" title={keyNames('Redo annotation (Ctrl+Shift+Z)')} disabled={boardBusy || !layers.canRedo} onClick={() => layers.undo(true)}><Icon name="redo" size={16} /></button>
       </div>}
       {initial && api && container.current && (layers.penAssigned || workspace.annotations) && <AnnotationCanvas key={`annotations-${workspace.revision}`} api={api} host={container.current} model={layers} busy={boardBusy} drawing={drawing} />}
     </main>
@@ -659,11 +660,11 @@ export function Board() {
         else void generation.importResult(waiting)
       }}>{waiting.boardId === workspace.project?.boardId ? 'Add waiting results' : 'Results on another board'}</button>}</>}
       <span className="item-count">{count} {count === 1 ? 'item' : 'items'}</span><div className="view-controls">
-        <button className="snap-toggle" aria-label="Auto-fit imports" aria-pressed={autoFitImports} title="Fit newly imported images inside the display size you picked with Alt+click. Without a picked size, imports keep their usual size." onClick={() => setAutoFitImports(value => !value)}>Auto-fit imports <span>{autoFitImports ? 'On' : 'Off'}</span></button>
-        <button className="snap-toggle" aria-label="Grid snap" aria-pressed={gridMode !== 'off'} title="Toggle dotted grid and grid snapping (Ctrl+'). Restores your last fixed/adaptive mode." onClick={() => setGridMode(gridMode === 'off' ? lastGridMode.current : 'off')}>Grid snap <span>{gridMode !== 'off' ? 'On' : 'Off'}</span></button>
+        <button className="snap-toggle" aria-label="Auto-fit imports" aria-pressed={autoFitImports} title={keyNames('Fit newly imported images inside the display size you picked with Alt+click. Without a picked size, imports keep their usual size.')} onClick={() => setAutoFitImports(value => !value)}>Auto-fit imports <span>{autoFitImports ? 'On' : 'Off'}</span></button>
+        <button className="snap-toggle" aria-label="Grid snap" aria-pressed={gridMode !== 'off'} title={keyNames("Toggle dotted grid and grid snapping (Ctrl+'). Restores your last fixed/adaptive mode.")} onClick={() => setGridMode(gridMode === 'off' ? lastGridMode.current : 'off')}>Grid snap <span>{gridMode !== 'off' ? 'On' : 'Off'}</span></button>
         <label><select aria-label="Grid mode" value={gridMode} onChange={event => setGridMode(event.target.value)}><option value="off">Off</option><option value="fixed">Fixed dots</option><option value="adaptive">Adaptive dots</option></select></label>
         <span className="grid-step" data-testid="grid-size">{gridSize} units</span>
-        <button className="snap-toggle" aria-label="Object snap" aria-pressed={objectSnap} title="Align edges and centers with other images/items while dragging, with alignment guides (Alt+S)." onClick={() => setObjectSnap(value => !value)}>Object snap <span>{objectSnap ? 'On' : 'Off'}</span></button>
+        <button className="snap-toggle" aria-label="Object snap" aria-pressed={objectSnap} title={keyNames('Align edges and centers with other images/items while dragging, with alignment guides (Alt+S).')} onClick={() => setObjectSnap(value => !value)}>Object snap <span>{objectSnap ? 'On' : 'Off'}</span></button>
         <ZoomReadout api={api} />{(['Details', 'Layers'] as const).map(tab => <button key={tab} className={'details-toggle' + (details && panel === tab ? ' active' : '')} aria-pressed={details && panel === tab} onClick={() => toggleDetails(!details || panel !== tab, tab)}><Icon name={tab === 'Details' ? 'details' : 'layers'} size={16} />{tab}</button>)}</div>
     </footer>
     </section>

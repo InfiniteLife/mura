@@ -5,6 +5,7 @@ import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { connectionPath, connectionTarget, generationConnections } from './generationConnections'
 import { disconnectGeneration, reconnectGeneration } from './generationElements'
 import { TreeMenu } from './TreeMenu'
+import { keyNames } from './platform'
 
 export function GenerationWires({ api, elements, busy, error }: {
   api: ExcalidrawImperativeAPI; elements: readonly ExcalidrawElement[]; busy: boolean; error: (message: string) => void
@@ -78,7 +79,7 @@ export function GenerationWires({ api, elements, busy, error }: {
       <path ref={preview} className="generation-connection-preview" />
     </svg>
     {active && (['start', 'end'] as const).map(end => <button key={end} className="generation-source generation-endpoint"
-      aria-label={end === 'start' ? 'Reconnect source' : 'Reconnect target'} title="Drag to reconnect; drop on empty space or Alt+click to disconnect" disabled={busy}
+      aria-label={end === 'start' ? 'Reconnect source' : 'Reconnect target'} title={keyNames('Drag to reconnect; drop on empty space or Alt+click to disconnect')} disabled={busy}
       style={{ left: active[end].x - 9, top: active[end].y - 9 }}
       onPointerDown={event => {
         if (event.button !== 0) return

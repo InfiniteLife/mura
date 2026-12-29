@@ -11,6 +11,7 @@ import { StudioClient, unpackStudio } from './studioClient'
 import { record, storageUrl } from './clientHttp'
 import { downloadTripoFile } from './client'
 import { extension } from './artifacts'
+import { prompt } from '../fileDialog'
 
 const transfer:typeof fetch=(url,init)=>net.fetch(url instanceof URL?url.href:url,init)
 const downloads:Partial<Record<StudioTool,[string,string,string]>>={
@@ -44,7 +45,7 @@ export async function studioLookup(profile:string,window:BrowserWindow,tool:Stud
       const address=clip?.url ?? (record(asset) && asset[key]===args[key] ? asset[urlKey] : undefined)
       if(!address)throw new Error('No download is available for the requested asset.')
       const url=storageUrl(address),format=clip?.format ?? (record(asset) ? String(asset.format??'') : '')
-      const choice=await dialog.showSaveDialog(window,{title:'Save Studio original',defaultPath:kind+'-'+args[key]+'.'+extension(url.href,format)})
+      const choice=await dialog.showSaveDialog(window,{...prompt('Save Studio original'),defaultPath:kind+'-'+args[key]+'.'+extension(url.href,format)})
       if(choice.canceled||!choice.filePath)return {message:'Save cancelled.'}
       const bytes=await downloadTripoFile(transfer,url.href,kind==='image'?32*1024*1024:256*1024*1024,signal)
       signal.throwIfAborted();await atomicWrite(choice.filePath,Buffer.from(bytes))
@@ -56,7 +57,7 @@ export async function studioLookup(profile:string,window:BrowserWindow,tool:Stud
 export async function studioUploadFile(profile:string,window:BrowserWindow,kind:'image'|'model',signal:AbortSignal) {
   if(kind!=='image'&&kind!=='model')throw new Error('Unsupported Studio upload.')
   const image=kind==='image',extensions=image?['png','jpg','jpeg','webp']:['glb','obj','stl','fbx']
-  const choice=await dialog.showOpenDialog(window,{title:'Choose a Studio '+kind+' input',properties:['openFile'],filters:[{name:kind,extensions}]})
+  const choice=await dialog.showOpenDialog(window,{...prompt('Choose a Studio '+kind+' input'),properties:['openFile'],filters:[{name:kind,extensions}]})
   if(choice.canceled||!choice.filePaths[0])return null
   const path=choice.filePaths[0],name=basename(path),size=(await regular(path)).size
   if(!extensions.includes(extname(name).slice(1).toLowerCase())||size<=0||size>(image?20:100)*1024*1024)throw new Error('Unsupported file type or size for Studio.')

@@ -39,7 +39,7 @@ async function run() {
       for (const item of await clipboard.read()) {
         const data = {}
         for (const type of item.types) data[type] = await item.getType(type)
-        globalThis.testClipboard.previous.push(new ClipboardItem(data))
+        if (item.types.length) globalThis.testClipboard.previous.push(new ClipboardItem(data))
       }
     } else clipboard.read = async () => globalThis.testClipboard.items
     clipboard.write = async items => {
@@ -85,14 +85,14 @@ async function run() {
   await page.waitForFunction(() => window.trial.api.getSceneElements()[3].customData.name === 'Renamed study.png')
   await page.evaluate(() => window.trial.api.updateScene({ appState: { selectedElementIds: {} }, captureUpdate: 'NEVER' }))
   await page.waitForFunction(() => Object.keys(window.trial.api.getAppState().selectedElementIds).length === 0)
-  const modifier = process.argv.includes('--shift') ? 'Shift' : 'Control'
+  const modifier = process.argv.includes('--shift') ? 'Shift' : 'ControlOrMeta'
   const clicks = modifier === 'Shift' ? [0, count - 1] : Array.from({ length: count }, (_, i) => i)
   for (const i of clicks) {
     const point = await page.evaluate(i => {
       const api = window.trial.api, e = api.getSceneElements()[i], s = api.getAppState()
       return { x: s.offsetLeft + (e.x + e.width / 2 + s.scrollX) * s.zoom.value, y: s.offsetTop + (e.y + e.height / 2 + s.scrollY) * s.zoom.value }
     }, i)
-    const modified = modifier === 'Control' || i !== 0
+    const modified = modifier === 'ControlOrMeta' || i !== 0
     if (modified) await page.keyboard.down(modifier)
     await page.mouse.click(point.x, point.y)
     if (modified) await page.keyboard.up(modifier)
@@ -100,12 +100,12 @@ async function run() {
   assert.equal(await page.evaluate(() => Object.values(window.trial.api.getAppState().selectedElementIds).filter(Boolean).length), count, `${modifier} selection must include all four images for copying`)
   await page.waitForFunction(count => Object.keys(window.trial.api.getAppState().selectedElementIds).length === count, count)
   const originals = await page.evaluate(() => window.trial.read())
-  await page.keyboard.press('Control+c')
+  await page.keyboard.press('ControlOrMeta+c')
   if (!native) {
     await page.waitForFunction(() => window.copyPending)
     await page.evaluate(() => window.trial.api.updateScene({ appState: { selectedElementIds: { 'image-0': true } } }))
     await page.waitForFunction(() => Object.keys(window.trial.api.getAppState().selectedElementIds).length === 1)
-    await page.keyboard.press('Control+c')
+    await page.keyboard.press('ControlOrMeta+c')
     await page.getByRole('status').filter({ hasText: 'Still copying images' }).waitFor()
     assert.equal(await page.evaluate(() => window.clipboardType), null)
     await app.evaluate(() => globalThis.testClipboard.release())
@@ -125,8 +125,10 @@ async function run() {
   assert.equal(paths.length, count); assert.equal(new Set(paths).size, count)
   assert.deepEqual(paths.map(path => basename(path)), ['Study.png', 'Image-CON.jpg', 'Study (2).png', 'Renamed study.png'], 'Exports keep names edited in Mura, only sanitizing invalid names and disambiguating duplicates')
   if (native) {
-    const dropList = JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', 'Add-Type -AssemblyName System.Windows.Forms\n[System.Windows.Forms.Clipboard]::GetFileDropList() | ConvertTo-Json -Compress'], { encoding: 'utf8', windowsHide: true }))
-    assert.deepEqual(dropList, paths, 'Independent Windows API must see a real multi-file clipboard list')
+    const dropList = process.platform === 'darwin'
+      ? execFileSync('swift', ['-e', 'import AppKit\nlet files = NSPasteboard.general.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []\nprint(files.map(\\.path).joined(separator: "\\n"))'], { encoding: 'utf8' }).trim().split('\n')
+      : JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-STA', '-Command', 'Add-Type -AssemblyName System.Windows.Forms\n[System.Windows.Forms.Clipboard]::GetFileDropList() | ConvertTo-Json -Compress'], { encoding: 'utf8', windowsHide: true }))
+    assert.deepEqual(dropList, paths, 'An independent system API must see a real multi-file clipboard list')
   }
   const files = []
   for (let i = 0; i < paths.length; i++) {
@@ -134,14 +136,14 @@ async function run() {
     assert.deepEqual(bytes, Buffer.from(original.dataURL.split(',')[1], 'base64'))
     files.push({ name: paths[i].split(/[\\/]/).pop(), mimeType: original.mimeType, base64: bytes.toString('base64') })
   }
-  console.log(`PASS ${native ? 'Windows clipboard' : 'Native clipboard item'} contains ${count} separate original files, with unique safe names and unchanged PNG/JPEG bytes`)
+  console.log(`PASS ${native ? 'System clipboard' : 'Native clipboard item'} contains ${count} separate original files, with unique safe names and unchanged PNG/JPEG bytes`)
   // Feed the native clipboard formats/files through the same browser paste boundary.
   if (!native) await page.evaluate(data => {
     Object.defineProperty(navigator.clipboard, 'read', { configurable: true, value: async () => [new ClipboardItem(Object.fromEntries(Object.entries(data).filter(([type]) => type.startsWith('web ')).map(([type, value]) => [type, new Blob([value], { type: type.slice(4) })])))] })
   }, copied.data)
   const bounds = await page.locator('canvas.interactive').boundingBox()
   await page.mouse.move(bounds.x + bounds.width - 80, bounds.y + bounds.height - 100)
-  if (native) await page.keyboard.press('Control+v')
+  if (native) await page.keyboard.press('ControlOrMeta+v')
   else await page.evaluate(files => {
     const transfer = new DataTransfer()
     for (const file of files) transfer.items.add(new File([Uint8Array.from(atob(file.base64), c => c.charCodeAt(0))], file.name, { type: file.mimeType }))
@@ -154,7 +156,7 @@ async function run() {
     for (const key of ['width', 'height', 'angle', 'scale', 'customData', 'fileId']) assert.deepEqual(pasted[i][key], originals.elements[i][key])
     if (i) assert.equal(pasted[i].x - pasted[0].x, originals.elements[i].x - originals.elements[0].x)
   }
-  await page.keyboard.press('Control+z')
+  await page.keyboard.press('ControlOrMeta+z')
   await page.waitForFunction(count => window.trial.api.getSceneElements().length === count, count)
   console.log('PASS Mura pastes independent images with layout/metadata preserved and one Undo step')
   const point = await page.evaluate(() => {
@@ -165,7 +167,7 @@ async function run() {
   await page.getByRole('menuitem', { name: 'Drawing actions...', exact: true }).click()
   await page.getByText('Paste', { exact: true }).click()
   await page.waitForFunction(count => window.trial.api.getSceneElements().length === count * 2, count)
-  await page.keyboard.press('Control+z')
+  await page.keyboard.press('ControlOrMeta+z')
   await page.waitForFunction(count => window.trial.api.getSceneElements().length === count, count)
   console.log('PASS Native context-menu Paste supports the multi-file clipboard too')
   await page.evaluate(() => {
@@ -185,7 +187,7 @@ async function run() {
     window.clipboardType = null; document.querySelector('.excalidraw').focus()
   })
   await page.waitForFunction(() => window.trial.api.getAppState().selectedElementIds.note)
-  await page.keyboard.press('Control+c')
+  await page.keyboard.press('ControlOrMeta+c')
   await page.waitForFunction(() => window.clipboardType === 'text/plain')
   assert.equal(await page.evaluate(() => JSON.parse(window.oldCopy).elements.length), 2)
   console.log('PASS Mixed image/drawing selections retain native board-copy semantics')
@@ -203,7 +205,7 @@ run().catch(error => { console.error(error); process.exitCode = 1 }).finally(asy
     }
     return false
   })
-  if (native) console.log(restored ? 'PASS Previous Windows clipboard contents restored' : 'Clipboard no longer contains the test files; left current contents untouched')
+  if (native) console.log(restored ? 'PASS Previous clipboard contents restored' : 'Clipboard no longer contains the test files; left current contents untouched')
   const closed = page.waitForEvent('close')
   await app.evaluate(({ BrowserWindow, dialog }) => { dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false }); BrowserWindow.getAllWindows()[0].close() })
   await closed; await app.close()

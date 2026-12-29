@@ -2,6 +2,7 @@ import { useRef, type ReactNode } from 'react'
 import type { useProject } from './useProject'
 import { ComfyConnection } from './ComfyConnection'
 import { Icon } from './Icon'
+import { keyNames } from './platform'
 import nib from '../../resources/brand/nib.svg'
 
 export function StudioTitleBar({ workspace, ready, generationEnabled, tripoEnabled, connections, settings, children }: {
@@ -25,7 +26,7 @@ export function StudioTitleBar({ workspace, ready, generationEnabled, tripoEnabl
     {children}
     <div className="project-controls">
       <button className="save-button" aria-label={project ? 'Save' : 'Save project as...'} disabled={!canSave}
-        title={project ? saveStatus + ' · Save now (Ctrl+S)' : 'Choose a project folder to enable autosave'}
+        title={project ? saveStatus + keyNames(' · Save now (Ctrl+S)') : 'Choose a project folder to enable autosave'}
         onClick={() => void workspace.save()}><Icon name={project && saveStatus === 'Saved' ? 'check' : 'save'} size={15} /><span>{saveLabel}</span></button>
       {generationEnabled ? <ComfyConnection open={connections} /> : tripoEnabled &&
         <button aria-label="Open AI connections" aria-haspopup="dialog" onClick={connections}>AI connections</button>}

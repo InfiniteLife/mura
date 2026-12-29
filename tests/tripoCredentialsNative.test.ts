@@ -8,7 +8,7 @@ import { build } from 'esbuild'
 import { expect, test } from 'vitest'
 
 // A dedicated main-process-only Electron app, never the normal app or an existing profile.
-test.skipIf(process.platform !== 'win32')('Windows safeStorage can reopen the synthetic credential in a fresh Electron process, then clear it', async () => {
+test.skipIf(process.platform === 'linux')('safeStorage can reopen the synthetic credential in a fresh Electron process, then clear it', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'mura-tripo-native-'))
   const profile = join(dir, 'profile'), fixture = join(dir, 'verify.cjs')
   const key = 'synthetic-native-test-key'

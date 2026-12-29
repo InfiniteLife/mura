@@ -68,8 +68,8 @@ async function center(id) {
 
 async function click(id, add = false) {
   const p = await center(id)
-  if (add) await page.keyboard.down('Control')
-  try { await page.mouse.click(p.x, p.y) } finally { if (add) await page.keyboard.up('Control') }
+  if (add) await page.keyboard.down('ControlOrMeta')
+  try { await page.mouse.click(p.x, p.y) } finally { if (add) await page.keyboard.up('ControlOrMeta') }
 }
 
 async function doubleClick(id) {
@@ -152,7 +152,7 @@ async function checkEmptyAndSingle() {
   await doubleClick(empty.id)
   assert.equal(await page.locator('.stack-versions, .excalidraw-textEditorContainer textarea').count(), 0)
   await button('Remove empty stack').click(); await stack(empty.id).waitFor({ state: 'detached' })
-  await page.keyboard.press('Control+z'); await stack(empty.id).locator('.stack-frame').waitFor()
+  await page.keyboard.press('ControlOrMeta+z'); await stack(empty.id).locator('.stack-frame').waitFor()
 
   // Beside the editor's properties panel, the whole button must stay visible and clickable.
   const home = await camera(), look = async (...view) => {
@@ -175,7 +175,7 @@ async function checkEmptyAndSingle() {
   await stack('a').waitFor({ state: 'detached' })
   const plain = (await scene()).find(e => e.id === 'a')
   assert.equal(plain.fileId, 'png-a'); assert.ok(!plain.customData?.muraStack)
-  await page.keyboard.press('Control+z')
+  await page.keyboard.press('ControlOrMeta+z')
   await stack('a').locator('.stack-frame').waitFor()
   assert.equal(await stack('a').locator('.stack-count').innerText(), '1')
   const singlePos = await center('a')
@@ -231,7 +231,7 @@ async function run() {
   assert.equal(copies.length, 2)
   assert.ok(!copies.find(e => e.id !== first.id).customData?.muraStack, 'Only the visible cover is duplicated')
   assert.deepEqual(versions(copies.find(e => e.id === first.id)), versions(first))
-  await page.keyboard.press('Control+z')
+  await page.keyboard.press('ControlOrMeta+z')
   await page.waitForFunction(() => window.trial.api.getSceneElements().length === 4)
   const panel = id => stack(id).locator('.stack-versions')
   assert.equal(await page.locator('.stack-versions:visible, .stack-drop-tray:visible').count(), 0)
@@ -293,11 +293,11 @@ async function run() {
   await page.waitForFunction(() => window.trial.api.getSceneElements().length === 5)
   assert.deepEqual((await scene()).filter(e => e.id !== second.id).map(e => e.fileId).sort(), contents(reopened))
   assert.ok((await scene()).some(e => e.customData?.muraVersionNote === 'Approved lighting'), 'The version keeps its note after unstacking')
-  await page.keyboard.press('Control+z')
+  await page.keyboard.press('ControlOrMeta+z')
   await page.waitForFunction(() => window.trial.api.getSceneElements().length === 2)
   const restored = (await scene()).find(e => e.id === first.id)
   assert.equal(restored.fileId, 'png-extra'); assert.deepEqual(contents(restored), contents(reopened))
-  await page.keyboard.press('Control+Shift+z')
+  await page.keyboard.press('ControlOrMeta+Shift+z')
   await page.waitForFunction(() => window.trial.api.getSceneElements().length === 5)
   console.log('PASS Version note survives save/reopen; Unstack, undo and redo preserve all images')
   assert.deepEqual(errors, [])

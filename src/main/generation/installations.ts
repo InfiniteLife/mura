@@ -16,7 +16,8 @@ export async function detectComfyFolder(folder: string): Promise<NativeComfyInst
   if (!directory) throw new Error('This folder does not contain ComfyUI. Choose the folder containing main.py, or its portable installation folder.')
   const parent = dirname(directory)
   const candidates = [join(directory, '.venv/Scripts/python.exe'), join(parent, '.venv/Scripts/python.exe'),
-    join(parent, 'python_embeded/python.exe'), join(parent, 'comfy-venv/Scripts/python.exe')]
+    join(parent, 'python_embeded/python.exe'), join(parent, 'comfy-venv/Scripts/python.exe'),
+    ...[directory, parent].flatMap(folder => ['.venv/bin/python', 'venv/bin/python'].map(python => join(folder, python)))]
   let python = ''
   for (const path of candidates) if (await isFile(path)) { python = path; break }
   if (!python) throw new Error('ComfyUI was found, but its Python environment was not. Use a venv or portable installation, or connect to its running server instead.')

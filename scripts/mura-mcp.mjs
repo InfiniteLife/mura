@@ -1,13 +1,12 @@
 import { readFile } from 'node:fs/promises'
 import { createConnection } from 'node:net'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { boardTools } from '../src/shared/boardMcp.ts'
+import { boardAddress, profiles } from '../src/main/boardMcp/address.ts'
 
-const roaming = process.env.APPDATA || join(homedir(), 'AppData', 'Roaming')
-const profile = process.env.MURA_MCP_PROFILE || join(roaming, import.meta.muraProfile ?? 'Mura-Excalidraw-Development')
+const profile = process.env.MURA_MCP_PROFILE || join(profiles(), import.meta.muraProfile ?? 'Mura-Excalidraw-Development')
 const unavailable = 'Open a saved project in Mura and check agent access in Settings > Agents.'
 
 // Discover on each call so the client can start before Mura and survive a restart.
@@ -16,7 +15,7 @@ async function request(name, args, signal) {
   if (!config) throw Error(unavailable)
   const { pipe, secret } = JSON.parse(config)
   if (!/^[a-f0-9]{32}$/.test(pipe) || !/^[a-f0-9]{64}$/.test(secret)) throw Error(unavailable)
-  const socket = createConnection({ path: '\\\\.\\pipe\\mura-' + pipe, signal })
+  const socket = createConnection({ path: boardAddress(profile, pipe), signal })
   try {
     socket.setTimeout(35_000, () => socket.destroy(Error('Mura timed out. Check the board before retrying with the same requestId.')))
     socket.write(JSON.stringify({ secret, name, args }) + '\n')

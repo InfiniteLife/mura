@@ -6,6 +6,7 @@ import { hasImageStack } from '../shared/imageStack'
 import { itemAtPoint } from './generationEditing'
 import { boardShortcutBlocked } from './boardShortcuts'
 import { addToImageStack, stackVersions } from './imageStackActions'
+import { isFingerScroll, wheelDistance } from './wheelEvents'
 
 type Tray = { id: string; left: number; top: number; width: number; hot: boolean }
 type Peek = { id: string; index: number; x: number; y: number }
@@ -95,7 +96,7 @@ export function useStackGestures(api: ExcalidrawImperativeAPI, host: HTMLElement
     const count = stackVersions(hit).length
     if (!count) return
     e.preventDefault(); e.stopImmediatePropagation()
-    const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? state.height : 1)
+    const dy = wheelDistance(e, state.height, isFingerScroll(e, false))
     if (Math.sign(dy) !== Math.sign(wheelRemainder.current)) wheelRemainder.current = 0
     wheelRemainder.current += dy
     if (Math.abs(wheelRemainder.current) < 24 && peek?.id === hit.id) return

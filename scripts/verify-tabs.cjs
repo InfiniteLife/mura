@@ -65,7 +65,7 @@ async function run() {
       selected: Object.keys(window.trial.api.getAppState().selectedElementIds),
     }))
     assert.equal(afterDelete.nodes, 0, 'Delete immediately after creating a generator: ' + JSON.stringify(afterDelete))
-    await page.keyboard.press('Control+z')
+    await page.keyboard.press('ControlOrMeta+z')
     await page.locator('.generation-node').waitFor()
     await generator.click()
     const prompt = page.getByLabel('Additional prompt', { exact: true })

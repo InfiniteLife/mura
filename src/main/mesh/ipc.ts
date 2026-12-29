@@ -8,6 +8,7 @@ import { MeshSources, fileDigest, regular } from './sources'
 import { MeshPreparer } from './prepare'
 import { changeStorage, collecting, setPolicy } from './storagePolicy'
 import { atomicWrite, optionalText, type ProjectSession } from '../projectStore'
+import { prompt } from '../fileDialog'
 
 type Register = (name: string, fn: (...args: any[]) => unknown) => void
 export function registerMeshIpc(win: BrowserWindow, profile: string, active: (token: string) => ProjectSession, handle: Register) {
@@ -18,7 +19,7 @@ export function registerMeshIpc(win: BrowserWindow, profile: string, active: (to
   let tail: Promise<unknown> = Promise.resolve()
   const serial = <T>(fn: () => Promise<T>) => { const task = tail.then(fn); tail = task.catch(() => {}); return task }
   const choose = async (defaultPath?: string) => {
-    const result = await dialog.showOpenDialog(win, { title: 'Choose a trusted Blender scene or self-contained GLB', defaultPath, properties: ['openFile'],
+    const result = await dialog.showOpenDialog(win, { ...prompt('Choose a trusted Blender scene or self-contained GLB'), defaultPath, properties: ['openFile'],
       filters: [{ name: 'Mesh files', extensions: ['blend','glb'] }] })
     return result.canceled ? null : result.filePaths[0] ?? null
   }
@@ -48,7 +49,7 @@ export function registerMeshIpc(win: BrowserWindow, profile: string, active: (to
   handle('mesh-pick', async token => { active(token); return offer(token, await choose()) })
   handle('mesh-pick-edited-glb', async token => {
     active(token)
-    const file = await dialog.showOpenDialog(win, { title: 'Import an edited version as a new mesh card',
+    const file = await dialog.showOpenDialog(win, { ...prompt('Import an edited version as a new mesh card'),
       properties: ['openFile'], filters: [{name: 'Self-contained GLB', extensions: ['glb']}] })
     return offer(token, file.canceled ? null : file.filePaths[0] ?? null, true)
   })

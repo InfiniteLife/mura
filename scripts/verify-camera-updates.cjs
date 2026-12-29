@@ -31,7 +31,7 @@ async function run() {
       await new Promise(resolve => setTimeout(resolve, 600))
       const canvas = document.querySelector('canvas.interactive'), box = canvas.getBoundingClientRect()
       const pan = [], wheel = [], percentages = []
-      let calls = 0
+      let calls = 0, burst
       const off = api.onChange(() => { calls++ })
       try {
         for (let i = 0; i < 6; i++) {
@@ -41,19 +41,23 @@ async function run() {
         }
         for (let i = 0; i < 6; i++) {
           const before = calls, old = api.getAppState().zoom.value
-          canvas.dispatchEvent(new WheelEvent('wheel', { deltaY:-16, clientX:box.left+120, clientY:box.top+80, bubbles:true, cancelable:true }))
+          canvas.dispatchEvent(new WheelEvent('wheel', { deltaY:-100, metaKey:true, clientX:box.left+120, clientY:box.top+80, bubbles:true, cancelable:true }))
           await frames(); const zoom = api.getAppState().zoom.value
           if (zoom <= old) throw Error('Wheel did not change the camera')
           const text = document.querySelector('.zoom-value').textContent
           if (text !== Math.round(zoom * 100) + '%') throw Error('Zoom readout disagrees with the camera')
           percentages.push(text); wheel.push(calls - before)
         }
+        const start = api.getAppState().zoom.value
+        for (let i = 0; i < 5; i++) canvas.dispatchEvent(new WheelEvent('wheel', { deltaY:-100, clientX:box.left+120, clientY:box.top+80, bubbles:true, cancelable:true }))
+        await frames(); burst = api.getAppState().zoom.value / start
       } finally { off() }
-      return { pan, wheel, percentages }
+      return { pan, wheel, percentages, burst }
     })
     console.log(JSON.stringify(result))
     assert.ok(result.pan.every(n => n === 1), 'Expected one SDK notification per controlled pan')
     assert.ok(result.wheel.every(n => n === 1), 'A wheel step must not notify the entire scene again to update the zoom readout')
+    assert.ok(Math.abs(result.burst - 1.1 ** 5) < 1e-4, 'Wheel steps that arrive before the editor renders must all count')
     const box = await page.locator('canvas.interactive').boundingBox()
     const x = Math.round(box.x + 120), y = Math.round(box.y + 80)
     const anchor = () => page.evaluate(({ x, y }) => {
@@ -68,9 +72,9 @@ async function run() {
     await page.mouse.wheel(0, -100)
     await page.waitForFunction(() => document.querySelector('.zoom-value').textContent === '1.1%')
     await page.evaluate(() => document.querySelector('.excalidraw').focus())
-    await page.keyboard.press('Control+=')
+    await page.keyboard.press('ControlOrMeta+=')
     await page.waitForFunction(() => window.trial.api.getAppState().zoom.value === 0.021)
-    await page.keyboard.press('Control+-')
+    await page.keyboard.press('ControlOrMeta+-')
     await page.waitForFunction(() => window.trial.api.getAppState().zoom.value === 0.011)
     await page.evaluate(() => {
       const { api, restoreElements } = window.trial

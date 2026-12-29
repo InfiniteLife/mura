@@ -3,6 +3,7 @@ import { defaultGenerationSettings, type ComfyInstallation, type GenerationProvi
 import { useComfyStatus } from './useComfyStatus'
 import { ComfySetup } from './ComfySetup'
 import { TripoConnection } from './tripo/TripoConnection'
+import { isMac } from './platform'
 import './connections.css'
 
 const providers = [
@@ -98,12 +99,13 @@ export function GenerationSettingsDialog({ initialProvider, generationEnabled, t
         setInstallations(await window.desktop.listComfyInstallations())
         await save({ ...value, comfyInstallationId: entry.id, comfyUrl: entry.id === value.comfyInstallationId ? value.comfyUrl : entry.suggestedUrl })
       })}>Choose another installation...</button>
-      <ComfySetup disabled={disabled} useInstallation={entry => perform(async () => {
+      {!isMac && <ComfySetup disabled={disabled} useInstallation={entry => perform(async () => {
         setInstallations(await window.desktop.listComfyInstallations())
         await save({ ...value, comfyInstallationId: entry.id, comfyUrl: entry.suggestedUrl, comfyAutoStart: false })
-      })} /></div>
+      })} />}</div>
       {selected && <p className="comfy-path">Models stay in <span>{selected.modelDirectory}</span></p>}
-      {!pending && !installations.length && <p>Connect to a running server, choose a ComfyUI folder or install one here.</p>}
+      {!pending && !installations.length && <p>{isMac ? 'Connect to a running server or choose a ComfyUI folder. Mura can only install ComfyUI for you on Windows.'
+        : 'Connect to a running server, choose a ComfyUI folder or install one here.'}</p>}
       <details className="connection-address" open={!value.comfyInstallationId}><summary>Connection address</summary>
         <label>Local ComfyUI address<input required type="url" disabled={disabled} value={value.comfyUrl} onChange={event => setValue({ ...value, comfyUrl: event.target.value })}
           onKeyDown={event => { if (event.key === 'Enter') done() }} /></label>
