@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { getCommonBounds } from '@excalidraw/excalidraw'
 import type { ExcalidrawElement, ExcalidrawImageElement } from '@excalidraw/excalidraw/element/types'
-import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
+import type { AppState, ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
 import { makeImageStack, setStackVersionNote, stackVersions, unstackImages, useStackVersion } from './imageStackActions'
 import { useStackGestures } from './useStackGestures'
 import { isStackCard, type StackCard } from './imageStackVersions'
+import { stackActionsShift } from './stackActionsLayout'
 import './imageStacks.css'
 
 type Image = ExcalidrawImageElement
 type API = ExcalidrawImperativeAPI
+// Leave room for the page edges drawn above a stack cover.
+const actionsTop = ([left, top, right]: readonly number[]) => top - Math.min(30, (right-left)*.11)
 const nameOf = (item: StackCard) => item.type === 'rectangle' ? 'Empty stack' : typeof item.customData?.name === 'string' ? item.customData.name : 'Image'
 
 // Three increasingly inset sheets: their upper edges rise toward the right.
@@ -72,7 +75,7 @@ function Preview({ api, cover, candidate, cursor, page }: { api: API; cover: Ima
 }
 
 export function ImageStacks({ api, host, selected, busy, error, reveal, revealed }: { api: API; host: HTMLElement; selected: readonly ExcalidrawElement[]; busy: boolean; error: (message: string) => void; reveal: string[] | null; revealed: () => void }) {
-  const scene = useRef<HTMLDivElement>(null), [covers, setCovers] = useState<StackCard[]>([]), [open, setOpen] = useState<Set<string>>(() => new Set())
+  const scene = useRef<HTMLDivElement>(null), actions = useRef<HTMLDivElement>(null), clearPanel = useRef<((s: AppState) => void) | null>(null), [covers, setCovers] = useState<StackCard[]>([]), [open, setOpen] = useState<Set<string>>(() => new Set())
   useEffect(() => {
     let last: readonly ExcalidrawElement[] | undefined, list: StackCard[] = [], key = ''
     const sync: Parameters<API['onChange']>[0] = (elements, s) => {
@@ -80,6 +83,7 @@ export function ImageStacks({ api, host, selected, busy, error, reveal, revealed
         scene.current.style.transform = `translate(${s.scrollX*s.zoom.value}px,${s.scrollY*s.zoom.value}px) scale(${s.zoom.value})`
         scene.current.style.setProperty('--stack-ui-scale', String(1/s.zoom.value))
       }
+      clearPanel.current?.(s)
       if (elements !== last) {
         list = elements.filter((e): e is StackCard => !e.isDeleted && isStackCard(e))
         last = elements
@@ -116,6 +120,21 @@ export function ImageStacks({ api, host, selected, busy, error, reveal, revealed
   const members = cover && [cover, ...stackVersions(cover)]
   const target = tray && covers.find(e => e.id === tray.id)
   const box = controls ? getCommonBounds(chosen) : null
+  // The editor's properties panel floats above this overlay, so slide the actions out from under it.
+  // Measure when the selection renders; panning and zooming then need no layout reads.
+  useLayoutEffect(() => {
+    const strip = actions.current, panel = host.querySelector('.App-menu__left')
+    clearPanel.current = null
+    if (!strip || !box || !panel) return
+    const origin = host.getBoundingClientRect(), p = panel.getBoundingClientRect()
+    const area = { left: p.left-origin.left, right: p.right-origin.left, top: p.top-origin.top, bottom: p.bottom-origin.top }
+    const width = strip.offsetWidth, height = strip.offsetHeight
+    clearPanel.current = s => {
+      const shift = stackActionsShift({ x: box[0], right: box[2], y: actionsTop(box) }, { width, height }, s.zenModeEnabled ? null : area, s)
+      strip.style.setProperty('--stack-actions-shift', `${shift}px`)
+    }
+    clearPanel.current(api.getAppState())
+  })
   return <div className="stack-overlay">
     <div ref={scene} className="stack-scene">
       {covers.map(image => {
@@ -134,7 +153,7 @@ export function ImageStacks({ api, host, selected, busy, error, reveal, revealed
           </div>}
         </div>
       })}
-      {box && !tray && <div className="stack-actions" role="group" aria-label="Image stack actions" style={{ left: box[0], top: box[1]-Math.min(30, (box[2]-box[0])*.11) }}>
+      {box && !tray && <div ref={actions} className="stack-actions" role="group" aria-label="Image stack actions" style={{ left: box[0], top: actionsTop(box) }}>
         {!!stacks.length && <span>{stacks.length} selected</span>}
         {!stacks.length ? <button disabled={busy} onClick={() => act(() => makeImageStack(api, chosen.map(e => e.id)))}>Make stack</button> :
           <>{expandable.length > 0 && <button disabled={busy} title="Show or hide versions. You can also double-click a stack cover." onClick={() => toggleExpanded(expandable.map(e => e.id))}>{allOpen ? 'Collapse' : 'Expand'}{expandable.length > 1 ? ` ${expandable.length} stacks` : ''}</button>}
