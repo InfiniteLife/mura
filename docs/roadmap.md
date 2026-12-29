@@ -8,6 +8,8 @@ order and scope can change. What already works is listed under
 
 - **A public Windows build.** The installer works; it still has to pass the
   [clean-PC checklist](windows-preview.md#clean-machine-acceptance).
+- **A Mac installer.** Mura is built and tested only on Windows today. The
+  [release plan](launch-plan.md#mac-installer) lists what a Mac version needs.
 - **Smoother panning on large boards.** Overviews are already much faster than
   they were, and there is more to do.
 - **Copying into more apps.** Check copied pictures and files in more of the
@@ -27,9 +29,8 @@ order and scope can change. What already works is listed under
   board and its controls hidden. Until then, the simple route is to copy pictures
   into PureRef; opening `.pur` files directly has low priority.
 - **Sync between computers.** This comes after local saving has proved itself.
-- **macOS and Linux.** Each needs its own testing first, and a few parts are
-  Windows-only today: shortcuts, agent access, finding Blender and the guided
-  ComfyUI setup.
+- **Linux.** It needs its own testing first, and most of the Windows-only parts
+  listed for the Mac apply here too.
 
 ## Open questions
 

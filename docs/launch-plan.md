@@ -1,6 +1,7 @@
 # Release plan
 
-Windows x64 first. Nothing has been published yet.
+Windows x64 first, then a [Mac installer](#mac-installer). Nothing has been
+published yet.
 Keep the [Windows acceptance checklist](windows-preview.md) with the build.
 
 ## Showcase
@@ -73,6 +74,29 @@ distinct from generation, which is off on new profiles.
    Only after explicit approval, make the repository public and publish the
    reviewed release. Describe Mura as source-available under its
    [existing license](../LICENSE). Verify the public links signed out.
-6. **Other platforms.** Test macOS and Linux independently. Port or clearly
-   mark Windows-only agent access, Blender discovery and guided ComfyUI
-   installation before advertising native support.
+6. **Mac installer.** It follows the Windows release, so neither holds up the
+   other. The work is listed below.
+7. **Linux.** Test it independently, and port or clearly mark the Windows-only
+   parts before advertising native support.
+
+## Mac installer
+
+The proposed first version is a disk image (`.dmg`) for Macs with Apple silicon.
+
+1. **A Mac to build and test on.** The Windows installer is built and checked on
+   Windows, and none of that carries over.
+2. **Packaging.** Write a Mac counterpart to `scripts/package-windows.mjs`: the
+   app, a Mac icon, the notices and the disk image. Macs with Apple silicon only
+   start signed apps, so add at least a free ad-hoc signature.
+3. **Controls.** On a Mac, `Ctrl`+click opens the right-click menu, so selecting
+   single pictures needs `Cmd`+click. Check the other shortcuts, the window
+   buttons in the title bar, and copying pictures into other apps.
+4. **Windows-only parts.** Agent access, finding Blender and Codex, and finding or
+   installing ComfyUI only work on Windows. Port each one, or say clearly in the
+   app that it is missing.
+5. **First start.** Without a paid Apple developer account, macOS blocks the app
+   until the person allows it under **System Settings > Privacy & Security**
+   ([Apple's guide](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac)).
+   The download page has to explain this.
+6. **Clean-Mac test.** Repeat the [clean-PC checklist](windows-preview.md#clean-machine-acceptance)
+   on a Mac that has never had Mura or its tools.
