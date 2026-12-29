@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict')
-const {mkdtemp,mkdir,readdir,readFile,rename,stat}=require('node:fs/promises')
+const {mkdtemp,mkdir,readdir,readFile,realpath,rename,stat}=require('node:fs/promises')
 const {tmpdir}=require('node:os')
 const {join}=require('node:path')
 const {execFile}=require('node:child_process')
@@ -68,11 +68,9 @@ async function originalPixels(id){
     return {colored:surface.length,url,shadow:percentile(.1),midtone:percentile(.5),highlight:percentile(.9)}},id)
 }
 async function main(){
-  const temp=await mkdtemp(join(tmpdir(),'mura-verify-mesh-')),profile=join(temp,'profile'),project=join(temp,'project')
+  const temp=await realpath(await mkdtemp(join(tmpdir(),'mura-verify-mesh-'))),profile=join(temp,'profile'),project=join(temp,'project')
   await mkdir(project);console.log('Temporary evidence:',temp)
-  const base=join(process.env.ProgramFiles,'Blender Foundation')
-  const folder=(await readdir(base)).filter(n=>/^Blender [\d.]+$/.test(n)).sort((a,b)=>b.localeCompare(a,undefined,{numeric:true}))[0]
-  const blender=join(base,folder,'blender.exe'), fixture=mode=>run(blender,['--background','--factory-startup','--disable-autoexec','--offline-mode','--python-exit-code','1','--python',join(__dirname,'fixtures','mesh-viewer-blender.py'),'--',temp,mode],{windowsHide:true,timeout:60000})
+  const blender=await (await import('../src/main/mesh/blender.ts')).findBlender(), fixture=mode=>run(blender,['--background','--factory-startup','--disable-autoexec','--offline-mode','--python-exit-code','1','--python',join(__dirname,'fixtures','mesh-viewer-blender.py'),'--',temp,mode],{windowsHide:true,timeout:60000})
   const blend=join(temp,'Work.blend'),glb=join(temp,'Reference.glb')
   await fixture('initial');const initialHash=hash(await readFile(blend))
   await launch(profile);await choose(project);await btn('Save project as...').click();await page.getByRole('status').filter({hasText:/^Saved$/}).waitFor()
@@ -96,8 +94,8 @@ async function main(){
   await btn('Clay').click();await saveView();await page.keyboard.press('Escape')
   await page.locator('.mesh-inspector').waitFor({state:'hidden'});assert.equal(await page.locator('.mesh-surface canvas').count(),0)
   const saved=(await cards())[0];assert(saved.customData.muraMesh.camera);assert.equal(saved.customData.muraMesh.shading,'clay');const poster=await originalPixels(first.id);assert.notEqual(poster.url,initial.url)
-  await page.keyboard.press('Control+z');await page.waitForFunction(()=>window.trial.api.getSceneElements()[0]?.customData?.muraMesh?.shading==='material')
-  await page.keyboard.press('Control+Shift+z');await page.waitForFunction(()=>window.trial.api.getSceneElements()[0]?.customData?.muraMesh?.shading==='clay')
+  await page.keyboard.press('ControlOrMeta+z');await page.waitForFunction(()=>window.trial.api.getSceneElements()[0]?.customData?.muraMesh?.shading==='material')
+  await page.keyboard.press('ControlOrMeta+Shift+z');await page.waitForFunction(()=>window.trial.api.getSceneElements()[0]?.customData?.muraMesh?.shading==='clay')
   console.log('PASS real orbit/zoom input, clay, saved angle, Escape and stable board camera')
   await fixture('edit');await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
   await page.waitForFunction(id=>window.trial.api.getSceneElements().some(e=>e.id===id.id&&e.customData?.muraMesh?.posterRevision!==id.revision),{id:first.id,revision:first.customData.muraMesh.posterRevision},{timeout:90000})
@@ -134,6 +132,9 @@ async function main(){
   for(const s of Object.values(portableIndex.sources))assert.equal(hash(await readFile(join(portable,'assets',s.hash+'.'+s.kind))),s.hash)
   assert.equal((await cards()).length,2);assert.equal(await page.locator('.mesh-surface canvas').count(),0)
   console.log('PASS portable board copy keeps both original models and starts with posters only')
+  await fixture('unpacked')
+  await assert.rejects(add(join(temp,'Unpacked.blend'),'follow'),/Blender preview failed: Unpacked or linked Blender resources: Wood\.png\. Pack resources/)
+  console.log('PASS a scene with an unpacked picture is refused with the reason')
   assert.deepEqual(errors,[]);await close()
 }
 main().catch(async e=>{console.error(e);if(page&&!page.isClosed())console.error((await page.locator('body').innerText().catch(()=>'' )).slice(-2500),errors);process.exitCode=1})

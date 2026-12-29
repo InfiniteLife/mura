@@ -21,8 +21,8 @@ linked file, or its last folder if it moved. When that location is unavailable
 on this computer, it starts in the project folder so you can reconnect the link.
 Closing a live inspector lets deferred changes refresh.
 
-On Windows, conversion uses a local Blender installation in its standard
-Program Files/Blender Foundation folder. Blender runs hidden, offline, with
+Conversion uses the newest Blender from Steam, from Program Files/Blender
+Foundation on Windows or from Applications on a Mac. It runs hidden, offline, with
 embedded script auto-execution disabled, to export visible mesh objects from the
 saved active scene. Only choose Blender files you trust: Blender may read linked
 local files while opening a scene, before it reports unpacked dependencies. A
