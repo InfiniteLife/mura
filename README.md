@@ -11,8 +11,9 @@ of its features are rather niche. It uses
 board. The pictures on this page follow one demo project: Neroli, a dragon
 alchemist who bottles sunlight.
 
-**Status:** early preview for 64-bit Windows. There is no download yet, but you
-can [run it from source](#try-it) or [build the installer](docs/windows-preview.md).
+**Status:** early preview for 64-bit Windows and Macs with Apple silicon. There is
+no download yet, but you can [run it from source](#try-it) or build the installer
+for [Windows](docs/windows-preview.md) or [Mac](docs/mac-preview.md).
 
 ## Ideas behind the interface
 
@@ -98,9 +99,9 @@ each project.
 
 ## Try it
 
-You need 64-bit Windows, Node.js 24 and Git.
+You need Node.js 24, Git, and 64-bit Windows or a Mac with Apple silicon.
 
-```powershell
+```sh
 git clone https://github.com/InfiniteLife/mura.git
 cd mura
 npm ci
@@ -115,7 +116,9 @@ tests and project history.
 
 Drop a few pictures onto the board. Scroll to zoom, or hold `Space` and drag to
 move around. Choose **Save project** and pick an empty folder to start saving
-automatically.
+automatically. On a Mac, press `Cmd` instead of `Ctrl` and `Option` instead of
+`Alt`. With its trackpad, pinch to zoom and scroll with two fingers to move
+around.
 
 ## License
 

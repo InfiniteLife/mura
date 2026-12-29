@@ -92,6 +92,9 @@ jobs.
 
 ## Shortcuts
 
+On a Mac, press `Cmd` instead of `Ctrl` and `Option` instead of `Alt`. With its
+trackpad, pinch to zoom and scroll with two fingers to move around the board.
+
 | Keys | Action |
 | --- | --- |
 | `Scroll` | Zoom around the pointer |

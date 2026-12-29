@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- The picture behind the icons when the Mac disk image opens. disk-image.png and disk-image@2x.png are
+     screenshots of this page at 660 x 440, normal and double size. Run npm ci first: the font and the
+     hand-drawn arrow come from Excalidraw's packages. -->
+<html lang="en">
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: Hand; src: url(../../node_modules/@excalidraw/excalidraw/dist/prod/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2) }
+  body { margin: 0; width: 660px; height: 440px; position: relative; overflow: hidden; font-family: Hand; color: #dfa66b;
+    background: #121212 radial-gradient(#34343a 1px, transparent 1.2px) 0 0 / 22px 22px }
+  .card { position: absolute; top: 96px; width: 176px; height: 194px; margin-left: -88px; border-radius: 3px; background: #f3ece0; box-shadow: 0 2px 14px #0009 }
+  h1 { position: absolute; top: 26px; width: 100%; margin: 0; text-align: center; font: 27px/1.2 Hand; color: #e8c48f }
+  p { position: absolute; top: 312px; left: 60px; right: 60px; margin: 0; text-align: center; font-size: 16.5px; line-height: 1.45 }
+  svg { position: absolute; inset: 0 }
+</style>
+<body>
+  <h1>Drag Mura into Applications</h1>
+  <div class="card" style="left: 170px; transform: rotate(-.8deg)"></div>
+  <div class="card" style="left: 490px; transform: rotate(.7deg)"></div>
+  <svg width="660" height="440"></svg>
+  <p>If macOS blocks the first start, open System Settings,<br>go to Privacy &amp; Security and choose Open Anyway.</p>
+  <script src="../../node_modules/roughjs/bundled/rough.js"></script>
+  <script>
+    const svg = document.querySelector('svg'), draw = rough.svg(svg), line = { stroke: '#dfa66b', strokeWidth: 2.4, roughness: 1.1, seed: 7 }
+    svg.append(draw.path('M278 200 Q330 172 380 193', line), draw.path('M366 179 L381 193 L362 203', line))
+  </script>
+</body>
+</html>

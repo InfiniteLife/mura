@@ -4,7 +4,7 @@
 
 Use Node 24 and Git, then run in this repository:
 
-```powershell
+```sh
 npm ci
 npm run setup:electron
 npm run setup:excalidraw
@@ -19,7 +19,8 @@ exact upstream commit, applies Mura's patches and builds it locally. Run it agai
 after dependency or patch updates; stale or missing builds fail clearly. See
 [maintaining Excalidraw](../vendor/excalidraw/README.md) for updating upstream.
 
-To package the Windows installer, see the [Windows preview](windows-preview.md).
+To package an installer, see the [Windows preview](windows-preview.md) or the
+[Mac preview](mac-preview.md).
 
 ## Desktop and Start menu shortcuts
 
@@ -57,11 +58,12 @@ through its desktop or Start menu shortcut, and pin the running window again.
 | `npm run check:stacks` | Image stacks |
 | `npm run check:notes` | Note layout |
 | `npm run check:pdf` | PDF cards and the reader |
-| `npm run check:mesh` | Mesh cards; needs Blender on Windows |
+| `npm run check:mesh` | Mesh cards; needs Blender |
 | `npm run check:settings`, `npm run check:tools` | Settings and optional tools |
 | `npm run check:generation`, `npm run check:tripo`, `npm run check:tripo-studio` | Generation nodes and Tripo steps with simulated providers |
-| `npm run check:mcp` | Local agent access on Windows |
-| `npm run check:desktop` | Shortcuts and taskbar identity on Windows |
+| `npm run check:mcp` | Local agent access |
+| `npm run check:desktop` | Shortcuts and taskbar identity, only on Windows |
+| `npm run check:mac` | Window buttons, key names, menu bar and trackpad, only on a Mac |
 
 Build before running the app checks. They open the built app in hidden windows
 with temporary profiles, projects and generated pictures.
@@ -72,8 +74,9 @@ system clipboard test.
 
 ## Older data and versions
 
-Early development snapshots remain untouched in
-`%APPDATA%\Mura-Excalidraw-Development`. **Open old snapshot** in the project menu
+Profiles are in `%APPDATA%` on Windows and `~/Library/Application Support` on a
+Mac. Early development snapshots remain untouched in
+`Mura-Excalidraw-Development` there. **Open old snapshot** in the project menu
 reads the snapshot for the current page origin; **Save project** creates a
 separate project from it. Snapshots from the dev server and from the built app
 have different origins, but project folders work in both. Do not clear a profile
@@ -81,7 +84,7 @@ to troubleshoot a board.
 
 The first version of Mura was built on tldraw. It is still available with
 `npm run dev:legacy` and `npm run build:legacy`, using its unchanged
-`%APPDATA%\Mura-Development` profile, and has [its own checks](verification/m1.md).
+`Mura-Development` profile, and has [its own checks](verification/m1.md).
 The [Excalidraw trial](../experiments/excalidraw/README.md) also remains separate
 on port 3002. Neither data set is migrated or replaced.
 

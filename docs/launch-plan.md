@@ -1,8 +1,8 @@
 # Release plan
 
-Windows x64 first, then a [Mac installer](#mac-installer). Nothing has been
-published yet.
-Keep the [Windows acceptance checklist](windows-preview.md) with the build.
+Windows x64 and Macs with Apple silicon. Nothing has been published yet. Keep the
+acceptance checklist for [Windows](windows-preview.md#clean-machine-acceptance) or
+the [Mac](mac-preview.md#clean-mac-acceptance) with its build.
 
 ## Showcase
 
@@ -60,43 +60,33 @@ distinct from generation, which is off on new profiles.
 1. **Quality and privacy.** Test fresh and returning profiles, save,
    recovery, import, stacks, markup and search. Review dependencies,
    history, branches, author emails, issues, PRs, attachments and assets.
-2. **Windows x64 installer.** Package the Excalidraw application,
-   offline reader, fonts, notices and optional helpers. Keep development
-   shortcuts and profiles separate.
-3. **Clean-machine acceptance.** Install offline as a normal Windows user
-   without Node.js, Git, a checkout or providers. Test moving the project,
-   restart, recovery, clipboard, pinning and uninstall. A restricted PATH
-   on a development machine does not pass this gate.
+2. **Installers.** Package the Excalidraw application, offline reader, fonts,
+   notices and optional helpers for Windows x64 and Apple silicon. Keep
+   development shortcuts and profiles separate.
+3. **Clean-machine acceptance.** Install offline as a normal user without
+   Node.js, Git, a checkout or providers, on Windows and on a Mac. Test moving
+   the project, restart, recovery, clipboard, pinning and uninstall. A
+   restricted PATH on a development machine does not pass this gate. Either
+   build can be released first.
 4. **Record approved clips.** Record the reviewed stories on the tested
    build. Keep draft footage private.
-5. **Review together before publication.** Review the installer, checksum,
+5. **Review together before publication.** Review the installers, checksums,
    signing status, limits, notices, footage and repository exposure.
    Only after explicit approval, make the repository public and publish the
    reviewed release. Describe Mura as source-available under its
    [existing license](../LICENSE). Verify the public links signed out.
-6. **Mac installer.** It follows the Windows release, so neither holds up the
-   other. The work is listed below.
-7. **Linux.** Test it independently, and port or clearly mark the Windows-only
+6. **Linux.** Test it independently, and port or clearly mark the Windows-only
    parts before advertising native support.
 
 ## Mac installer
 
-The proposed first version is a disk image (`.dmg`) for Macs with Apple silicon.
+`npm run package:mac` builds a disk image, on your own Mac or on one of GitHub's.
+The [Mac preview](mac-preview.md) describes both. Before a release:
 
-1. **A Mac to build and test on.** The Windows installer is built and checked on
-   Windows, and none of that carries over.
-2. **Packaging.** Write a Mac counterpart to `scripts/package-windows.mjs`: the
-   app, a Mac icon, the notices and the disk image. Macs with Apple silicon only
-   start signed apps, so add at least a free ad-hoc signature.
-3. **Controls.** On a Mac, `Ctrl`+click opens the right-click menu, so selecting
-   single pictures needs `Cmd`+click. Check the other shortcuts, the window
-   buttons in the title bar, and copying pictures into other apps.
-4. **Windows-only parts.** Agent access, finding Blender and Codex, and finding or
-   installing ComfyUI only work on Windows. Port each one, or say clearly in the
-   app that it is missing.
-5. **First start.** Without a paid Apple developer account, macOS blocks the app
-   until the person allows it under **System Settings > Privacy & Security**
-   ([Apple's guide](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac)).
-   The download page has to explain this.
-6. **Clean-Mac test.** Repeat the [clean-PC checklist](windows-preview.md#clean-machine-acceptance)
+1. **Clean-Mac test.** Go through the [checklist](mac-preview.md#clean-mac-acceptance)
    on a Mac that has never had Mura or its tools.
+2. **First start.** Without a paid Apple developer account, macOS blocks the app
+   until the person allows it under **System Settings > Privacy & Security**. The
+   download page has to show the [steps](mac-preview.md#install).
+3. **ComfyUI.** Mura can only install it on Windows. The app says so, and the
+   download page should too.

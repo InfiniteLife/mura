@@ -31,10 +31,12 @@
     "test": "vitest run",
     "build": "npm run typecheck && electron-vite build",
     "package:win": "npm run setup:excalidraw && npm run typecheck && electron-vite build --mode preview && node scripts/package-windows.mjs",
+    "package:mac": "npm run setup:excalidraw && npm run typecheck && electron-vite build --mode preview && node scripts/package-macos.mjs",
     "build:legacy": "npm run typecheck && electron-vite build --mode legacy",
     "check:board": "node scripts/verify-board.cjs",
     "check:mcp": "node scripts/verify-board-mcp.mjs",
     "check:project": "node scripts/verify-project.cjs",
+    "check:mac": "node scripts/verify-mac.cjs",
     "check:workbench": "node scripts/verify-workbench.cjs",
     "check:notes": "node scripts/verify-note-layout.cjs"
   },

@@ -1,12 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { build } from 'vite'
+import { sha, stageApp } from './package-app.mjs'
 
 if (process.platform !== 'win32' || process.arch !== 'x64') throw Error('Build on Windows x64 with Node x64.')
 const run = (file, args, options = {}) => execFileSync(file, args, { windowsHide: true, stdio: 'inherit', ...options })
-const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
 const runtime = resolve('node_modules/electron/dist')
 if (readFileSync(join(runtime, 'version'), 'utf8').trim() !== pkg.devDependencies.electron) {
@@ -33,29 +31,11 @@ async function tool(tag, name, checksum) {
 await tool('nsis@1.2.1', 'nsis-bundle-3.12.tar.gz', '56997fdefe25e7928a1a68b4583d08b240b66cf660234053b20131a74cc082f4')
 await tool('win-codesign@1.1.0', 'rcedit-windows-2_0_0.zip', 'c66591ebe0919c60231f0bf79ff223e6504bfa69bc13edc1fa8bfc6177b73402')
 
-// No checkout, node_modules, desktop scripts, profiles or user media in the application.
 for (const name of readdirSync(runtime)) {
   if (name === 'resources') continue
   cpSync(join(runtime, name), join(stage, name === 'electron.exe' ? 'Mura.exe' : name), { recursive: true })
 }
-for (const path of ['LICENSE', 'resources/brand/mura.ico', 'scripts/mesh-preview.py',
-  'examples/generation/qwen-image-21-api.json', 'examples/generation/z-image-turbo-api.json',
-  'examples/generation/z-image-turbo-img2img-api.json', 'out/main/index.js', 'out/main/THIRD-PARTY.md',
-  'out/preload/index.cjs', 'out/renderer']) {
-  cpSync(path, join(app, path), { recursive: true })
-}
-cpSync('out/main/pdf-reader', join(app, 'out/pdf-reader'), { recursive: true })
-writeFileSync(join(app, 'package.json'), JSON.stringify({
-  name: 'mura-preview', productName: 'Mura Preview', version: pkg.version, main: pkg.main, type: 'module',
-}))
-await build({
-  configFile: false, publicDir: false, ssr: { noExternal: true },
-  define: { 'import.meta.muraProfile': JSON.stringify('Mura Preview') },
-  build: {
-    ssr: 'scripts/mura-mcp.mjs', outDir: join(app, 'scripts'), emptyOutDir: false,
-    license: { fileName: 'THIRD-PARTY.md' }, rollupOptions: { output: { entryFileNames: 'mura-mcp.mjs' } },
-  },
-})
+await stageApp(app, pkg, ['resources/brand/mura.ico'])
 const icon = resolve('resources/brand/mura.ico')
 run(join(work, 'rcedit-x64.exe'), [join(stage, 'Mura.exe'), '--set-icon', icon, '--set-version-string', 'ProductName', 'Mura Preview',
   '--set-version-string', 'FileDescription', 'Mura Preview', '--set-version-string', 'CompanyName', 'InfiniteLife',
