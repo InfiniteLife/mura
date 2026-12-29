@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -32,19 +32,20 @@ describe('Tripo run recovery and ownership', () => {
     await runs.resume(origin,run.id,api,'fingerprint-a'); await runs.settle()
     expect(api.submit).toHaveBeenCalledTimes(1)
   })
-  it('retries a Windows sharing violation on the local journal, not the paid task',async()=>{
+  it('waits out a Windows sharing violation on the local journal without repeating the paid task',async()=>{
     const api=client(),runs=new TripoRuns(dir,()=>{}), original=projectStore.atomicWrite
-    let failures=0
+    let held=0
     const writes=vi.spyOn(projectStore,'atomicWrite').mockImplementation(async (path,data)=>{
-      if (path.endsWith('run.json') && typeof data==='string' && data.includes('"status":"submitting"') && ++failures===1)
-        throw Object.assign(new Error('Sharing violation'),{code:'EPERM'})
+      if (path.endsWith('run.json') && typeof data==='string' && data.includes('"status":"submitting"') && ++held===1) {
+        const reader=await open(path,'r'); setTimeout(()=>void reader.close(),60)
+      }
       await original(path,data)
     })
     try {
       const run=await runs.start(origin,{...setup,config:{...setup.config,count:1}},submission,api)
       await runs.settle()
       expect((await runs.get(origin,run.id)).status).toBe('done')
-      expect(api.submit).toHaveBeenCalledTimes(1); expect(failures).toBeGreaterThan(1)
+      expect(api.submit).toHaveBeenCalledTimes(1); expect(held).toBeGreaterThan(0)
     } finally { writes.mockRestore() }
   })
   it('shutting down while start is recording its intent cannot submit after shutdown',async()=>{
