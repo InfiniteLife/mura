@@ -8,7 +8,7 @@ Ask an agent working in another repository to use your boards as a visual log:
 
 ## Connect
 
-1. On Windows, use the normal [development setup](../README.md#development)
+1. On Windows, use the normal [development setup](development.md#setup)
    with Node 24. Relaunch Mura after updating. Open a saved project.
 2. Saved projects start with **Read and append** (active board only for writes).
    To allow agents to add sections without switching tabs, choose **Settings >
@@ -17,7 +17,7 @@ Ask an agent working in another repository to use your boards as a visual log:
    choice per project on this computer across tab switches and restarts.
    When sharing is active, the **Agents** button in the bottom bar opens those
    settings. This shows the permission, not whether an agent is connected.
-3. Use the [one-line agent prompt](../README.md#install-mura-mcp-with-your-agent)
+3. Use the [one-line agent prompt](#install-with-your-agent)
    or register the server with your client once per checkout. For Codex, the
    dialog shows the command for this checkout. Example:
 
@@ -35,6 +35,21 @@ The server can start before Mura. Switching projects disconnects the old
 project and applies the new project's access choice. Quitting Mura stops
 access. There is no need for the older `--board-feed` switch, an API key,
 Tripo, or the image generation tool.
+
+## Install with your agent
+
+With Mura set up and a saved project open, paste this line into your agent's
+chat, even from another repository:
+
+```text
+Install Mura's board MCP (https://github.com/InfiniteLife/mura) for this agent. Find my local Mura checkout or ask me for its path. Register a stdio server named mura using Node.js 24 with the absolute path to scripts/mura-mcp.mjs as its only argument. Verify with list_boards without editing any boards, or tell me if I need to start a new session first.
+```
+
+For Codex, you can instead run this once in PowerShell from the Mura checkout:
+
+```powershell
+codex mcp add mura -- node "$PWD\scripts\mura-mcp.mjs"
+```
 
 ## Using the tools
 

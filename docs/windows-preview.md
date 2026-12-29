@@ -1,9 +1,9 @@
-# Private Windows x64 preview
+# Windows x64 preview
 
 ## Build
 
 From a Windows x64 checkout with Node 24, npm and Git, install the locked
-dependencies with `npm ci` and set up Electron per the README. Run
+dependencies with `npm ci` and run `npm run setup:electron`. Then run
 `npm run package:win`. The task checks the pinned Excalidraw build, typechecks
 and builds the default application. It downloads hash-pinned NSIS and rcedit
 archives on first use. No signing service or publisher is contacted.
@@ -65,4 +65,4 @@ Record the build hash, OS build, account type, results and any warnings.
    binaries are gone and the moved project and media remain. Reinstall
    and reopen that project. Report any failure with its exact step.
 
-Keep the installer private until this checklist and the release review pass.
+Don't publish the installer until this checklist and the release review pass.
