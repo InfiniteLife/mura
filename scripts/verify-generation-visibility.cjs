@@ -90,7 +90,7 @@ module.exports = async (app, page, { jobId, nativeFocus = false }) => {
   // Playwright actionability checks may exceed the dwell in a hidden window.
   await away()
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await page.getByRole('dialog', { name: 'Cache settings', exact: true }).waitFor()
+  await page.getByRole('dialog', { name: 'Settings', exact: true }).waitFor()
   await fit()
   await unread('An open settings dialog must not count as looking at results')
   await page.keyboard.press('Escape')
