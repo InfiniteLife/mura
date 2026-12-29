@@ -1,7 +1,7 @@
 # Mura Workbench
 
-How boards, tabs, notes, snapping, item details and image stacks work, and how
-Mura keeps large boards quick. For files on disk, see
+How boards, tabs, notes, snapping, item details, image stacks and layers work, and
+how Mura keeps large boards quick. For files on disk, see
 [project saving](project-saving.md).
 
 ## Interaction
@@ -94,6 +94,43 @@ Mura keeps large boards quick. For files on disk, see
 - Stacking changes are saved with the board and support Undo. Expanding and
   previewing are local to the current view. Copying or duplicating a cover
   copies the visible image, not the entire archive.
+
+## Layers
+
+- Choose **Layers** in the bottom bar, or its tab beside **Details** in the side
+  panel. Click a layer to draw over the board with the pen. The eraser removes
+  strokes from that layer only; images, notes and shapes underneath stay as they are.
+- **+** adds a layer. Each row can hide or lock its layer, and its menu renames,
+  clears or removes it. Clearing and removing ask first.
+- **Undo layer edit** and **Redo** cover layer changes made since the board was
+  opened. While drawing on a layer, Ctrl+Z does the same.
+- Choose **Board content**, or any board tool such as text or arrow, to work on the
+  board itself again.
+- Layers are for drawing over references. They do not set the stacking order of
+  images and shapes.
+
+## Size Matching
+
+- Alt+click an image to pick its size on the board. Then select other images and
+  press Alt+R to fit each one inside that size, around its own center. Proportions,
+  crop, rotation and original files stay the same, and locked images are skipped.
+  One Undo restores them all. Alt-drag still duplicates.
+- The picked size works across boards until Mura closes.
+- **Auto-fit imports** in the bottom bar also fits new images from files, drops and
+  other apps. It is off by default, and without a picked size imports keep their
+  usual size. Images copied from a board keep their own size.
+
+## Copying
+
+- Ctrl+C on one image copies a full-resolution PNG. JPEG and WebP images are
+  converted for the clipboard only.
+- With several images selected, Ctrl+C or **Copy images as files** in the
+  right-click menu copies the original files separately. The other app has to accept
+  pasted files.
+- Pasting back into Mura keeps the names, sizes and layout.
+- Alt+C copies the file path of the selected image, PDF or model, and Alt+Shift+C
+  its file URI. Both are also buttons in **Details**. The board has to be saved in a
+  project first.
 
 ## Boundaries
 
