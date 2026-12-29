@@ -154,7 +154,16 @@ async function checkEmptyAndSingle() {
   await button('Remove empty stack').click(); await stack(empty.id).waitFor({ state: 'detached' })
   await page.keyboard.press('Control+z'); await stack(empty.id).locator('.stack-frame').waitFor()
 
-  await click('a'); await button('Make stack').click()
+  // Beside the editor's properties panel, the whole button must stay visible and clickable.
+  const home = await camera(), look = async (...view) => {
+    await page.evaluate(([scrollX, scrollY, value]) =>
+      window.trial.api.updateScene({ appState: { scrollX, scrollY, zoom: { value } }, captureUpdate: 'NEVER' }), view)
+    await page.waitForFunction(x => window.trial.api.getAppState().scrollX === x, view[0])
+  }
+  await look(-20, 40, 1); await click('a')
+  const action = await button('Make stack').boundingBox(), panel = await page.locator('.App-menu__left').boundingBox()
+  assert.ok(action.x >= panel.x + panel.width, 'The properties panel does not cover the stack actions')
+  await button('Make stack').click(); await look(...home)
   await stack('a').locator('.stack-frame').waitFor()
   const single = (await scene()).find(e => e.id === 'a')
   assert.equal(single.fileId, 'png-a'); assert.deepEqual(versions(single), [])

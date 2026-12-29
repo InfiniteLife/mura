@@ -5,7 +5,7 @@
 .stack-lines :is(path, rect) { stroke-width: 1; vector-effect: non-scaling-stroke; }
 .stack-count { position: absolute; right: 6px; top: 4px; color: #e5dfd4; text-shadow: 0 1px 3px #151515; font-size: 11px; }
 .stack-caption { position: absolute; inset: auto 5px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; align-content: center; text-align: center; color: #cdc7bc; }
-.stack-actions { position: absolute; display: flex; align-items: center; gap: 5px; white-space: nowrap; transform: scale(var(--stack-ui-scale, 1)) translateY(-100%); transform-origin: left top; font-size: 11px; }
+.stack-actions { position: absolute; display: flex; align-items: center; gap: 5px; white-space: nowrap; transform: scale(var(--stack-ui-scale, 1)) translate(var(--stack-actions-shift, 0px), -100%); transform-origin: left top; font-size: 11px; }
 .stack-actions > span { color: #aaa59d; }
 .stack-actions button { pointer-events: auto; padding: 4px 6px; color: #c0bab0; font-size: inherit; }
 .stack-actions > span { padding-right: 6px; border-right: 1px solid #82796855; }
