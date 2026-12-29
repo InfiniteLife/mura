@@ -297,18 +297,23 @@ async function run() {
   await page.getByRole('button', { name: 'New folder', exact: true }).click(); await form('Design', 'Characters')
   await page.getByRole('button', { name: 'Board actions: Hero references', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Move to folder', exact: true }).click(); await form(null, 'Characters / Design')
-  const organized = JSON.parse(await readFile(join(root, 'project.json'), 'utf8'))
-  assert.equal(organized.boards.find(b => b.id === hero.id).folderId, organized.folders.find(f => f.name === 'Design').id)
+  const organized = JSON.parse(await readFile(join(root, 'project.json'), 'utf8')), design = organized.folders.find(f => f.name === 'Design').id
+  assert.equal(organized.boards.find(b => b.id === hero.id).folderId, design)
   await page.screenshot({ path: join(output, 'organized.png') })
   await entry('Design').focus(); await page.keyboard.press('F2'); await form('Visual design')
-  await entry('Hero references').dragTo(entry('BOARDS'))
-  await saved()
-  assert.equal(JSON.parse(await readFile(join(root, 'project.json'), 'utf8')).boards.find(b => b.id === hero.id).folderId, null)
-  await entry('Hero references').dragTo(entry('Visual design'))
-  await saved()
-  assert.equal(JSON.parse(await readFile(join(root, 'project.json'), 'utf8')).boards.find(b => b.id === hero.id).folderId, organized.folders.find(f => f.name === 'Design').id)
-  await entry('Visual design').dragTo(entry('BOARDS')); await saved()
-  await entry('Visual design').dragTo(entry('Characters')); await saved()
+  // "Saved" can still be showing from the move before, so wait for the project file.
+  const inFolder = async (id, parent) => {
+    for (const end = Date.now() + 5000; ;) {
+      const project = JSON.parse(await readFile(join(root, 'project.json'), 'utf8')), entry = [...project.boards, ...project.folders].find(e => e.id === id)
+      if ((entry.folderId ?? entry.parentId ?? null) === parent) return
+      assert.ok(Date.now() < end, `${entry.name} was not moved`)
+      await page.waitForTimeout(20)
+    }
+  }
+  await entry('Hero references').dragTo(entry('BOARDS')); await inFolder(hero.id, null)
+  await entry('Hero references').dragTo(entry('Visual design')); await inFolder(hero.id, design)
+  await entry('Visual design').dragTo(entry('BOARDS')); await inFolder(design, null)
+  await entry('Visual design').dragTo(entry('Characters')); await inFolder(design, hero.folderId)
   const beforeCycle = await readFile(join(root, 'project.json'), 'utf8')
   await entry('Characters').dragTo(entry('Visual design'))
   assert.equal(await readFile(join(root, 'project.json'), 'utf8'), beforeCycle)
@@ -319,7 +324,7 @@ async function run() {
   assert.equal(await page.getByRole('menu').count(), 0)
   await entry('Visual design').focus(); await page.keyboard.press('Shift+F10')
   await page.getByRole('menuitem', { name: 'New board', exact: true }).click()
-  assert.equal(await page.getByLabel('Location', { exact: true }).inputValue(), organized.folders.find(f => f.name === 'Design').id)
+  assert.equal(await page.getByLabel('Location', { exact: true }).inputValue(), design)
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await entry('Hero references').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Rename', exact: true }).click()
