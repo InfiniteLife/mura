@@ -23,7 +23,7 @@ export function useImageSizePicker(api: ExcalidrawImperativeAPI | null, containe
     // Use the editor's gesture result: Alt-drag and Alt-resize must retain their native behavior.
     if (!click || !ready() || click.revision !== revision || click.state !== state || event.type !== 'pointerup' || event.button !== 0 || state.drag.hasOccurred || state.hit.hasBeenDuplicated || state.resize.isResizing || state.boxSelection.hasOccurred) return
     picked.current = click.size
-    message(`Picked size: ${Number(click.size.width.toFixed(1))} x ${Number(click.size.height.toFixed(1))} units. Select images and press Alt+R to fit.`)
+    message(`Picked ${Number(click.size.width.toFixed(1))} x ${Number(click.size.height.toFixed(1))}. Alt+R fits selected images.`)
   })
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (!api || !event.altKey || event.code !== 'KeyR' || event.ctrlKey || event.metaKey || event.shiftKey || !ready() || boardShortcutBlocked(api, event.target) || !(event.target instanceof Node) || !container.current?.contains(event.target)) return

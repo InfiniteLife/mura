@@ -147,6 +147,15 @@ async function run() {
   const [disabled] = await importPngs([['disabled.png', 32, 16]])
   assert.deepEqual([disabled.width, disabled.height], [32, 16])
   console.log('PASS Auto-fit imports uses picked board units for the whole batch in one undo; off or no sample keeps normal sizing')
+  // A long status message in a narrow window must not add a row to the bottom bar and shrink the board.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800))
+  await page.waitForFunction(() => innerWidth === 1280)
+  await page.getByRole('status').filter({ hasText: /^Saved$/ }).waitFor()
+  const barHeight = () => page.locator('.bottom-bar').evaluate(el => el.clientHeight), quiet = await barHeight(), image = await center('portrait')
+  await page.keyboard.down('Alt'); await page.mouse.click(image.x, image.y); await page.keyboard.up('Alt')
+  await page.getByRole('status').filter({ hasText: 'Alt+R' }).waitFor()
+  assert.equal(await barHeight(), quiet, 'The size message must not resize the board')
+  console.log('PASS The bottom bar keeps its height while it shows a long message')
   assert.deepEqual(errors, [])
   await close()
 }

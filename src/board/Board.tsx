@@ -637,7 +637,7 @@ export function Board() {
         focusPrompt={promptFocus === selected[0].id} promptFocused={() => setPromptFocus(null)}
         run={id => void generation.run(id)} cancel={job => void generation.cancel(job)} importResult={job => void generation.importResult(job)} /> : undefined} />}
     </div>
-    <footer className="bottom-bar"><div className="save-status"><span className={`status-dot ${error ? 'failed' : ''}`} /><span role="status">{message}</span></div>
+    <footer className="bottom-bar"><div className="save-status"><span className={`status-dot ${error ? 'failed' : ''}`} /><span role="status" title={message}>{message}</span></div>
       <Notifications error={error} errorVersion={workspace.errorVersion} warning={[workspace.cacheWarning, toolWarning].filter(Boolean).join('\n')} />
       {mcp.mode !== 'off' && <button className="snap-toggle" onClick={() => setSettingsOpen('Agents')}
         title="Local agent permissions for this project. Change or turn off in Settings > Agents.">Agents: {sharingLabels[mcp.mode]}</button>}

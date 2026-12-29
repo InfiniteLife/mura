@@ -101,7 +101,8 @@ button.primary:hover:not(:disabled) { background: #e5cba4; color: #201c16; }
 .canvas-empty p { color: var(--muted); }
 .canvas-empty button { border-color: #585044; }
 .bottom-bar { min-height: 38px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 0 14px; background: #202226; border-top: 1px solid var(--border); font-size: 11px; color: #9b9fa6; }
-.save-status { display: flex; align-items: center; min-width: 0; }
+/* A long message is shortened. Letting it wrap would add a second row and resize the board. */
+.save-status { display: flex; align-items: center; flex: 1 1 110px; min-width: 0; max-width: max-content; }
 .save-status [role=status] { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .status-dot { flex-shrink: 0; margin-right: 6px; }
 .status-dot.failed { background: #f2a29c; }
