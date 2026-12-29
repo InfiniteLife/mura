@@ -1,9 +1,12 @@
-# Mura public preview
+# Release plan
 
-Windows x64 first. This is a private candidate, not a public download.
+Windows x64 first. Nothing has been published yet.
 Keep the [Windows acceptance checklist](windows-preview.md) with the build.
 
 ## Showcase
+
+The [README](../README.md) shows each interface idea as a short silent loop.
+The stories below are for longer clips with captions.
 
 **One character, four short decisions.** Follow Neroli, a dragon alchemist
 with a red dress, a saffron bow and a vial of bottled sunlight. Begin on
@@ -41,8 +44,7 @@ distinct from generation, which is off on new profiles.
 
 ### Before recording
 
-- Review the actual artwork, brief and shot list. Credit AI-assisted
-  illustration separately from the board workflow. Use only original or
+- Review the actual artwork, brief and shot list. Use only original or
   cleared assets and verify permissions for public use. Keep source prompts,
   private reference images, user boards and media out of the repository.
 - Use the installed candidate, a fresh profile and a dedicated demo project.
@@ -57,7 +59,7 @@ distinct from generation, which is off on new profiles.
 1. **Quality and privacy.** Test fresh and returning profiles, save,
    recovery, import, stacks, markup and search. Review dependencies,
    history, branches, author emails, issues, PRs, attachments and assets.
-2. **Private Windows x64 installer.** Package the Excalidraw application,
+2. **Windows x64 installer.** Package the Excalidraw application,
    offline reader, fonts, notices and optional helpers. Keep development
    shortcuts and profiles separate.
 3. **Clean-machine acceptance.** Install offline as a normal Windows user
@@ -67,7 +69,7 @@ distinct from generation, which is off on new profiles.
 4. **Record approved clips.** Record the reviewed stories on the tested
    build. Keep draft footage private.
 5. **Review together before publication.** Review the installer, checksum,
-   signing status, limits, notices, footage, credits and repository exposure.
+   signing status, limits, notices, footage and repository exposure.
    Only after explicit approval, make the repository public and publish the
    reviewed release. Describe Mura as source-available under its
    [existing license](../LICENSE). Verify the public links signed out.

@@ -2,7 +2,7 @@
 
 ## Scope
 
-This is Mura, the game-development workspace app, not Lithweave or an Unreal plugin.
+This is Mura, a desktop reference board for game development, not an Unreal plugin.
 Read `docs/feature-inventory.md` and `docs/roadmap.md` before proposing product changes.
 Electron and Excalidraw are decided. Other proposed technical choices must not be
 represented as user-approved decisions until reviewed. The original tldraw plan

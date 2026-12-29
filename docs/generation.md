@@ -176,7 +176,7 @@ stored locally on this computer, not in the project.
 ### Codex
 
 - Install a Codex CLI with app-server and built-in image generation support, then
-  sign in with ChatGPT. The verified version for this slice was 0.167.0.
+  sign in with ChatGPT. The verified version was 0.167.0.
 - On Windows, automatic location checks the standard npm installation, the currently
   registered Codex desktop app, then the per-user standalone CLI. This setting is
   shared by all boards. An explicitly chosen executable takes precedence: if it

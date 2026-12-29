@@ -160,5 +160,5 @@ require their own reviewed design. The development snapshot remains explicit,
 origin-specific and isolated from both the old app and trial profiles.
 
 The generated public assets retain Excalidraw's LICENSE and font notices.
-These do not replace a complete dependency/license review before distribution;
-Mura's own license and release packaging are still undecided.
+These do not replace a complete dependency/license review before distribution.
+Mura's own code is covered by the [project license](../../LICENSE).
