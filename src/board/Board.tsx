@@ -39,6 +39,7 @@ import { useGenerationEditing } from './useGenerationEditing'
 import { itemAtPoint, lastEditingConfig, selectedSetup } from './generationEditing'
 import { useImageSizePicker } from './useImageSizePicker'
 import { useImageSelection } from './useImageSelection'
+import { useBoardPaste } from './useBoardPaste'
 import { ImageStacks } from './ImageStacks'
 import { makeImageStack, stackVersions } from './imageStackActions'
 import { withoutImageStack } from '../shared/imageStack'
@@ -164,6 +165,7 @@ export function Board() {
   const leaveComfy = () => setComfyTab(current => current === 'active' ? 'background' : current)
   const editing = useGenerationEditing(api, container, boardBusy, editImage, navigation.visitGenerator, setError, () => void run(copySelectedImages), id => setRevealStack([id]), imageNodesActive)
   const pickedSize = useImageSizePicker(api, container, workspace.revision, () => !boardBusy && !importing.current && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision && workspace.isCurrent(workspace.revision), setMessage)
+  useBoardPaste(api, container)
   useImageSelection(api, container, workspace.revision, () => !boardBusy && !importing.current && applied.current.mount === workspace.mount && applied.current.revision === workspace.revision && workspace.isCurrent(workspace.revision))
   function editImage(id: string) {
     if (!api || boardBusy || !imageNodesActive) return

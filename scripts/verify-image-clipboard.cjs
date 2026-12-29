@@ -17,9 +17,21 @@ async function run() {
     for (const item of await clipboard.read()) {
       const data = {}
       for (const type of item.types) data[type] = await item.getType(type)
-      globalThis.previousClipboard.push(new ClipboardItem(data))
+      if (item.types.length) globalThis.previousClipboard.push(new ClipboardItem(data))
     }
   })
+  const pasteFile = () => page.evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = 96; c.height = 64
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#4283a4'; ctx.fillRect(0, 0, 96, 64)
+    const blob = await new Promise(resolve => c.toBlob(resolve))
+    const data = new DataTransfer(); data.items.add(new File([blob], 'external.png', { type: 'image/png' }))
+    document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  })
+  await page.waitForFunction(() => document.activeElement.matches('.excalidraw'))
+  await pasteFile(); await page.waitForFunction(() => window.trial.api.getSceneElements().length === 1)
+  await page.mouse.move(100, 400); await page.getByRole('button', { name: 'Grid snap' }).focus()
+  await pasteFile(); await page.waitForFunction(() => window.trial.api.getSceneElements().length === 2)
+  console.log('PASS The first paste needs no pointer over the board, and works while a button outside the board has the focus')
   await page.evaluate(native => {
     window.copied = []
     const write = navigator.clipboard.write.bind(navigator.clipboard)
@@ -36,7 +48,7 @@ async function run() {
     api.history.clear(); document.querySelector('.excalidraw').focus()
   }, native)
   await page.waitForFunction(() => window.trial.api.getAppState().selectedElementIds.image)
-  await page.keyboard.press('Control+c')
+  await page.keyboard.press('ControlOrMeta+c')
   await page.waitForFunction(() => window.copied.length)
   const copied = await page.evaluate(async () => {
     const item = window.copied[0]
@@ -53,7 +65,7 @@ async function run() {
   console.log('PASS Single-image Ctrl+C offers full-resolution PNG without JSON text')
   const bounds = await page.locator('canvas.interactive').boundingBox()
   await page.mouse.move(bounds.x + bounds.width - 100, bounds.y + bounds.height - 120)
-  if (native) await page.keyboard.press('Control+v')
+  if (native) await page.keyboard.press('ControlOrMeta+v')
   else await page.evaluate(async () => {
     const data = new DataTransfer(); data.items.add(new File([await window.copied[0].getType('image/png')], 'image.png', { type: 'image/png' }))
     document.querySelector('.excalidraw').focus()
@@ -63,7 +75,7 @@ async function run() {
   const images = await page.evaluate(() => window.trial.api.getSceneElements())
   for (const key of ['width', 'height', 'angle', 'scale', 'fileId', 'customData']) assert.deepEqual(images[1][key], images[0][key], `Internal paste preserves ${key}`)
   assert.notEqual(images[1].id, images[0].id)
-  await page.keyboard.press('Control+z')
+  await page.keyboard.press('ControlOrMeta+z')
   await page.waitForFunction(() => window.trial.api.getSceneElements().length === 1)
   console.log('PASS Mura paste keeps displayed geometry, original file, name and generator provenance with new identity and Undo')
   const point = await page.evaluate(() => {
@@ -75,18 +87,12 @@ async function run() {
   await page.getByText('Paste', { exact: true }).click()
   await page.waitForFunction(() => window.trial.api.getSceneElements().length === 2)
   assert.equal(await page.evaluate(() => window.trial.api.getSceneElements()[1].customData.name), 'Reference.png')
-  await page.keyboard.press('Control+z')
+  await page.keyboard.press('ControlOrMeta+z')
   await page.waitForFunction(() => window.trial.api.getSceneElements().length === 1)
   console.log('PASS Native context-menu Paste also restores image board properties')
   await page.mouse.move(bounds.x + bounds.width - 100, bounds.y + bounds.height - 120)
-  await page.evaluate(async () => {
-    const c = document.createElement('canvas'); c.width = 96; c.height = 64
-    const ctx = c.getContext('2d'); ctx.fillStyle = '#4283a4'; ctx.fillRect(0, 0, 96, 64)
-    const blob = await new Promise(resolve => c.toBlob(resolve))
-    const data = new DataTransfer(); data.items.add(new File([blob], 'external.png', { type: 'image/png' }))
-    document.querySelector('.excalidraw').focus()
-    document.querySelector('canvas.interactive').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
-  })
+  await page.evaluate(() => document.querySelector('.excalidraw').focus())
+  await pasteFile()
   await page.waitForFunction(() => window.trial.api.getSceneElements().length === 2)
   const external = await page.evaluate(() => window.trial.api.getSceneElements()[1])
   assert.deepEqual([external.customData.sourceWidth, external.customData.sourceHeight], [96, 64])
@@ -102,7 +108,7 @@ async function run() {
     window.copied = []; document.querySelector('.excalidraw').focus()
   })
   await page.waitForFunction(() => window.trial.api.getAppState().selectedElementIds.image)
-  await page.keyboard.press('Control+c')
+  await page.keyboard.press('ControlOrMeta+c')
   await page.waitForFunction(() => window.copied.length)
   const jpegSize = await page.evaluate(async () => {
     const bitmap = await createImageBitmap(await window.copied[0].getType('image/png'))
@@ -123,7 +129,7 @@ run().catch(error => { console.error(error); process.exitCode = 1 }).finally(asy
       else clipboard.clear()
       return true
     }, { type, expected })
-    console.log(restored ? 'PASS Previous Windows clipboard contents restored' : 'Clipboard changed externally or no test copy completed; left current contents untouched')
+    console.log(restored ? 'PASS Previous clipboard contents restored' : 'Clipboard changed externally or no test copy completed; left current contents untouched')
   }
   const closed = page.waitForEvent('close')
   await app.evaluate(({ BrowserWindow, dialog }) => { dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false }); BrowserWindow.getAllWindows()[0].close() })
