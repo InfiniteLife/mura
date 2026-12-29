@@ -95,6 +95,5 @@ on port 3002. Neither data set is migrated or replaced.
   the patched editor is built and checked.
 - [Image-count scaling](research/2026-11-15-excalidraw-image-scaling.md): measured
   results and their limits.
-- [First board design](superpowers/specs/2026-11-14-first-desktop-board-design.md)
-  and [its plan](superpowers/plans/2026-11-14-first-desktop-board.md): the original
-  tldraw version, kept as history.
+- [Layers mockup](designs/layers-concept-2026-11-17.png): the concept the Layers
+  panel was built from.
