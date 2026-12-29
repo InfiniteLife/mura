@@ -1,8 +1,8 @@
 # Mura Workbench
 
-Implements the agreed combination of project organization, notes, dotted grid and
-selected-item information. The existing Electron/Excalidraw architecture and
-version-1 project format remain intact. No user-data migration is performed.
+How boards, tabs, notes, snapping, item details and image stacks work, and how
+Mura keeps large boards quick. For files on disk, see
+[project saving](project-saving.md).
 
 ## Interaction
 
@@ -97,8 +97,8 @@ version-1 project format remain intact. No user-data migration is performed.
 
 ## Boundaries
 
-No cloud, dependency graph, image generation, 3D viewers, destructive deletion,
-or placeholder future tabs. Copy board as project copies the current board only;
+There is no cloud sync, dependency graph or command to delete a board.
+Copy board as project copies the current board only;
 the portable project folder can be copied to duplicate the whole project.
 Tabs list open boards, not resident editor instances. Board undo history does
 not span switches. Native SDK drawing tools remain available rather than being

@@ -1,9 +1,9 @@
 # Project Saving
 
-The user approved project folders, readable JSON, copied original assets,
-local-only view settings, autosave/Ctrl+S and recovery on 2026-11-15.
-The saving foundation is now used by the [multi-board workbench](workbench.md).
-Dependency graphs remain a separate future slice.
+A project is a folder with readable JSON and copies of your original files.
+Edits save automatically, Ctrl+S saves right away, and the previous version of
+each board is kept for recovery. View settings such as the camera position stay
+on your computer. One project can hold [several boards](workbench.md).
 
 ## Use
 
@@ -58,7 +58,7 @@ Project/
   the board to its ordinary version on save; existing boards need no migration.
 - Asset references: SHA-256, MIME type and original creation value. Files contain
   original bytes, not resized exports or base64 strings. Repeated content shares
-  an asset file. The first slice supports PNG, JPEG and WebP.
+  an asset file. PNG, JPEG and WebP are supported.
 - Original images are kept even after deletion from the current scene, so recovery
   can still load them. Automatic asset cleanup is intentionally not implemented.
 - App-profile `project-views/<project-id>-<board-id>.json` contains camera and theme.
@@ -120,7 +120,7 @@ Before saving, Mura checks whether the active board or manifest changed external
 If so it stops instead of overwriting the change. Close Mura before switching Git
 branches, editing managed media or opening the same project in another instance.
 There is no cross-process transaction lock, filesystem watcher or collaborative
-merge support in this slice. Original assets are hash-checked on the first load or
+merge support. Original assets are hash-checked on the first load or
 after their file identity, size, or modification/change timestamps change. Warm
 switches reuse verified bytes only after those file checks; explicit project open
 clears the native image cache. Ordinary autosave does not rehash every unchanged
@@ -149,4 +149,4 @@ itself. These checks are not a broad performance or sudden-power-loss campaign.
 
 Verified on 2026-11-15: 33 unit tests, 9 project interaction checks and 10 existing
 board checks passed. Type checking and the default build passed. The legacy build
-and a development-server renderer smoke were also checked during this slice.
+and a development-server renderer smoke were also checked.
