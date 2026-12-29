@@ -16,6 +16,8 @@ const paths = {
   chevron: 'm9 5 7 7-7 7',
   more: 'M5 12h.01 M12 12h.01 M19 12h.01',
   note: 'M5 3h14v13l-5 5H5z M14 21v-6h5 M8 8h8 M8 11h6',
+  mesh: 'm12 3 8 4.5v9L12 21l-8-4.5v-9z M4 7.5l8 4.5 8-4.5 M12 12v9',
+  step: 'M8 7h8v10H8z M2 12h6 M16 12h6',
   image: 'M3 4h18v16H3z m0 12 5-5 5 5 3-3 5 5 M15 8h.01',
   details: 'M3 4h18v16H3z M14 4v16 M17 8h1 M17 12h1',
   fit: 'M9 3H3v6 M15 3h6v6 M3 15v6h6 M21 15v6h-6',
