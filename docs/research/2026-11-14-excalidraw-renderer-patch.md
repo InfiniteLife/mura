@@ -1,6 +1,6 @@
 # Targeted Excalidraw Renderer Experiment
 
-2026-11-14. User-approved follow-up to the original-image feasibility trial.
+2026-11-14. Follow-up to the original-image feasibility trial.
 Scope: investigate a narrow fix for the reproduced detail loss and dark-mode
 color shifts. No production engine selection, board migration, or broad fork.
 

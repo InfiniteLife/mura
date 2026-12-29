@@ -1,6 +1,6 @@
 # Board Engine Review
 
-Date: 2026-11-14. Status: source review, followed by a user-approved disposable
+Date: 2026-11-14. Status: source review, followed by a disposable
 [integration trial](2026-11-14-excalidraw-trial.md), not an engine selection.
 Further tldraw-specific work is on hold while this choice is reconsidered.
 The existing Electron shell and original browser demo are preserved.
@@ -24,7 +24,7 @@ and behavior that cannot be assumed present in the published package.
 Excalidraw is MIT licensed. Personal use, modification, open-source distribution,
 and commercial sale are permitted subject to retaining the copyright/license
 notice. The license does not require an on-canvas badge or paid production key.
-This addresses the user's objection to tldraw's production-license warning.
+This avoids tldraw's production-license warning.
 Dependencies still need normal notice handling.
 
 Source: [Excalidraw license](https://github.com/excalidraw/excalidraw/blob/master/LICENSE).
@@ -142,7 +142,7 @@ Before committing to it, a small integration check should answer only: can we
 import several full-resolution images without changing their bytes, keep pleasant
 initial sizing, copy/reopen reliably, and host one simple interactive embed via
 the supported API? This is not a benchmark campaign or implementation of future
-features. The user subsequently approved that check; see the linked trial results.
+features. That check was done next; see the linked trial results.
 
 Choose a custom Konva-based reference board instead if Mura-specific media objects
 and interactions are the primary product and we accept owning editor maturity.
