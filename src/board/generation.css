@@ -9,7 +9,7 @@
 .generation-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
 .generation-provider { font-size: 10px; border: 1px solid #45433e; padding: 3px 7px; border-radius: 20px; color: #bcb8ae; }
 .generation-node-bottom > button { padding: 5px 7px; color: #ecd4ae; font-size: 11px; pointer-events: auto; }
-.generation-node-status { position: absolute; top: calc(100% + 12px); left: 0; width: 100%; text-align: center; font-size: 11px; color: #969a9f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.generation-node-status { position: absolute; top: calc(100% + 12px); left: 50%; max-width: 100%; transform: translateX(-50%); padding: 2px 8px; border-radius: 20px; background: #1c1d20; font-size: 11px; color: #a3a6ab; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .generation-node progress { position: absolute; left: 24px; bottom: 2px; width: calc(100% - 48px); height: 3px; accent-color: #a6b38f; }
 .generation-input, .generation-output { position: absolute; left: calc(50% - 5px); top: -5px; width: 10px; height: 10px; background: #292a2c; border: 1px solid #cfb583; border-radius: 50%; }
 .generation-output { top: auto; bottom: -5px; }
@@ -27,10 +27,12 @@
 .generation-connection-port { fill: #292a2c; stroke: #cfb583; stroke-width: 1; }
 .generation-connected-item { fill: none; stroke: #c7ac78; stroke-width: 1; stroke-dasharray: 4 4; opacity: .7; }
 .generation-endpoint { z-index: 3; box-shadow: 0 0 0 3px #171819; }
-.generation-results { position: absolute; border: 1px solid #555047; border-radius: 12px; }
-.generation-results-heading { position: absolute; left: 12px; right: 12px; top: 2px; height: 34px; display: flex; align-items: center; gap: 10px; color: #aaa69c; font-size: 11px; }
-.generation-results-heading button { pointer-events: auto; padding: 4px; font-size: 11px; }
-.generation-results-heading span { margin-left: auto; }
+.generation-results { position: absolute; outline: 1px solid #555047; outline-offset: -1px; border-radius: 12px; }
+/* Two equal halves; the gap between them is where the connection handle sits. */
+.generation-results-heading { position: absolute; left: 12px; right: 12px; top: 2px; height: 34px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 30px; color: #aaa69c; font-size: 11px; }
+.generation-results-heading button { pointer-events: auto; padding: 4px; font-size: 11px; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.generation-results-heading > div { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
+.generation-results-heading > div > button { margin-left: auto; }
 .generation-result-wire { position: absolute; width: 1px; height: 1px; overflow: visible; }
 .generation-result-wire path { fill: none; stroke: #756b57; stroke-width: 1; }
 .generation-details { font-size: 12px; }
