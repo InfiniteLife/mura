@@ -118,8 +118,8 @@ at first. Only continue with an installer that comes from this repository.
 | Mac: "Mura Preview" Not Opened | Choose **Done**, not **Move to Trash**. Open **System Settings > Privacy & Security**, choose **Open Anyway** twice and enter your password |
 
 New, unsigned programs are sometimes mistaken for a virus. During testing, Microsoft
-Defender blocked the Windows installer once and accepted the same file within the
-hour.
+Defender blocked one build of the Windows installer and accepted the same file within
+the hour.
 
 ### Not tested on a Mac: image generation
 

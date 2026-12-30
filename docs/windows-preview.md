@@ -22,9 +22,9 @@ projects and settings stay.
 ### If your antivirus reports a virus
 
 New programs without a signature are sometimes mistaken for a virus. On December 30,
-2026, Microsoft Defender blocked this installer on one clean PC and accepted the same
-file within the hour. So wait an hour and download it again. If Defender still blocks
-it and you trust this repository, make an exception:
+2026, Microsoft Defender blocked one build of this installer on a clean PC and accepted
+the same file within the hour. So wait an hour and download it again. If Defender still
+blocks it and you trust this repository, make an exception:
 
 1. Open **Windows Security > Protection history** and select the entry for the
    installer. Under **Actions**, choose **Allow on device** or **Allow**. If there is
