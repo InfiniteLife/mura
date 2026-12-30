@@ -1,8 +1,10 @@
 # Release plan
 
-Windows x64 and Macs with Apple silicon. Nothing has been published yet. Keep the
-acceptance checklist for [Windows](windows-preview.md#clean-machine-acceptance) or
-the [Mac](mac-preview.md#clean-mac-acceptance) with its build.
+Windows x64 and Macs with Apple silicon. The first preview,
+[0.1.0](https://github.com/InfiniteLife/mura/releases/tag/v0.1.0-preview),
+was published on December 30, 2026. Keep the acceptance checklist for
+[Windows](windows-preview.md#clean-machine-acceptance) or the
+[Mac](mac-preview.md#clean-mac-acceptance) with its build.
 
 ## Showcase
 
@@ -98,4 +100,4 @@ download page should link to it. Before a release:
    build starts from zero.
 3. **Image generation on a Mac.** Test it with ComfyUI, Codex and Tripo, or keep the
    note in the README that says it is untested.
-4. **README.** Replace "There is no download yet" with the link.
+4. **Links.** Point the downloads in the README and both guides to the new release.

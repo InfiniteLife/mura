@@ -5,8 +5,9 @@ not supported.
 
 ## Install
 
-1. Open `Mura-0.1.0-preview-mac-arm64.dmg` and drag **Mura Preview** into
-   **Applications**.
+1. Download
+   [`Mura-0.1.0-preview-mac-arm64.dmg`](https://github.com/InfiniteLife/mura/releases/download/v0.1.0-preview/Mura-0.1.0-preview-mac-arm64.dmg),
+   open it and drag **Mura Preview** into **Applications**.
 2. Open it from Applications. macOS blocks the first start because Mura isn't
    registered with Apple. Choose **Done**, not the highlighted **Move to Trash**.
 3. Open **System Settings > Privacy & Security**, scroll down to **Security**

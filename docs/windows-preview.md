@@ -4,10 +4,11 @@ For 64-bit Windows 10 or newer.
 
 ## Install
 
-1. Download `Mura-0.1.0-preview-win-x64.exe`. Edge holds it back because few people
-   have downloaded it. Point at the file and choose **... > Keep**. Then open the
-   arrow beside **Delete** and choose **Keep anyway**. Other browsers may ask in their
-   own words.
+1. Download
+   [`Mura-0.1.0-preview-win-x64.exe`](https://github.com/InfiniteLife/mura/releases/download/v0.1.0-preview/Mura-0.1.0-preview-win-x64.exe).
+   Edge holds it back because few people have downloaded it. Point at the file and
+   choose **... > Keep**. Then open the arrow beside **Delete** and choose **Keep
+   anyway**. Other browsers may ask in their own words.
 2. Open the file. Windows says that it protected your PC, because Mura isn't signed.
    Choose **More info > Run anyway**.
 3. Follow the installer. It doesn't need an administrator password and adds **Mura

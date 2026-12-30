@@ -11,8 +11,8 @@ of its features are rather niche. It uses
 board. The pictures on this page follow one demo project: Neroli, a dragon
 alchemist who bottles sunlight.
 
-**Status:** early preview for 64-bit Windows and Macs with Apple silicon. There is
-no download yet, but you can [build the installer or run it from source](#install).
+**Status:** early preview for 64-bit Windows and Macs with Apple silicon.
+**[Download Mura](#install)**
 
 ## Ideas behind the interface
 
@@ -98,8 +98,13 @@ each project.
 
 ## Install
 
-Mura needs 64-bit Windows 10 or newer, or a Mac with Apple silicon and macOS 13 or
-newer. Until there is a download, build the installer for
+| Your computer | Download | Guide |
+| --- | --- | --- |
+| 64-bit Windows 10 or newer | [Installer, 134 MB](https://github.com/InfiniteLife/mura/releases/download/v0.1.0-preview/Mura-0.1.0-preview-win-x64.exe) | [Windows](docs/windows-preview.md#install) |
+| Mac with Apple silicon, macOS 13 or newer | [Disk image, 111 MB](https://github.com/InfiniteLife/mura/releases/download/v0.1.0-preview/Mura-0.1.0-preview-mac-arm64.dmg) | [Mac](docs/mac-preview.md#install) |
+
+The [release page](https://github.com/InfiniteLife/mura/releases/tag/v0.1.0-preview)
+has the checksums. You can also build the installer for
 [Windows](docs/windows-preview.md#build) or [Mac](docs/mac-preview.md#build), or
 [run Mura from source](#run-from-source).
 
