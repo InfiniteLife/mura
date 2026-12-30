@@ -6,8 +6,9 @@ order and scope can change. What already works is listed under
 
 ## Next
 
-- **Public Windows and Mac builds.** Both installers work. Each still has to pass
-  its checklist on a clean computer: [Windows](windows-preview.md#clean-machine-acceptance),
+- **More testing of the preview.** The Windows and Mac installers are out. Each still
+  has to pass its full checklist on a clean computer:
+  [Windows](windows-preview.md#clean-machine-acceptance),
   [Mac](mac-preview.md#clean-mac-acceptance).
 - **Smoother panning on large boards.** Overviews are already much faster than
   they were, and there is more to do.
