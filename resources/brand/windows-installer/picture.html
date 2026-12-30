@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- The picture beside the text in the Windows installer. scripts/render-installer-pictures.mjs draws this page once
+     for each display scale. The font and the hand-drawn line come from Excalidraw's packages. -->
+<html lang="en">
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: Hand; src: url(../../../node_modules/@excalidraw/excalidraw/dist/prod/fonts/Excalifont/Excalifont-Regular-a88b72a24fb54c9f94e3b5fdaa7481c9.woff2) }
+  body { position: fixed; inset: 0; margin: 0; overflow: hidden; background: #121212 radial-gradient(#34343a 1px, transparent 1.2px) 50% 3px / 22px 22px }
+  main { position: absolute; left: 50%; top: 46%; width: 160px; height: 212px; margin: -106px 0 0 -80px }
+  .card { position: absolute; top: 4px; left: 28px; width: 104px; height: 116px; border-radius: 3px; background: #f3ece0; box-shadow: 0 2px 14px #0009 }
+  .icon { position: absolute; left: 20px; top: 26px; width: 48px; padding: 8px; border-radius: 14px; background: #191a1d }
+  h1 { position: absolute; top: 152px; width: 100%; margin: 0; text-align: center; font: 38px/1.2 Hand; color: #e8c48f }
+  svg { position: absolute; inset: 0; overflow: visible }
+</style>
+<body>
+  <main>
+    <div class="card" style="transform: translate(4px, 2px) rotate(8deg); background: #cdbfa8"></div>
+    <div class="card" style="transform: translate(-4px) rotate(-6deg); background: #e2d7c4"></div>
+    <div class="card" style="transform: rotate(-.8deg)"><img class="icon" src="../nib.svg" alt=""></div>
+    <h1>Mura</h1>
+    <svg width="160" height="212"></svg>
+  </main>
+  <script src="../../../node_modules/roughjs/bundled/rough.js"></script>
+  <script>
+    document.documentElement.style.zoom = location.hash.slice(1) || 1
+    document.querySelector('svg').append(rough.svg(document.querySelector('svg')).path('M50 204 Q80 196 112 202',
+      { stroke: '#dfa66b', strokeWidth: 2.2, roughness: 1.1, seed: 7 }))
+  </script>
+</body>
+</html>

@@ -53,6 +53,8 @@ function manifest(folder) {
 }
 manifest('')
 writeFileSync(join(work, 'uninstall.nsh'), remove.join('\r\n'))
+// Without this mark, the installer garbles the quotation marks in the license.
+writeFileSync(join(work, 'license.txt'), '\ufeff' + readFileSync('LICENSE', 'utf8'))
 const name = 'Mura-' + pkg.version + '-preview-win-x64.exe'
 const output = join(release, name)
 const nsis = join(work, 'nsis-bundle/windows')

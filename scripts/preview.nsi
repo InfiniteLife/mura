@@ -1,8 +1,11 @@
 Unicode true
 RequestExecutionLevel user
+ManifestDPIAware true
+SetFont "Segoe UI" 9
 !include "MUI2.nsh"
 !include "x64.nsh"
 Name "Mura Preview"
+BrandingText "Mura Preview ${VERSION}"
 OutFile "${OUTPUT}"
 Icon "${ICON}"
 UninstallIcon "${ICON}"
@@ -17,13 +20,34 @@ SetCompressor /SOLID lzma
 !define SHORTCUT "$SMPROGRAMS\Mura Preview.lnk"
 !define MUI_ICON "${ICON}"
 !define MUI_UNICON "${ICON}"
+!define PICTURES "${__FILEDIR__}\..\resources\brand\windows-installer"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${PICTURES}\100.bmp"
+!define MUI_CUSTOMFUNCTION_GUIINIT PickPicture
+!define MUI_WELCOMEPAGE_TITLE "Welcome to Mura Preview"
+!define MUI_WELCOMEPAGE_TEXT "A desktop reference board for concept art. Pictures, notes, PDFs and 3D models sit together on one canvas.$\r$\n$\r$\nMura is installed only for you and doesn't need an administrator password. Your projects stay in the folders you choose.$\r$\n$\r$\nClick Next to continue."
 !insertmacro MUI_PAGE_WELCOME
-!insertmacro MUI_PAGE_LICENSE "${WORK}\files\resources\app\LICENSE"
+!insertmacro MUI_PAGE_LICENSE "${WORK}\license.txt"
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_TITLE "Mura Preview is installed"
+!define MUI_FINISHPAGE_TEXT "You can open it from Start.$\r$\n$\r$\nClick Finish to close this window."
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
+
+; Stretching would blur the picture, so there is one for each common display scale.
+!macro PICTURE SCALE DPI
+  ${If} $0 >= ${DPI}
+    File "/oname=$PLUGINSDIR\modern-wizard.bmp" "${PICTURES}\${SCALE}.bmp"
+  ${EndIf}
+!macroend
+Function PickPicture
+  System::Call 'user32::GetDpiForSystem() i .r0'
+  !insertmacro PICTURE 125 120
+  !insertmacro PICTURE 150 144
+  !insertmacro PICTURE 175 168
+  !insertmacro PICTURE 200 192
+FunctionEnd
 
 Function .onInit
   ${IfNot} ${RunningX64}
