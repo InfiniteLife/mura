@@ -279,7 +279,8 @@ creation and image variation; Qwen presets still require their separate models.
 
 Guided installation is not offered on a Mac. The package targets Windows x64
 with an NVIDIA RTX GPU and a CUDA 13-compatible driver (580 series or newer).
-Other environments can still use a separately configured ComfyUI server. Model
+Other environments can still use a separately configured ComfyUI server; on a
+Mac this hasn't been tested yet, and neither have the other providers. Model
 memory/performance depends on hardware and working resolution; the installer
 does not claim a universal VRAM minimum. Windows' system `tar.exe` must support
 the official 7z package.

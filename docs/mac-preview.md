@@ -30,8 +30,9 @@ one. To uninstall, move the app to the Trash.
   hold `Cmd` to zoom with it.
 - Mura looks for Blender in Applications and in Steam. It looks for Codex in
   Applications and in the places where Homebrew and npm install it.
-- Mura can't install ComfyUI for you. Connect to a running server or choose an
-  existing ComfyUI folder.
+- Image generation hasn't been tested on a Mac, neither with ComfyUI nor with Codex
+  or Tripo. Mura also can't install ComfyUI for you there. Connect to a running
+  server or choose an existing ComfyUI folder.
 
 ## Build
 

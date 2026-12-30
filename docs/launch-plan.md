@@ -78,15 +78,24 @@ distinct from generation, which is off on new profiles.
 6. **Linux.** Test it independently, and port or clearly mark the Windows-only
    parts before advertising native support.
 
-## Mac installer
+## Installers
 
-`npm run package:mac` builds a disk image, on your own Mac or on one of GitHub's.
-The [Mac preview](mac-preview.md) describes both. Before a release:
+`npm run package:win` and `npm run package:mac` build them, the Mac one also on one
+of GitHub's Macs. The [Windows](windows-preview.md) and [Mac](mac-preview.md) guides
+describe how. Neither installer is signed, so the README's
+[Install section](../README.md#install) prepares people for the warnings. The
+download page should link to it. Before a release:
 
-1. **Clean-Mac test.** Go through the [checklist](mac-preview.md#clean-mac-acceptance)
-   on a Mac that has never had Mura or its tools.
-2. **First start.** Without a paid Apple developer account, macOS blocks the app
-   until the person allows it under **System Settings > Privacy & Security**. The
-   download page has to show the [steps](mac-preview.md#install).
-3. **ComfyUI.** Mura can only install it on Windows. The app says so, and the
-   download page should too.
+1. **Clean computers.** Go through the checklist for
+   [Windows](windows-preview.md#clean-machine-acceptance) and
+   [Mac](mac-preview.md#clean-mac-acceptance).
+2. **Windows Defender.** Download the finished installer with a browser on a clean
+   PC before anyone else does. On December 30, 2026, Defender took a brand-new build
+   for a virus (`Trojan:Win32/Wacatac.C!ml`) and accepted the same file within the
+   hour. If that happens, try again later and
+   [report the mistake to Microsoft](https://www.microsoft.com/en-us/wdsi/filesubmission)
+   as a software developer. That is free, but needs a Microsoft account. Every new
+   build starts from zero.
+3. **Image generation on a Mac.** Test it with ComfyUI, Codex and Tripo, or keep the
+   note in the README that says it is untested.
+4. **README.** Replace "There is no download yet" with the link.

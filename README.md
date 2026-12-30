@@ -12,8 +12,7 @@ board. The pictures on this page follow one demo project: Neroli, a dragon
 alchemist who bottles sunlight.
 
 **Status:** early preview for 64-bit Windows and Macs with Apple silicon. There is
-no download yet, but you can [run it from source](#try-it) or build the installer
-for [Windows](docs/windows-preview.md) or [Mac](docs/mac-preview.md).
+no download yet, but you can [build the installer or run it from source](#install).
 
 ## Ideas behind the interface
 
@@ -97,9 +96,40 @@ Image generation and Tripo stay off until you turn them on in
 or submit jobs. **Settings > Agents** controls what a connected agent may do in
 each project.
 
-## Try it
+## Install
 
-You need Node.js 24, Git, and 64-bit Windows or a Mac with Apple silicon.
+Mura needs 64-bit Windows 10 or newer, or a Mac with Apple silicon and macOS 13 or
+newer. Until there is a download, build the installer for
+[Windows](docs/windows-preview.md#build) or [Mac](docs/mac-preview.md#build), or
+[run Mura from source](#run-from-source).
+
+### Expect a warning
+
+The installers aren't signed, because that takes a paid certificate. Windows and
+macOS can't tell who made Mura, so they warn you about the downloaded file or block it
+at first. Only continue with an installer that comes from this repository.
+
+| What you see | What to do |
+| --- | --- |
+| Edge: the file "isn't commonly downloaded" | Point at the file and choose **... > Keep**. Then open the arrow beside **Delete** and choose **Keep anyway** |
+| "Windows protected your PC" | Choose **More info > Run anyway** |
+| Microsoft Defender or another antivirus reports a virus | Wait an hour and download it again. If that doesn't help, [make an exception](docs/windows-preview.md#if-your-antivirus-reports-a-virus) |
+| Smart App Control blocks Mura | Windows 11 allows no exception for a single app. Mura runs only where this is turned off |
+| Mac: "Mura Preview" Not Opened | Choose **Done**, not **Move to Trash**. Open **System Settings > Privacy & Security**, choose **Open Anyway** twice and enter your password |
+
+New, unsigned programs are sometimes mistaken for a virus. During testing, Microsoft
+Defender blocked the Windows installer once and accepted the same file within the
+hour.
+
+### Not tested on a Mac: image generation
+
+Boards, PDFs and 3D models were tested on macOS 26. Image generation wasn't, neither
+with ComfyUI nor with Codex or Tripo. Mura also can't install ComfyUI on a Mac. It
+can only connect to a running server or use a ComfyUI folder you already have.
+
+### Run from source
+
+You need Node.js 24 and Git.
 
 ```sh
 git clone https://github.com/InfiniteLife/mura.git
@@ -113,6 +143,8 @@ npm run dev
 `setup:excalidraw` downloads Excalidraw's source and builds it with Mura's
 changes. The [development notes](docs/development.md) cover desktop shortcuts,
 tests and project history.
+
+### First steps
 
 Drop a few pictures onto the board. Scroll to zoom, or hold `Space` and drag to
 move around. Choose **Save project** and pick an empty folder to start saving

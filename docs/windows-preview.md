@@ -1,20 +1,69 @@
-# Windows x64 preview
+# Windows preview
+
+For 64-bit Windows 10 or newer.
+
+## Install
+
+1. Download `Mura-0.1.0-preview-win-x64.exe`. Edge holds it back because few people
+   have downloaded it. Point at the file and choose **... > Keep**. Then open the
+   arrow beside **Delete** and choose **Keep anyway**. Other browsers may ask in their
+   own words.
+2. Open the file. Windows says that it protected your PC, because Mura isn't signed.
+   Choose **More info > Run anyway**.
+3. Follow the installer. It doesn't need an administrator password and adds **Mura
+   Preview** to Start.
+
+Boards work without Node.js, Git, a login or model files. Mura is installed in
+`%LOCALAPPDATA%\Programs\Mura Preview` and keeps its settings in
+`%APPDATA%\Mura Preview`. Keep your projects in a folder of your own. To update,
+uninstall the old version under **Settings > Apps > Installed apps** first. Your
+projects and settings stay.
+
+### If your antivirus reports a virus
+
+New programs without a signature are sometimes mistaken for a virus. On December 30,
+2026, Microsoft Defender blocked this installer on one clean PC and accepted the same
+file within the hour. So wait an hour and download it again. If Defender still blocks
+it and you trust this repository, make an exception:
+
+1. Open **Windows Security > Protection history** and select the entry for the
+   installer. Under **Actions**, choose **Allow on device** or **Allow**. If there is
+   only **Restore**, choose that first, then **Allow on device** in the new entry.
+   [Microsoft's guide](https://support.microsoft.com/en-us/windows/protection-history-f1e5fd95-09b4-46d1-b8c7-1059a1e09708)
+   explains the entries.
+2. Download the installer again. A blocked copy stays blocked.
+3. Compare the checksum before you open it. In PowerShell,
+   `Get-FileHash .\Mura-0.1.0-preview-win-x64.exe` has to show the value from the
+   `.sha256` file that belongs to the installer. If it doesn't, delete the installer.
+4. Once Mura is installed, delete the installer and take the exception back: under
+   **Virus & threat protection > Allowed threats**, select the entry and choose **Don't
+   allow**. Until then, Defender ignores every file it reports under that name, not only
+   Mura.
+
+Leave Defender itself on. Other antivirus programs have their own list of exceptions.
+
+### If Smart App Control blocks Mura
+
+Some Windows 11 PCs have Smart App Control. It blocks new programs without a
+signature and [allows no exception](https://support.microsoft.com/en-us/topic/what-is-smart-app-control-285ea03d-fa88-4d56-882e-6698afdb7003)
+for a single one, so Mura runs only where it is off. The switch is under **Windows
+Security > App & browser control**. It lowers the protection of the whole PC, so
+think twice before you change it for one app.
 
 ## Build
 
-From a Windows x64 checkout with Node 24, npm and Git, install the locked
-dependencies with `npm ci` and run `npm run setup:electron`. Then run
-`npm run package:win`. The task checks the pinned Excalidraw build, typechecks
-and builds the default application. It downloads hash-pinned NSIS and rcedit
-archives on first use. No signing service or publisher is contacted.
-`release/` holds the unsigned installer and matching SHA-256 file. Do not
-publish the build cache or the working directory.
+You need 64-bit Windows, Node 24, npm and Git.
 
-The per-user installer adds **Mura Preview** to Start. It does not require
-Node.js, Git, a login or model files to work with boards. It installs to
-`%LOCALAPPDATA%\Programs\Mura Preview`, with a separate
-`%APPDATA%\Mura Preview` profile. Uninstall the previous preview before
-installing another. Keep projects outside the installation directory.
+```sh
+npm ci
+npm run setup:electron
+npm run package:win
+```
+
+The last command checks the pinned Excalidraw build and the types, builds the app
+and packs it. It downloads hash-pinned NSIS and rcedit archives on first use. The
+installer and its SHA-256 file end up in `release/`. No signing service or publisher
+is contacted. Don't publish the build cache or the working directory.
 
 The Electron and Chromium notices are next to Mura.exe. Under
 `resources\app`, see LICENSE, the main, renderer and helper THIRD-PARTY.md
