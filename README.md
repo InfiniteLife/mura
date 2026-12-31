@@ -1,18 +1,23 @@
-# Mura
+<p align="center"><img src="docs/showcase/logo.svg" width="80" alt=""></p>
+<h1 align="center">Mura</h1>
+<p align="center"><b>One big desk for your concept art.</b><br>A free desktop board for pictures, notes, PDFs and 3D models.</p>
 
-A desktop reference board for concept art. Pictures, notes, PDFs and 3D models
-sit together on one canvas, and each project is a folder on your own computer.
+<p align="center">
+  <a href="https://github.com/InfiniteLife/mura/releases/download/v0.1.0-preview/Mura-0.1.0-preview-win-x64.exe"><img src="docs/showcase/download-windows.svg" width="296" alt="Download for 64-bit Windows 10 or newer"></a>
+  <a href="https://github.com/InfiniteLife/mura/releases/download/v0.1.0-preview/Mura-0.1.0-preview-mac-arm64.dmg"><img src="docs/showcase/download-mac.svg" width="296" alt="Download for Macs with Apple silicon and macOS 13 or newer"></a>
+</p>
+<p align="center">Works offline. No account. It's an early preview, so <a href="#expect-a-warning">expect a warning</a> when you open it.</p>
 
-![A Mura board for a character called Neroli: a large portrait with notes around it, costume versions, turnaround views and a potion study, with the project's boards listed on the left](docs/showcase/board.webp)
+<p align="center"><img src="docs/showcase/tour.webp" width="100%" alt="The whole board of a character called Neroli. The view flies to her portrait and a note about repeating the citrus motif, then to a set of expressions, then to paintings of her town, and back out to the whole board"></p>
 
-Mura grew out of my own needs when working with concept art for games, so some
-of its features are rather niche. It uses
-[Excalidraw](https://github.com/excalidraw/excalidraw) as the base for the
-board. The pictures on this page follow one demo project: Neroli, a dragon
-alchemist who bottles sunlight.
+Mura is for people who like to throw everything onto one big desk and zoom across it.
+It grew out of my own needs when working with concept art for games. I tried several
+other boards, but none of them made it easy to organize hundreds of pictures mixed
+with notes.
 
-**Status:** early preview for 64-bit Windows and Macs with Apple silicon.
-**[Download Mura](#install)**
+It uses [Excalidraw](https://github.com/excalidraw/excalidraw) as the base for the
+board. The pictures on this page follow one demo project: Neroli, a dragon alchemist
+who bottles sunlight.
 
 ## Ideas behind the interface
 
@@ -74,9 +79,10 @@ app that accepts files. `Alt+C` copies the path of the original instead.
 
 ## The rest of the app
 
-Boards are organized in folders in the sidebar and open as tabs. A saved project
-keeps saving itself, with your original pictures next to readable JSON, so you
-can move it, back it up or keep it in Git. No account is needed.
+A project holds as many boards as you like. Organize them in nested folders in the
+sidebar and open them as tabs. A saved project is an ordinary folder that keeps saving
+itself, with your original pictures next to readable JSON, so you can move it, back it
+up or keep it in Git.
 
 - [Features and shortcuts](docs/feature-inventory.md)
 - [Roadmap](docs/roadmap.md)
@@ -95,6 +101,18 @@ Image generation and Tripo stay off until you turn them on in
 **Settings > Tools**. Turning them on doesn't install software, download models
 or submit jobs. **Settings > Agents** controls what a connected agent may do in
 each project.
+
+## Not there yet
+
+- **Floating above other windows.** If you need your references on top of your painting
+  app, [PureRef](https://www.pureref.com/) does that well. You can copy pictures from
+  Mura into it.
+- **GIFs, videos and PureRef's `.pur` files.** Mura imports PNG, JPEG and WebP pictures,
+  PDFs, and GLB and Blender models.
+- **Linux.** It needs its own testing first.
+
+The [roadmap](docs/roadmap.md) says what comes next. Missing something else?
+[Open an issue](https://github.com/InfiniteLife/mura/issues).
 
 ## Install
 
